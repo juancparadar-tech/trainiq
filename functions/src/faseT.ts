@@ -30,6 +30,9 @@ import {
   construirSesiones, buscarEjecucion, aEjecucion, nuevoEstado, analizarSesion,
   SemanaGenerada, ActividadStrava, ContextoMotor,
 } from "./motorSesiones";
+import {
+  decidirTest, construirTest, sesionASustituir, DecisionTest, ContextoDecision,
+} from "./testPrescrito";
 import { HrVelStream } from "./strava/client";
 
 const db = getFirestore();
@@ -226,4 +229,139 @@ export async function leerVentana(uid: string, hoy: string): Promise<Sesion[]> {
   const inicio = isoDay(new Date(new Date(lunes + "T12:00:00Z").getTime() - 7 * 86400000));
   const m = await leerSesiones(uid, inicio, fin);
   return [...m.values()].sort((a, b) => a.fecha.localeCompare(b.fecha));
+}
+
+// ============================================================================
+// TEST PRESCRITO
+// ============================================================================
+
+/**
+ * Días desde la última evidencia de alta intensidad (clase A o B).
+ *
+ * El fisiólogo pide no prescribir un test si el atleta ya corrió algo duro en
+ * los últimos 42 días: esa evidencia sirve, y pedirle un test sería redundante.
+ *
+ * Devuelve null si nunca hubo evidencia de alta intensidad en la memoria.
+ */
+export async function diasSinEvidenciaAlta(uid: string, hoy: string): Promise<number | null> {
+  const snap = await db.collection(`users/${uid}/sessions`)
+    .where("estado", "==", "ejecutada").get();
+
+  let masReciente: string | null = null;
+  snap.forEach((d: FirebaseFirestore.QueryDocumentSnapshot) => {
+    const s = d.data() as Sesion;
+    const clase = s.analisis?.claseEvidencia;
+    if (clase === "A" || clase === "B") {
+      const f = s.ejecucion?.fechaReal ?? s.fecha;
+      if (!masReciente || f > masReciente) masReciente = f;
+    }
+  });
+
+  return masReciente ? diasEntre(masReciente, hoy) : null;
+}
+
+/** Días desde el último test prescrito que se ejecutó. null si nunca hizo uno. */
+export async function diasDesdeUltimoTest(uid: string, hoy: string): Promise<number | null> {
+  const snap = await db.collection(`users/${uid}/sessions`)
+    .where("estado", "==", "ejecutada").get();
+
+  let masReciente: string | null = null;
+  snap.forEach((d: FirebaseFirestore.QueryDocumentSnapshot) => {
+    const s = d.data() as Sesion;
+    if (s.prescripcion.familia === "test") {
+      const f = s.ejecucion?.fechaReal ?? s.fecha;
+      if (!masReciente || f > masReciente) masReciente = f;
+    }
+  });
+
+  return masReciente ? diasEntre(masReciente, hoy) : null;
+}
+
+/**
+ * Evalúa si hace falta un test y, si procede, PROPONE la sesión a sustituir.
+ *
+ * NO lo agenda directamente: el atleta decide (decisión de producto). El motor
+ * deja la propuesta en `plan/current.testPropuesto` y la app pregunta.
+ *
+ *   «No lo presentéis como "haz un test". Presentadlo como "necesitamos
+ *    recalibrar tu capacidad para mejorar la precisión de tus entrenamientos".»
+ */
+export interface PropuestaTest {
+  decision: DecisionTest;
+  /** Fecha de la sesión que se sustituiría. null si no hay candidata. */
+  fechaSustituir: string | null;
+  /** Qué se pierde al sustituir (para que el atleta lo sepa). */
+  sesionSustituida: string | null;
+  propuestaEn: number;
+}
+
+export async function evaluarTest(
+  uid: string,
+  sesiones: Sesion[],
+  ctx: { evidenceConfidence: number; readiness: number; ctl: number },
+  hoy: string,
+): Promise<PropuestaTest | null> {
+  const [sinEvidencia, desdeTest] = await Promise.all([
+    diasSinEvidenciaAlta(uid, hoy),
+    diasDesdeUltimoTest(uid, hoy),
+  ]);
+
+  const decision = decidirTest({
+    evidenceConfidence: ctx.evidenceConfidence,
+    readiness: ctx.readiness,
+    ctl: ctx.ctl,
+    diasSinEvidenciaAlta: sinEvidencia,
+    diasDesdeUltimoTest: desdeTest,
+  });
+
+  if (!decision.agendar) return null;
+
+  const fecha = sesionASustituir(sesiones, hoy);
+  if (!fecha) return null;   // no hay entreno de calidad que sustituir
+
+  const sesion = sesiones.find((s) => s.fecha === fecha);
+  return {
+    decision,
+    fechaSustituir: fecha,
+    sesionSustituida: sesion ? sesion.prescripcion.titulo.replace("TrainIQ - ", "") : null,
+    propuestaEn: Date.now(),
+  };
+}
+
+/**
+ * Aplica el test: convierte la sesión elegida en el test prescrito.
+ * Se llama solo cuando el atleta acepta.
+ */
+export async function agendarTest(
+  uid: string, fecha: string, durMin: number, etpSegKm: number | null,
+): Promise<void> {
+  const ref = db.doc(`users/${uid}/sessions/${fecha}`);
+  const snap = await ref.get();
+  if (!snap.exists) throw new Error("La sesión no existe");
+
+  const s = snap.data() as Sesion;
+  if (s.estado !== "pendiente") throw new Error("Esa sesión ya no está pendiente");
+
+  const test = construirTest(durMin, etpSegKm);
+  await ref.update({
+    prescripcion: {
+      ...test,
+      etpUsadoSegKm: etpSegKm ?? null,
+      readinessUsado: s.prescripcion.readinessUsado ?? null,
+      evidenceConfidence: s.prescripcion.evidenceConfidence ?? 0,
+    },
+    regeneradaEn: Date.now(),
+  });
+
+  // Limpiar la propuesta: ya se resolvió.
+  await db.doc(`users/${uid}/plan/current`).update({ testPropuesto: null });
+}
+
+/** El atleta dijo "ahora no". Se aplaza la propuesta 7 días. */
+export async function aplazarTest(uid: string, hoy: string): Promise<void> {
+  const hasta = isoDay(new Date(new Date(hoy + "T12:00:00Z").getTime() + 7 * 86400000));
+  await db.doc(`users/${uid}/plan/current`).update({
+    testPropuesto: null,
+    testAplazadoHasta: hasta,
+  });
 }

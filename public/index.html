@@ -446,6 +446,36 @@ p.sub{font-size:14px;color:var(--muted);margin-bottom:24px}
 
 .day-km{color:var(--muted);font-weight:700;font-size:10px}
 
+
+/* --- Propuesta de test --- */
+.test-card{background:var(--ink);color:#fff;border-radius:var(--r-lg);padding:18px;margin-bottom:16px;
+  position:relative;overflow:hidden}
+.test-card::after{content:'';position:absolute;top:-40px;right:-40px;width:150px;height:150px;
+  background:radial-gradient(circle,var(--accent) 0%,transparent 70%);opacity:.14;pointer-events:none}
+.test-tag{font-family:'Space Mono',monospace;font-size:10px;letter-spacing:.12em;text-transform:uppercase;
+  color:var(--accent);margin-bottom:7px}
+.test-title{font-size:16px;font-weight:800;margin-bottom:8px;position:relative}
+.test-body{font-size:12.5px;line-height:1.6;color:rgba(255,255,255,.72);margin-bottom:14px;position:relative}
+.test-proy{display:flex;align-items:center;gap:16px;background:rgba(255,255,255,.06);
+  border-radius:var(--r-md);padding:12px 16px;margin-bottom:12px;position:relative}
+.test-proy-item{flex:1;text-align:center}
+.test-proy-val{font-family:'Space Grotesk',sans-serif;font-size:24px;font-weight:800;line-height:1}
+.test-proy-lbl{font-size:10px;color:rgba(255,255,255,.5);margin-top:4px}
+.test-proy-arrow{color:rgba(255,255,255,.35);font-size:18px}
+.test-swap{font-size:11.5px;line-height:1.55;color:rgba(255,255,255,.6);
+  border-left:2px solid rgba(184,255,46,.4);padding-left:10px;margin-bottom:14px;position:relative}
+.test-swap b{color:#fff;font-weight:700}
+.test-actions{display:flex;gap:8px;position:relative}
+.test-btn-yes{flex:1;background:var(--accent);color:#0B0C0E;border:none;border-radius:var(--r-md);
+  padding:12px;font-size:13px;font-weight:800;font-family:inherit;cursor:pointer;transition:opacity .2s}
+.test-btn-yes:hover{opacity:.88}
+.test-btn-no{background:transparent;color:rgba(255,255,255,.55);border:1px solid rgba(255,255,255,.18);
+  border-radius:var(--r-md);padding:12px 18px;font-size:13px;font-weight:700;font-family:inherit;cursor:pointer}
+.test-btn-no:hover{color:#fff;border-color:rgba(255,255,255,.35)}
+.test-card.test-ok{background:var(--accent-dim);color:var(--text)}
+.test-card.test-ok .test-title{color:var(--accent-ink)}
+.test-card.test-ok .test-body{color:var(--muted)}
+
 </style>
 </head>
 <body>
@@ -588,6 +618,7 @@ p.sub{font-size:14px;color:var(--muted);margin-bottom:24px}
         <div class="momento-note" id="plan-momento-note">—</div>
       </div>
       <div id="aviso-box" style="display:none"></div>
+      <div id="test-propuesta" style="display:none"></div>
       <div id="umbral-box" style="display:none"></div>
       <div id="plan-weeks"></div>
       <button class="btn btn-accent" id="btn-send-watch" onclick="sendToWatch()" style="margin-top:8px;margin-bottom:8px">Enviar a mi reloj</button>
@@ -728,7 +759,9 @@ p.sub{font-size:14px;color:var(--muted);margin-bottom:24px}
 
 <script type="module">
 import { initializeApp } from "https://www.gstatic.com/firebasejs/10.12.0/firebase-app.js";
-import { getAuth, GoogleAuthProvider, signInWithPopup, signOut, onAuthStateChanged }
+import { getAuth, GoogleAuthProvider, signInWithPopup, signInWithRedirect,
+         getRedirectResult, signOut, onAuthStateChanged,
+         setPersistence, browserLocalPersistence }
   from "https://www.gstatic.com/firebasejs/10.12.0/firebase-auth.js";
 import { getFunctions, httpsCallable }
   from "https://www.gstatic.com/firebasejs/10.12.0/firebase-functions.js";
@@ -746,6 +779,26 @@ const CALLBACK = "https://us-central1-trainiqia.cloudfunctions.net/stravaCallbac
 
 const app = initializeApp(firebaseConfig);
 const auth = getAuth(app);
+
+/**
+ * PERSISTENCIA DE LA SESIÓN.
+ *
+ * Sin esto, Firebase elige la persistencia por defecto — y en algunos
+ * navegadores (Safari en iOS, o cuando el sistema limita el almacenamiento de
+ * sitios web) cae a `browserSessionPersistence`, que se borra al cerrar la
+ * pestaña. El atleta tenía que volver a hacer login una y otra vez.
+ *
+ * `browserLocalPersistence` mantiene la sesión hasta que el usuario cierre
+ * sesión explícitamente, incluso entre reinicios del navegador.
+ *
+ * OJO: debe llamarse ANTES de cualquier operación de auth. Es asíncrona, pero
+ * Firebase encola las llamadas posteriores, así que no hace falta await aquí.
+ */
+setPersistence(auth, browserLocalPersistence).catch((e) => {
+  // Si falla (modo incógnito, storage bloqueado), Firebase usa el fallback.
+  // La app sigue funcionando; solo se pierde la sesión al cerrar.
+  console.warn('No se pudo fijar la persistencia de sesión:', e.code);
+});
 const functions = getFunctions(app, "us-central1");
 const dbf = getFirestore(app);
 let currentUser = null;
@@ -808,12 +861,37 @@ function msg(text,type){ document.getElementById('msg-box').innerHTML =
   text ? `<div class="msg msg-${type}">${text}</div>` : ''; }
 function initials(name){ return (name||'U').split(' ').map(w=>w[0]).slice(0,2).join('').toUpperCase(); }
 
+/**
+ * ¿Estamos en un móvil?
+ * Safari en iOS y Chrome en Android bloquean o cierran los popups de forma
+ * agresiva; Google recomienda `signInWithRedirect` en esos entornos.
+ */
+function esMovil(){
+  return /iPhone|iPad|iPod|Android/i.test(navigator.userAgent)
+      || (navigator.maxTouchPoints > 1 && /Macintosh/.test(navigator.userAgent)); // iPad moderno
+}
+
 window.doLogin = async () => {
   const btn = document.getElementById('btn-google');
   btn.innerHTML = '<span class="spin"></span> Conectando…';
-  try { await signInWithPopup(auth, new GoogleAuthProvider()); }
-  catch(e){ msg('No se pudo iniciar sesión: '+e.message,'err');
-    btn.innerHTML = 'Continuar con Google'; }
+  const provider = new GoogleAuthProvider();
+  try {
+    if(esMovil()){
+      // Redirect: la página se recarga y vuelve autenticada. El resultado se
+      // recoge en getRedirectResult() al arrancar.
+      await signInWithRedirect(auth, provider);
+    } else {
+      await signInWithPopup(auth, provider);
+    }
+  } catch(e){
+    // Si el popup falla en escritorio (bloqueador, ventana cerrada), reintentar
+    // con redirect antes de rendirse.
+    if(!esMovil() && (e.code === 'auth/popup-blocked' || e.code === 'auth/popup-closed-by-user')){
+      try { await signInWithRedirect(auth, provider); return; } catch(_){}
+    }
+    msg('No se pudo iniciar sesión: '+e.message,'err');
+    btn.innerHTML = 'Continuar con Google';
+  }
 };
 window.logout = async () => { await signOut(auth); msg('',''); };
 window.connectStrava = () => {
@@ -1135,6 +1213,7 @@ async function renderPlanActivoCard(){
 
 
 const FAM_WHY = {
+  test:'Mide tu capacidad real. El motor usa este esfuerzo para recalibrar tu ritmo umbral y afinar todos tus entrenos futuros.',
   facil: "Construye tu base aeróbica sin generar fatiga. Estos kilómetros suaves mejoran tu eficiencia y te permiten recuperar mientras sumas volumen. La mayoría de tu semana vive acá.",
   largo: "Desarrolla resistencia y enseña a tu cuerpo a usar grasa como combustible. Es el pilar del fondo: aumenta tu capacidad de sostener el esfuerzo por más tiempo.",
   tempo: "Trabaja tu umbral: el ritmo que puedes sostener antes de que se acumule el lactato. Sube el techo de tu ritmo cómodo-duro. Clave para correr más rápido sintiéndote igual.",
@@ -1562,7 +1641,8 @@ function fechaLarga(iso){
 
 
 // ---- Plan ----
-const FAM_LABEL = { facil:"Rodaje fácil", largo:"Tirada larga", tempo:"Tempo / Umbral",
+const FAM_LABEL = {
+  test:'Test de calibración', facil:"Rodaje fácil", largo:"Tirada larga", tempo:"Tempo / Umbral",
   intervalos:"Intervalos VO2", cuestas:"Cuestas", descanso:"Descanso" };
 const DAY_ES = { MO:"Lun", TU:"Mar", WE:"Mié", TH:"Jue", FR:"Vie", SA:"Sáb", SU:"Dom" };
 
@@ -1966,6 +2046,87 @@ function kmEstimados(prescripcion){
   return metros > 0 ? Math.round(metros/1000 * 10) / 10 : null;
 }
 
+
+// ============================================================================
+// TEST PRESCRITO — la propuesta del motor
+// ----------------------------------------------------------------------------
+// Cuando la evidencia se degrada, el motor no se limita a bajar la confianza:
+// PIDE INFORMACIÓN. Propone un test.
+//
+// Pero no lo impone: el atleta decide. Y no se presenta como "haz un test"
+// (suena a castigo), sino como una inversión que mejora todos sus entrenos.
+// ============================================================================
+
+function renderPropuestaTest(plan){
+  const box = document.getElementById('test-propuesta');
+  if(!box) return;
+  const p = plan.testPropuesto;
+  if(!p || !p.decision || !p.decision.agendar){ box.style.display='none'; return; }
+
+  const d = p.decision;
+  const conf = Math.round((plan.evidenceConfidence||0)*100);
+  const proy = Math.round((d.confianzaProyectada||0.85)*100);
+
+  box.innerHTML = `
+    <div class="test-card">
+      <div class="test-tag">Recalibración</div>
+      <div class="test-title">Necesitamos medir tu capacidad</div>
+      <div class="test-body">${d.explicacion}</div>
+
+      <div class="test-proy">
+        <div class="test-proy-item">
+          <div class="test-proy-val" style="color:var(--warn)">${conf}%</div>
+          <div class="test-proy-lbl">Precisión ahora</div>
+        </div>
+        <div class="test-proy-arrow">→</div>
+        <div class="test-proy-item">
+          <div class="test-proy-val" style="color:var(--good)">≈${proy}%</div>
+          <div class="test-proy-lbl">Con el test</div>
+        </div>
+      </div>
+
+      ${p.sesionSustituida ? `
+        <div class="test-swap">
+          El test de <b>${d.duracionMin} min</b> sustituiría tu <b>${p.sesionSustituida}</b>
+          del ${fechaLarga(p.fechaSustituir)}. No añade carga a tu semana.
+        </div>` : ''}
+
+      <div class="test-actions">
+        <button class="test-btn-yes" onclick="aceptarTest()">Agendar el test</button>
+        <button class="test-btn-no" onclick="aplazarTest()">Ahora no</button>
+      </div>
+    </div>`;
+  box.style.display='block';
+}
+
+window.aceptarTest = async ()=>{
+  const box = document.getElementById('test-propuesta');
+  const btns = box.querySelector('.test-actions');
+  if(btns) btns.innerHTML = '<span class="spin"></span> Agendando…';
+  try{
+    const fn = httpsCallable(functions,'aceptarTest');
+    const res = await fn();
+    box.innerHTML = `<div class="test-card test-ok">
+      <div class="test-title">Test agendado para el ${fechaLarga(res.data.fecha)}</div>
+      <div class="test-body">Lo verás en tu plan. Cuando lo corras, el motor recalibrará tu ritmo umbral.</div>
+    </div>`;
+    window._sesiones = null;   // forzar relectura
+    setTimeout(()=>loadPlan(), 1200);
+  }catch(e){
+    msg('No se pudo agendar: '+(e.message||''),'err');
+    renderPropuestaTest(window._planData||{});
+  }
+};
+
+window.aplazarTest = async ()=>{
+  const box = document.getElementById('test-propuesta');
+  try{
+    const fn = httpsCallable(functions,'aplazarTestPrescrito');
+    await fn();
+    box.style.display='none';
+  }catch(e){ box.style.display='none'; }
+};
+
 function renderPlan(data){
   window._planData = data;
   window._sesiones = data.sesiones || [];
@@ -1978,6 +2139,7 @@ function renderPlan(data){
 
   // Ritmo umbral + Confianza de la estimación + advertencia de bienestar
   renderAviso(data);
+  renderPropuestaTest(data);
   renderETP(data);
 
   const cont = document.getElementById('plan-weeks');
@@ -2104,6 +2266,18 @@ syncThemeBtn();
 
 const params = new URLSearchParams(location.search);
 const backFromStrava = params.get('strava')==='ok' || params.get('code');
+
+/**
+ * Recoge el resultado de signInWithRedirect.
+ *
+ * Tras el redirect, la página vuelve a cargar. Firebase necesita esta llamada
+ * para completar el flujo; si no, onAuthStateChanged puede no disparar.
+ */
+getRedirectResult(auth).catch((e) => {
+  if(e.code && e.code !== 'auth/no-auth-event'){
+    console.warn('Redirect de login:', e.code);
+  }
+});
 
 onAuthStateChanged(auth, async (user) => {
   currentUser = user;

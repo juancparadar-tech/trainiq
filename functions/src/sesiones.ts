@@ -151,6 +151,11 @@ export interface AnalisisSesion {
   claseEvidencia: string | null;
   nombreClase: string | null;
 
+  /** Solo para tests prescritos: ¿pasó el control de calidad? null si no era un test. */
+  testValido: boolean | null;
+  /** Si el test no fue válido, por qué. */
+  testFallos: string[] | null;
+
   analizadaEn: number;          // epoch ms
 }
 

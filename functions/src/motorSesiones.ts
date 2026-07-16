@@ -19,6 +19,7 @@ import {
   diasEntre, isoDay, mondayOf, TOLERANCIA_MATCH_DIAS, VENTANA_SEMANAS,
 } from "./sesiones";
 import { clasificar, aplicarAjusteETP, Clasificacion, AjusteETP, NOMBRE_CLASE } from "./evidencia";
+import { validarTest, ValidezTest } from "./testPrescrito";
 import { HrVelStream } from "./strava/client";
 
 // ============================================================================
@@ -314,6 +315,7 @@ export function analizarSesion(
         duracionPlanMin: durPlan, duracionRealMin: durReal,
         distribZonas: null, desviacionPaceSegKm: null, derivaCardiaca: null,
         evidenceScore: null, executionQuality: null, claseEvidencia: null, nombreClase: null,
+        testValido: null, testFallos: null,
         analizadaEn: Date.now(),
       },
       clasificacion: null,
@@ -328,6 +330,27 @@ export function analizarSesion(
     stream, ejecucion.distanciaM, ejecucion.movingTimeS,
     fcMax, etpActual, sesion.prescripcion.titulo, ejecucion.fechaReal, esTest, cumplimiento,
   );
+
+  // CONTROL DE CALIDAD DEL TEST (regla del fisiólogo).
+  // Un test solo actualiza el ETP libremente (clase B) si cumple los criterios
+  // de validez. Si no, se degrada a clase C: sigue aportando evidencia, pero
+  // limitada. "El test tiene clase B, pero no tiene autoridad absoluta."
+  let validez: ValidezTest | null = null;
+  if (esTest) {
+    validez = validarTest(
+      c.metricas.fcFraccionMax,
+      c.metricas.fraccionParado,
+      false,   // GPS: si llegó hasta aquí con streams, asumimos válido
+      sesion.prescripcion.readinessUsado,
+    );
+    if (!validez.valido) {
+      // Degradar B -> C en el objeto de clasificación.
+      c.clase = "C";
+      c.limiteAjusteSegKm = 2;
+      c.razon = `El test no cumple los criterios de validez: ${validez.fallos.join("; ")}. ` +
+        "Se usa como evidencia parcial, no como calibración.";
+    }
+  }
 
   // Hallazgo 2: el grado no debe salir solo de la duración. Si el atleta cumplió
   // en tiempo pero su cuerpo derivó mucho, no es un "completo" limpio.
@@ -392,6 +415,8 @@ export function analizarSesion(
       executionQuality: c.evidencia?.executionQuality ?? null,
       claseEvidencia: c.clase,
       nombreClase: NOMBRE_CLASE[c.clase],
+      testValido: validez ? validez.valido : null,
+      testFallos: validez && !validez.valido ? validez.fallos : null,
       analizadaEn: Date.now(),
     },
     clasificacion: c,

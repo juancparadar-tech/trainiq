@@ -27,6 +27,7 @@ import {
 import { SemanaGenerada, ActividadStrava, ContextoMotor } from "./motorSesiones";
 import {
   procesarEjecuciones, mantenerVentana, purgarMemoria, leerVentana, DepsStrava,
+  evaluarTest, agendarTest, aplazarTest,
 } from "./faseT";
 import { HrVelStream } from "./strava/client";
 
@@ -300,10 +301,36 @@ export const computeState = onCall({ secrets }, async (req) => {
       }, { merge: true });
     }
 
-    // 5) Purga de memoria (60 días) — barato, corre en background.
+    // 5) ¿Hace falta un test? El motor no lo agenda solo: lo PROPONE.
+    //    El atleta decide (decisión de producto). La propuesta vive en
+    //    plan/current.testPropuesto y la app la muestra.
+    try {
+      const planAct = (await db.doc(`users/${uid}/plan/current`).get()).data() || {};
+      const aplazadoHasta = planAct.testAplazadoHasta as string | undefined;
+      const yaHayPropuesta = !!planAct.testPropuesto;
+
+      // No proponer si el atleta lo aplazó y aún no pasa la fecha.
+      const puedeProponer = !aplazadoHasta || hoy >= aplazadoHasta;
+
+      if (puedeProponer && !yaHayPropuesta) {
+        const todasSesiones = await leerVentana(uid, hoy);
+        const rd = calcularReadiness(today.tsb, today.ctl);
+        const propuesta = await evaluarTest(uid, todasSesiones, {
+          evidenceConfidence: plan.evidenceConfidence ?? 0,
+          readiness: rd.readiness,
+          ctl: today.ctl,
+        }, hoy);
+        if (propuesta) {
+          await db.doc(`users/${uid}/plan/current`).set(
+            { testPropuesto: propuesta, testAplazadoHasta: null }, { merge: true });
+        }
+      }
+    } catch (e) { /* no crítico: el plan se muestra igual */ }
+
+    // 6) Purga de memoria (60 días) — barato, corre en background.
     try { await purgarMemoria(uid, hoy); } catch (e) { /* no crítico */ }
 
-    // 6) Devolver la ventana visible al frontend.
+    // 7) Devolver la ventana visible al frontend.
     sesionesVisibles = await leerVentana(uid, hoy);
     resumenFaseT = {
       etpSegPorKm: etpNuevo, etpCambio,
@@ -694,4 +721,48 @@ export const coachChat = onCall({ secrets: secretsIA }, async (req) => {
   const data: any = await resp.json();
   const texto = (data.content ?? []).filter((b: any) => b.type === "text").map((b: any) => b.text).join("\n").trim();
   return { respuesta: texto || "No pude generar respuesta." };
+});
+
+/**
+ * 7) Aceptar el test propuesto.
+ *
+ * El motor propone, el atleta decide. Esta función convierte la sesión elegida
+ * en el test prescrito, sustituyendo el entreno de calidad. Nunca se añade
+ * carga: el test ocupa el lugar de otra sesión.
+ */
+export const aceptarTest = onCall({ secrets }, async (req) => {
+  const uid = req.auth?.uid;
+  if (!uid) throw new HttpsError("unauthenticated", "Requiere sesión");
+
+  const planSnap = await db.doc(`users/${uid}/plan/current`).get();
+  const plan = planSnap.data() || {};
+  const prop = plan.testPropuesto;
+  if (!prop || !prop.fechaSustituir) {
+    throw new HttpsError("failed-precondition", "No hay ningún test propuesto");
+  }
+
+  try {
+    await agendarTest(uid, prop.fechaSustituir, prop.decision.duracionMin, plan.etpSegPorKm ?? null);
+  } catch (e: any) {
+    throw new HttpsError("failed-precondition", e.message || "No se pudo agendar el test");
+  }
+
+  return {
+    ok: true,
+    fecha: prop.fechaSustituir,
+    duracionMin: prop.decision.duracionMin,
+  };
+});
+
+/**
+ * 8) Aplazar el test propuesto.
+ * El atleta dijo "ahora no". El motor no insiste: espera 7 días antes de
+ * volver a proponerlo. Un test que se siente impuesto no se hace bien.
+ */
+export const aplazarTestPrescrito = onCall({ secrets }, async (req) => {
+  const uid = req.auth?.uid;
+  if (!uid) throw new HttpsError("unauthenticated", "Requiere sesión");
+  const hoy = isoDayT(new Date());
+  await aplazarTest(uid, hoy);
+  return { ok: true };
 });
