@@ -1,0 +1,158 @@
+/**
+ * Cliente de Strava — OAuth (intercambio + refresco) y lectura de datos.
+ * Lee la altitud media de CADA actividad (requisito: ajustar por dónde ocurrió).
+ * Secretos leídos de entorno, nunca hardcodeados.
+ */
+export interface StravaTokens {
+  access_token: string;
+  refresh_token: string;
+  expires_at: number; // epoch seconds
+}
+
+const TOKEN_URL = "https://www.strava.com/oauth/token";
+const API = "https://www.strava.com/api/v3";
+
+function clientCreds(): { id: string; secret: string } {
+  const id = process.env.STRAVA_CLIENT_ID;
+  const secret = process.env.STRAVA_CLIENT_SECRET;
+  if (!id || !secret) throw new Error("Credenciales de Strava no configuradas");
+  return { id, secret };
+}
+
+/** Intercambia el 'code' de OAuth por tokens (primer login del usuario). */
+export async function exchangeCode(code: string): Promise<StravaTokens> {
+  const { id, secret } = clientCreds();
+  const res = await fetch(TOKEN_URL, {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({ client_id: id, client_secret: secret, code, grant_type: "authorization_code" }),
+  });
+  if (!res.ok) throw new Error(`Strava code exchange falló: ${res.status}`);
+  const j = (await res.json()) as StravaTokens;
+  return { access_token: j.access_token, refresh_token: j.refresh_token, expires_at: j.expires_at };
+}
+
+/** Refresca el access_token si está por expirar. Devuelve tokens vigentes. */
+export async function ensureFresh(tokens: StravaTokens): Promise<StravaTokens> {
+  const now = Math.floor(Date.now() / 1000);
+  if (tokens.expires_at - now > 300) return tokens; // aún válido >5min
+  const { id, secret } = clientCreds();
+  const res = await fetch(TOKEN_URL, {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({
+      client_id: id, client_secret: secret,
+      refresh_token: tokens.refresh_token, grant_type: "refresh_token",
+    }),
+  });
+  if (!res.ok) throw new Error(`Strava refresh falló: ${res.status}`);
+  const j = (await res.json()) as StravaTokens;
+  return { access_token: j.access_token, refresh_token: j.refresh_token, expires_at: j.expires_at };
+}
+
+async function api(path: string, token: string): Promise<unknown> {
+  const res = await fetch(`${API}${path}`, { headers: { Authorization: `Bearer ${token}` } });
+  if (!res.ok) throw new Error(`Strava API ${path} -> ${res.status}`);
+  return res.json();
+}
+
+/**
+ * Lista actividades MÁS RECIENTES primero.
+ * Strava devuelve /athlete/activities ordenado de más reciente a más antigua por defecto.
+ * Traemos hasta `perPage` (máx 100 por página de Strava) — las más recientes, que es lo que importa
+ * para un estado "de hoy". El parámetro `after` quedó como filtro opcional de piso temporal.
+ */
+export async function listActivities(token: string, after: number, perPage = 100): Promise<unknown[]> {
+  // page=1 sin `after` devuelve las perPage más recientes (orden descendente de Strava).
+  const arr = (await api(`/athlete/activities?per_page=${perPage}&page=1`, token)) as unknown[];
+  // Filtro de piso temporal: descartar lo más viejo que `after` (epoch seg), por si acaso.
+  return arr.filter((a) => {
+    const s = (a as any).start_date ?? (a as any).start_date_local ?? "";
+    const t = s ? Math.floor(Date.parse(s) / 1000) : 0;
+    return t === 0 || t >= after;
+  });
+}
+
+/** Altitud media de una actividad (lee el stream de altitud — dónde ocurrió). */
+export async function activityMeanAltitude(token: string, activityId: string | number): Promise<number | null> {
+  try {
+    const data = (await api(
+      `/activities/${activityId}/streams?keys=altitude&key_by_type=true&resolution=low`, token,
+    )) as { altitude?: { data: number[] } };
+    const arr = data.altitude?.data;
+    if (!arr || arr.length === 0) return null;
+    return Math.round((arr.reduce((a, b) => a + b, 0) / arr.length) * 10) / 10;
+  } catch {
+    return null; // sin GPS (cinta, natación en piscina) -> sin ajuste
+  }
+}
+
+/** Stream de FC (bpm) momento a momento de una actividad. Para el comparador. */
+export async function activityHrStream(token: string, activityId: string | number): Promise<number[] | null> {
+  try {
+    const data = (await api(
+      `/activities/${activityId}/streams?keys=heartrate&key_by_type=true&resolution=medium`, token,
+    )) as { heartrate?: { data: number[] } };
+    const arr = data.heartrate?.data;
+    if (!arr || arr.length === 0) return null;
+    return arr;
+  } catch {
+    return null; // sin pulsómetro -> comparador cae a distancia/duración
+  }
+}
+
+/**
+ * Streams combinados FC + velocidad + tiempo de UNA actividad, en UNA sola llamada.
+ * Base para: (1) estimar el ritmo umbral por banda de FC, (2) la gráfica de series de tiempo.
+ *
+ * - `heartrate`: bpm momento a momento.
+ * - `velocity_smooth`: velocidad en m/s (Strava ya la suaviza un poco). Se deja CRUDA aquí;
+ *    la conversión a ritmo (seg/km) se hace en el punto de uso para no perder el dato original.
+ * - `time`: segundos transcurridos desde el inicio, para alinear el eje X de la gráfica.
+ *
+ * Los tres arrays vienen alineados por índice (mismo largo) cuando Strava los entrega juntos.
+ * Devuelve null si no hay FC o no hay velocidad (sin uno de los dos, no sirve para umbral ni gráfica).
+ */
+export interface HrVelStream {
+  hr: number[];       // bpm
+  velMs: number[];    // m/s (crudo de Strava)
+  timeS: number[];    // segundos desde el inicio
+  n: number;          // longitud común
+}
+
+export async function activityHrVelStream(
+  token: string,
+  activityId: string | number,
+): Promise<HrVelStream | null> {
+  try {
+    const data = (await api(
+      `/activities/${activityId}/streams?keys=heartrate,velocity_smooth,time&key_by_type=true&resolution=medium`,
+      token,
+    )) as {
+      heartrate?: { data: number[] };
+      velocity_smooth?: { data: number[] };
+      time?: { data: number[] };
+    };
+
+    const hr = data.heartrate?.data;
+    const velMs = data.velocity_smooth?.data;
+    const timeS = data.time?.data;
+
+    // Necesitamos FC y velocidad sí o sí. El tiempo es deseable pero no crítico.
+    if (!hr || hr.length === 0) return null;
+    if (!velMs || velMs.length === 0) return null;
+
+    // Alinear al menor largo común, por si algún stream viene con un punto de más/menos.
+    const n = Math.min(hr.length, velMs.length, timeS?.length ?? Number.MAX_SAFE_INTEGER);
+    const time = timeS ? timeS.slice(0, n) : Array.from({ length: n }, (_, i) => i);
+
+    return {
+      hr: hr.slice(0, n),
+      velMs: velMs.slice(0, n),
+      timeS: time,
+      n,
+    };
+  } catch {
+    return null; // sin streams (cinta sin datos, actividad manual) -> el llamador decide el fallback
+  }
+}

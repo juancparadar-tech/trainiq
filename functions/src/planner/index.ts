@@ -1,0 +1,624 @@
+/**
+ * TrainIQ — Generador de Plan Determinista (Fase B)
+ * Reglas v2 validadas: momento de entrenamiento (pico vs actual),
+ * curva de volumen ondulante (3:1), rotación de estímulos, zonas desde FC real.
+ * El motor CALCULA la estructura; la IA (Fase C) solo explicará.
+ */
+
+import { FormCategory, interpretTSB } from "../engine";
+import { EscalasPrescripcion, ESCALAS_POR_ACCION, calcularReadiness, LIMITE_TEMPO_SEG_KM } from "../readiness";
+
+export type Familia = "facil" | "largo" | "tempo" | "intervalos" | "cuestas" | "descanso";
+export type DiaSemana = "MO" | "TU" | "WE" | "TH" | "FR" | "SA" | "SU";
+const DOW: DiaSemana[] = ["MO", "TU", "WE", "TH", "FR", "SA", "SU"];
+
+export interface PlanConfig {
+  objetivo: { tipo: "mantener" | "volumen" | "carrera" | "resistencia"; metaVolumenSemanalKm?: number };
+  disponibilidad: { diasEntreno: DiaSemana[]; diaLargo: DiaSemana; minPorSesion: number };
+}
+
+export interface Zonas { Z1:[number,number]; Z2:[number,number]; Z3:[number,number]; Z4:[number,number]; Z5:[number,number]; }
+
+export interface Momento {
+  momento: string; etiqueta: string; velocidad: number; nota: string;
+}
+
+// ---- Pasos estructurados (para exportar a Intervals.icu / Garmin) ----
+export type TipoPaso = "calentamiento" | "trabajo" | "recuperacion" | "enfriamiento" | "rampa";
+export interface Paso {
+  tipo: TipoPaso;
+  durMin: number;
+  // ritmo en seg/km: min = más lento (número mayor), max = más rápido (número menor)
+  paceMinSegKm?: number;
+  paceMaxSegKm?: number;
+}
+export interface BloquePasos {
+  reps: number;     // 1 = sin repetición; >1 = bloque repetido (Nx)
+  pasos: Paso[];
+}
+
+export interface EntrenoDia {
+  dia: DiaSemana; familia: Familia; titulo: string;
+  duracionMin: number; zona: string;
+  estructura: { calentamiento?: string; ejecucion?: string; enfriamiento?: string };
+  bloques?: BloquePasos[];   // estructura de pasos para exportar (aditivo)
+  tssEstimado: number;
+}
+
+export interface SemanaPlan {
+  semanaIdx: number; momento: Momento; etiqueta: string;
+  esDescarga: boolean; factorVolumen: number; dias: EntrenoDia[];
+}
+
+// ============================================================================
+// PRESCRIPCIÓN ADAPTATIVA POR READINESS
+// ============================================================================
+/**
+ * REEMPLAZA al antiguo "margen ±5 min por TSB". Ese sistema bajaba el volumen
+ * de forma indiscriminada. El nuevo, validado con el fisiólogo, respeta un
+ * ORDEN DE PRIORIDAD estricto:
+ *
+ *   (1) DENSIDAD   — alargar las recuperaciones
+ *   (2) VOLUMEN    — quitar repeticiones o duración
+ *   (3) INTENSIDAD — ceder ritmo. ÚLTIMO RECURSO, y nunca más de 5 s/km.
+ *
+ * POR QUÉ ESE ORDEN: la intensidad define QUÉ SISTEMA ENERGÉTICO se entrena.
+ * Bajar mucho el ritmo convierte un entreno de umbral en un rodaje disfrazado:
+ * ya no entrena lo mismo. Alargar la recuperación mantiene el objetivo
+ * fisiológico de la sesión con mucho menos coste de fatiga.
+ *
+ * DÓNDE SE APLICA (decisión de producto):
+ *   Solo a la SEMANA 1 del bloque. El readiness es de HOY; no predice el estado
+ *   dentro de tres semanas. Las semanas 2-4 se generan con readiness pleno:
+ *   son la intención del plan, no una promesa sobre el futuro.
+ *
+ * LA TIRADA LARGA: se ajusta en VOLUMEN (un atleta en recuperación no debe
+ * hacer 96 min), pero NUNCA en intensidad: ya es Z2, y Z2 se gobierna por FC.
+ */
+
+/** Escalas neutras: no se modifica nada. Para las semanas 2-4. */
+export const ESCALAS_NEUTRAS: EscalasPrescripcion = ESCALAS_POR_ACCION.calidad_completa;
+
+/**
+ * TOPE DE LA TIRADA LARGA: 2 horas.
+ *
+ * El volumen en TIEMPO no crece: el atleta configura sus minutos por sesión y
+ * eso se respeta. Lo que crece es el volumen en DISTANCIA, porque conforme
+ * mejora su ETP corre más rápido en el mismo tiempo. Eso emerge solo del motor,
+ * sin lógica especial.
+ *
+ * Pero la tirada larga se calcula como minSesion × 1.6 × factorVolumen, y con
+ * una configuración generosa podría dispararse. Un atleta que configura 90 min
+ * tendría un largo de 161 min en semana pico. Fisiológicamente excesivo sin un
+ * objetivo de carrera que lo justifique.
+ */
+export const TIRADA_LARGA_MAX_MIN = 120;
+
+/** Escalas de la semana en curso, según el estado real del atleta. */
+export function escalasDeSemana(
+  semanaIdx: number, tsb: number | null | undefined, ctl: number,
+): EscalasPrescripcion {
+  if (semanaIdx !== 0) return ESCALAS_NEUTRAS;      // semanas 2-4: intención, no ajuste
+  if (tsb === null || tsb === undefined || !isFinite(tsb)) return ESCALAS_NEUTRAS;
+  return calcularReadiness(tsb, ctl).escalas;
+}
+
+/** ¿El estado del atleta requiere una advertencia de bienestar en el plan? */
+export function advertenciaPorEstado(tsb: number | null | undefined, ctl: number): string | null {
+  if (tsb === null || tsb === undefined || !isFinite(tsb)) return null;
+  return calcularReadiness(tsb, ctl).advertencia;
+}
+
+// ---- Zonas desde FCmáx ----
+export function zonasDesdeFCmax(fcmax: number): Zonas {
+  return {
+    Z1: [0, Math.round(fcmax * 0.68)],
+    Z2: [Math.round(fcmax * 0.68), Math.round(fcmax * 0.79)],
+    Z3: [Math.round(fcmax * 0.80), Math.round(fcmax * 0.87)],
+    Z4: [Math.round(fcmax * 0.88), Math.round(fcmax * 0.92)],
+    Z5: [Math.round(fcmax * 0.92), fcmax],
+  };
+}
+
+export interface ZonasRitmo { Z1: string; Z2: string; Z3: string; Z4: string; Z5: string; }
+
+/** Formatea segundos/km a "m:ss". */
+function fmtPace(segPorKm: number): string {
+  const m = Math.floor(segPorKm / 60);
+  const s = Math.round(segPorKm % 60);
+  return `${m}:${String(s).padStart(2, "0")}`;
+}
+
+/**
+ * Deriva zonas de RITMO (min/km) desde el umbral (seg/km).
+ * Factores estándar sobre umbral=1.00 (más lento = número mayor).
+ * Se calcula sobre el entorno de entrenamiento del atleta (ciudad/altitud habitual).
+ */
+export function zonasRitmoDesdeUmbral(umbralSegPorKm: number): ZonasRitmo {
+  const f = { Z1: 1.27, Z2: 1.18, Z3: 1.08, Z4: 1.00, Z5: 0.94 };
+  return {
+    Z1: fmtPace(umbralSegPorKm * f.Z1),
+    Z2: fmtPace(umbralSegPorKm * f.Z2),
+    Z3: fmtPace(umbralSegPorKm * f.Z3),
+    Z4: fmtPace(umbralSegPorKm * f.Z4),
+    Z5: fmtPace(umbralSegPorKm * f.Z5),
+  };
+}
+
+/** Ritmo crudo (seg/km) por zona desde umbral. Para pasos estructurados. */
+const PACE_F = { Z1: 1.27, Z2: 1.18, Z3: 1.08, Z4: 1.00, Z5: 0.94, REC: 1.38 };
+function paceSeg(umbral: number, z: keyof typeof PACE_F): number {
+  return Math.round(umbral * PACE_F[z]);
+}
+
+// ---- Capacidad (techo) desde el pico histórico ----
+export function capacidadDesdePico(ctlPico: number): { capacidad: string; techoMin: number } {
+  if (ctlPico < 20) return { capacidad: "baja", techoMin: 45 };
+  if (ctlPico < 40) return { capacidad: "media", techoMin: 70 };
+  if (ctlPico < 70) return { capacidad: "alta", techoMin: 90 };
+  return { capacidad: "muy_alta", techoMin: 110 };
+}
+
+// ---- Momento de entrenamiento: cruza ratio (cerca del pico) con capacidad absoluta ----
+export function momentoEntrenamiento(ctlActual: number, ctlPico: number): Momento {
+  const ratio = ctlPico > 0 ? ctlActual / ctlPico : 1;
+  const picoAlto = ctlPico >= 25;
+  if (!picoAlto) {
+    return { momento: "construyendo_base", etiqueta: "Construyendo base", velocidad: 1.05,
+      nota: "Estás desarrollando tu base aeróbica desde el inicio." };
+  }
+  if (ratio >= 0.85) return { momento: "en_forma", etiqueta: "En forma", velocidad: 1.00,
+    nota: "Estás cerca de tu mejor forma. A mantener y afinar." };
+  if (ratio >= 0.65) return { momento: "manteniendo", etiqueta: "Manteniendo", velocidad: 1.06,
+    nota: "Sostienes buena parte de tu forma. Progresión moderada." };
+  return { momento: "reconstruyendo", etiqueta: "Reconstruyendo", velocidad: 1.12,
+    nota: "Tienes experiencia y fondo; vuelves a tu nivel más rápido que quien empieza de cero." };
+}
+
+// ---- Curva de volumen ondulante (ciclo 3:1) ----
+export function factorVolumenSemana(semanaEnCiclo: number): number {
+  const f = [1.00, 1.07, 1.12, 0.65]; // base, +7%, pico, descarga
+  return f[semanaEnCiclo % 4];
+}
+
+// ---- Plantilla de días con rotación de estímulos ----
+function familiaCalidadRotada(semanaIdx: number): Familia {
+  const rot = semanaIdx % 3;
+  return rot === 1 ? "cuestas" : rot === 2 ? "intervalos" : "tempo";
+}
+
+// Familias "duras" que no deben ir en días calendario consecutivos
+const DURAS = new Set<Familia>(["tempo", "intervalos", "cuestas"]);
+
+// Cuántas sesiones de calidad/cuestas según nº de días entrenados
+function numDuros(nDias: number): number {
+  if (nDias <= 2) return 1;
+  if (nDias <= 4) return 1;
+  if (nDias <= 5) return 2;
+  return 2;
+}
+
+// Índice calendario (0=lunes..6=domingo) para saber si dos días son consecutivos
+function idxCal(d: DiaSemana): number { return DOW.indexOf(d); }
+function consecutivos(a: DiaSemana, b: DiaSemana): boolean {
+  return Math.abs(idxCal(a) - idxCal(b)) === 1;
+}
+
+// ============================================================================
+// VALIDACIÓN DE LA CONFIGURACIÓN
+// ----------------------------------------------------------------------------
+// Un plan mal configurado (p.ej. `diasEntreno` ausente porque el documento de
+// Firestore quedó a medio escribir) reventaba el motor con un TypeError opaco.
+// El motor debe fallar de forma EXPLÍCITA y auditable, nunca con un crash.
+// El llamador (generatePlan) traduce esto a un mensaje útil para el atleta.
+// ============================================================================
+
+export class ConfigInvalidaError extends Error {
+  constructor(public readonly motivo: string) {
+    super(motivo);
+    this.name = "ConfigInvalidaError";
+  }
+}
+
+/**
+ * Verifica que la configuración del plan es utilizable por el motor.
+ * Devuelve un mensaje de error legible, o null si todo está bien.
+ * No lanza: el llamador decide qué hacer con el problema.
+ */
+export function validarPlanConfig(config: unknown): string | null {
+  if (!config || typeof config !== "object") {
+    return "No encontramos tu configuración de plan.";
+  }
+  const c = config as Partial<PlanConfig>;
+
+  if (!c.objetivo || typeof c.objetivo.tipo !== "string") {
+    return "Falta tu objetivo. Configura tu plan de nuevo.";
+  }
+  const disp = c.disponibilidad;
+  if (!disp || typeof disp !== "object") {
+    return "Falta tu disponibilidad. Configura tus días de entreno.";
+  }
+
+  const dias = disp.diasEntreno;
+  if (!Array.isArray(dias) || dias.length === 0) {
+    return "No tienes días de entreno configurados. Elige al menos 2 días y guarda tu plan.";
+  }
+  if (dias.length < 2) {
+    return "Necesitas elegir al menos 2 días de entreno.";
+  }
+  const invalidos = dias.filter((d) => !DOW.includes(d as DiaSemana));
+  if (invalidos.length) {
+    return `Hay días de entreno inválidos (${invalidos.join(", ")}). Configura tu plan de nuevo.`;
+  }
+
+  if (!disp.diaLargo || !DOW.includes(disp.diaLargo)) {
+    return "No elegiste tu día de tirada larga. Configura tu plan de nuevo.";
+  }
+  if (!dias.includes(disp.diaLargo)) {
+    return "Tu día de tirada larga no está entre tus días de entreno. Configura tu plan de nuevo.";
+  }
+
+  const min = disp.minPorSesion;
+  if (typeof min !== "number" || !isFinite(min) || min < 20 || min > 180) {
+    return "Los minutos por sesión deben estar entre 20 y 180. Configura tu plan de nuevo.";
+  }
+
+  return null; // todo bien
+}
+
+// Asigna familias sobre los DÍAS EXACTOS elegidos por el usuario.
+function asignarSemana(diasEntreno: DiaSemana[], diaLargo: DiaSemana, semanaIdx: number): Record<DiaSemana, Familia | null> {
+  // Blindaje: el motor nunca debe reventar con un TypeError por una config rota.
+  // Falla explícito y auditable; el llamador ya debería haber validado antes.
+  if (!Array.isArray(diasEntreno) || diasEntreno.length === 0) {
+    throw new ConfigInvalidaError("El motor recibió una lista de días de entreno vacía o inválida.");
+  }
+  if (!diaLargo || !DOW.includes(diaLargo)) {
+    throw new ConfigInvalidaError("El motor recibió un día de tirada larga inválido.");
+  }
+
+  const semana = {} as Record<DiaSemana, Familia | null>;
+  DOW.forEach((d) => (semana[d] = null));
+
+  const dias = [...diasEntreno].filter((d) => DOW.includes(d)).sort((a, b) => idxCal(a) - idxCal(b));
+  if (dias.length === 0) {
+    throw new ConfigInvalidaError("Ninguno de los días de entreno recibidos es válido.");
+  }
+  semana[diaLargo] = "largo";
+
+  const otros = dias.filter((d) => d !== diaLargo);
+  const nDuros = Math.min(numDuros(dias.length), otros.length);
+  const calidad = familiaCalidadRotada(semanaIdx);
+
+  const fam: Record<string, Familia> = {};
+  otros.forEach((d) => (fam[d] = "facil"));
+
+  const ordenPorLejania = [...otros].sort((a, b) =>
+    Math.abs(idxCal(b) - idxCal(diaLargo)) - Math.abs(idxCal(a) - idxCal(diaLargo))
+  );
+  const duros: DiaSemana[] = [];
+  for (const d of ordenPorLejania) {
+    if (duros.length >= nDuros) break;
+    const chocaConDuro = duros.some((x) => consecutivos(x, d));
+    const chocaConLargo = consecutivos(d, diaLargo);
+    if (!chocaConDuro && !chocaConLargo) duros.push(d);
+  }
+  if (duros.length < nDuros) {
+    for (const d of ordenPorLejania) {
+      if (duros.length >= nDuros) break;
+      if (!duros.includes(d) && !duros.some((x) => consecutivos(x, d))) duros.push(d);
+    }
+  }
+  duros.forEach((d, i) => { fam[d] = i === 0 ? calidad : "cuestas"; });
+
+  otros.forEach((d) => (semana[d] = fam[d]));
+  return semana;
+}
+
+// ---- Traducir familia a entreno estructurado (calentamiento + ejecución + enfriamiento) ----
+function ppm(z: [number, number]): string { return `${z[0]}-${z[1]} ppm`; }
+
+/**
+ * Reparte el tiempo de la sesión. Calentamiento y enfriamiento son proporcionales
+ * y NO se ven afectados por el readiness: siempre hay que calentar y enfriar.
+ */
+export function escala(minSesion: number) {
+  const calMin = Math.min(15, Math.max(8, Math.round(minSesion * 0.25)));
+  const enfMin = Math.min(10, Math.max(5, Math.round(minSesion * 0.18)));
+  const dispTrabajo = Math.max(minSesion - calMin - enfMin, 8);
+  return { calMin, enfMin, dispTrabajo };
+}
+
+/**
+ * (1) DENSIDAD — primera palanca. Alarga la recuperación entre repeticiones.
+ * Mantiene el estímulo del bloque de trabajo bajando el coste de fatiga.
+ */
+function recAjustada(recBase: number, escalas: EscalasPrescripcion): number {
+  return Math.round(recBase * escalas.densidad * 10) / 10;
+}
+
+/**
+ * (2) VOLUMEN — segunda palanca. Recorta repeticiones. Nunca baja de 1
+ * (si hubiera que llegar a 0, la sesión ya sería un rodaje: soloRodajeSuave).
+ */
+function repsAjustadas(repsBase: number, escalas: EscalasPrescripcion): number {
+  return Math.max(1, Math.round(repsBase * escalas.volumen));
+}
+
+/**
+ * (3) INTENSIDAD — última palanca, con LÍMITE FISIOLÓGICO DURO.
+ * El ritmo de umbral nunca cede más de 5 s/km respecto al ETP: por encima de
+ * eso, el entreno deja de ser de umbral y pasa a ser otra cosa.
+ */
+function paceAjustado(paceSegKm: number, escalas: EscalasPrescripcion): number {
+  const delta = Math.min(escalas.intensidadSegPorKm, LIMITE_TEMPO_SEG_KM);
+  return paceSegKm + delta;   // más segundos = más lento
+}
+
+/**
+ * Zonas de ritmo AJUSTADAS por readiness, para el texto que ve el atleta.
+ *
+ * CRÍTICO: el texto de la app y los bloques que van al reloj deben coincidir.
+ * Si la app dice "a 5:50/km" y el Garmin pide 5:53, el atleta pierde la confianza
+ * en el producto. Ambos salen de aquí.
+ *
+ * Z1 y Z2 NO se ajustan: son zonas gobernadas por FC, no por ritmo.
+ */
+function zonasRitmoAjustadas(
+  umbralSegPorKm: number, escalas: EscalasPrescripcion,
+): ZonasRitmo {
+  const f = { Z1: 1.27, Z2: 1.18, Z3: 1.08, Z4: 1.00, Z5: 0.94 };
+  const aj = (z: keyof typeof f) => {
+    const base = umbralSegPorKm * f[z];
+    // Solo las zonas de calidad (Z3-Z5) ceden ritmo. Z1/Z2 las gobierna la FC.
+    return (z === "Z1" || z === "Z2") ? base : paceAjustado(base, escalas);
+  };
+  return {
+    Z1: fmtPace(aj("Z1")), Z2: fmtPace(aj("Z2")), Z3: fmtPace(aj("Z3")),
+    Z4: fmtPace(aj("Z4")), Z5: fmtPace(aj("Z5")),
+  };
+}
+
+const repsTempo = (d: number) => Math.max(2, Math.min(5, Math.floor(d / 10)));
+const repsInter = (d: number) => Math.max(3, Math.min(7, Math.floor(d / 5.5)));
+const repsCuest = (d: number) => Math.max(6, Math.min(12, Math.floor(d / 2.5)));
+
+/**
+ * Construye bloques estructurados (pasos con ritmo) por familia.
+ * `minSesion` es la duración BASE; `margen` ajusta solo cal/enf.
+ * `dur` se usa para la tirada larga (que está EXENTA del margen).
+ */
+function bloquesPara(
+  familia: Familia, minSesion: number, dur: number, umbral: number | null,
+  escalas: EscalasPrescripcion,
+): BloquePasos[] | undefined {
+  if (!umbral || umbral <= 0) return undefined; // sin umbral, export usará HR (fallback en formatter)
+  const P = (z: keyof typeof PACE_F) => paceSeg(umbral, z);
+  const cal = (min: number): Paso => ({ tipo: "calentamiento", durMin: min, paceMinSegKm: P("Z1"), paceMaxSegKm: P("Z2") });
+  const enf = (min: number): Paso => ({ tipo: "enfriamiento", durMin: min, paceMinSegKm: P("Z2"), paceMaxSegKm: P("Z1") });
+  const rec = (min: number): Paso => ({ tipo: "recuperacion", durMin: min, paceMinSegKm: P("REC") });
+
+  const { calMin, enfMin, dispTrabajo } = escala(minSesion);
+
+  // Readiness < 40: la sesión de calidad se degrada a rodaje suave gobernado por FC.
+  if (escalas.soloRodajeSuave && familia !== "facil" && familia !== "largo") {
+    const durRodaje = Math.max(Math.round(minSesion * escalas.volumen), 20);
+    return [
+      { reps: 1, pasos: [cal(5)] },
+      { reps: 1, pasos: [{ tipo: "trabajo", durMin: Math.max(durRodaje - 10, 12), paceMinSegKm: P("Z2") }] },
+      { reps: 1, pasos: [enf(5)] },
+    ];
+  }
+
+  switch (familia) {
+    case "facil": {
+      // Rodaje: solo volumen. Nunca se toca el ritmo (Z2 lo gobierna la FC).
+      const central = Math.max(Math.round((minSesion - 10) * escalas.volumen), 15);
+      return [
+        { reps: 1, pasos: [cal(5)] },
+        { reps: 1, pasos: [{ tipo: "trabajo", durMin: central, paceMinSegKm: P("Z2") }] },
+        { reps: 1, pasos: [enf(5)] },
+      ];
+    }
+    case "largo": {
+      // Tirada larga: se ajusta en VOLUMEN (un atleta en recuperación no hace 96 min),
+      // pero NUNCA en intensidad: ya es Z2, y Z2 se gobierna por FC.
+      // Tope duro de 2 h (TIRADA_LARGA_MAX_MIN).
+      const durTope = Math.min(dur, TIRADA_LARGA_MAX_MIN);
+      const durAjustada = Math.max(Math.round(durTope * escalas.volumen), 25);
+      return [
+        { reps: 1, pasos: [{ tipo: "rampa", durMin: 10, paceMinSegKm: P("Z1"), paceMaxSegKm: P("Z2") }] },
+        { reps: 1, pasos: [{ tipo: "trabajo", durMin: Math.max(durAjustada - 15, 12), paceMinSegKm: P("Z2") }] },
+        { reps: 1, pasos: [enf(5)] },
+      ];
+    }
+    case "tempo": {
+      // (2) volumen -> reps ; (1) densidad -> recuperación ; (3) intensidad -> ritmo
+      const reps = repsAjustadas(repsTempo(dispTrabajo), escalas);
+      return [
+        { reps: 1, pasos: [cal(calMin)] },
+        { reps, pasos: [
+          { tipo: "trabajo", durMin: 8,
+            paceMinSegKm: paceAjustado(P("Z3"), escalas),
+            paceMaxSegKm: paceAjustado(P("Z4"), escalas) },
+          rec(recAjustada(2, escalas)),
+        ]},
+        { reps: 1, pasos: [enf(enfMin)] },
+      ];
+    }
+    case "intervalos": {
+      // VO₂: si el readiness no permite alta intensidad, ya se degradó arriba.
+      const reps = repsAjustadas(repsInter(dispTrabajo), escalas);
+      return [
+        { reps: 1, pasos: [cal(calMin)] },
+        { reps, pasos: [
+          { tipo: "trabajo", durMin: 3,
+            paceMinSegKm: paceAjustado(P("Z4"), escalas),
+            paceMaxSegKm: paceAjustado(P("Z5"), escalas) },
+          rec(recAjustada(2.5, escalas)),
+        ]},
+        { reps: 1, pasos: [enf(enfMin)] },
+      ];
+    }
+    case "cuestas": {
+      const reps = repsAjustadas(repsCuest(dispTrabajo), escalas);
+      return [
+        { reps: 1, pasos: [cal(calMin)] },
+        { reps, pasos: [
+          { tipo: "trabajo", durMin: 1,
+            paceMinSegKm: paceAjustado(P("Z4"), escalas),
+            paceMaxSegKm: paceAjustado(P("Z5"), escalas) },
+          rec(recAjustada(1.5, escalas)),
+        ]},
+        { reps: 1, pasos: [enf(enfMin)] },
+      ];
+    }
+    default:
+      return undefined;
+  }
+}
+
+/** Duración real total (min) de una lista de bloques. */
+function durTotal(bloques?: BloquePasos[]): number | null {
+  if (!bloques || !bloques.length) return null;
+  let t = 0;
+  for (const b of bloques) t += b.reps * b.pasos.reduce((a, p) => a + p.durMin, 0);
+  return Math.round(t);
+}
+
+function construirEntreno(
+  familia: Familia, minSesion: number, zonas: Zonas, zr: ZonasRitmo | null,
+  umbral: number | null, escalas: EscalasPrescripcion,
+): Omit<EntrenoDia, "dia"> {
+  const pace = (z: keyof ZonasRitmo) => zr ? ` a ${zr[z]}/km` : "";
+  const { calMin, enfMin, dispTrabajo } = escala(minSesion);
+
+  // Readiness < 40: la sesión de calidad se convierte en rodaje suave.
+  if (escalas.soloRodajeSuave && familia !== "facil" && familia !== "largo") {
+    const durRodaje = Math.max(Math.round(minSesion * escalas.volumen), 20);
+    const bl = bloquesPara(familia, minSesion, durRodaje, umbral, escalas);
+    return { familia, titulo: "TrainIQ - Rodaje de Recuperación", duracionMin: durTotal(bl) ?? durRodaje, zona: "Z2",
+      estructura: { calentamiento: "5 min muy suave",
+        ejecucion: `${Math.max(durRodaje-10,12)} min en Z2 (${ppm(zonas.Z2)}) — hoy toca recuperar, no desarrollar`,
+        enfriamiento: "5 min caminando" },
+      bloques: bl,
+      tssEstimado: Math.round(durRodaje * 0.7) };
+  }
+
+  switch (familia) {
+    case "facil": {
+      const central = Math.max(Math.round((minSesion - 10) * escalas.volumen), 15);
+      const bl = bloquesPara("facil", minSesion, minSesion, umbral, escalas);
+      return { familia, titulo: "TrainIQ - Rodaje Fácil", duracionMin: durTotal(bl) ?? (central + 10), zona: "Z2",
+        estructura: { calentamiento: "5 min Z1 muy suave",
+          ejecucion: `${central} min en Z2 (${ppm(zonas.Z2)})${pace("Z2")}`,
+          enfriamiento: "5 min caminando" },
+        bloques: bl,
+        tssEstimado: Math.round((central + 10) * 0.9) };
+    }
+    case "largo": {
+      // Se ajusta en volumen, nunca en intensidad (Z2 lo gobierna la FC).
+      // Tope duro de 2 h: sin un objetivo de carrera, no hay razón fisiológica
+      // para pasar de ahí.
+      const durBase = Math.min(Math.round(minSesion * 1.6), TIRADA_LARGA_MAX_MIN);
+      const dur = Math.max(Math.round(durBase * escalas.volumen), 25);
+      const bl = bloquesPara("largo", minSesion, durBase, umbral, escalas);
+      return { familia, titulo: "TrainIQ - Tirada Larga", duracionMin: durTotal(bl) ?? dur, zona: "Z2",
+        estructura: { calentamiento: "10 min Z1-Z2",
+          ejecucion: `${Math.max(dur-15,12)} min en Z2 (${ppm(zonas.Z2)})${pace("Z2")} ritmo conversacional`,
+          enfriamiento: "5 min suave" },
+        bloques: bl,
+        tssEstimado: Math.round(dur * 1.0) };
+    }
+    case "tempo": {
+      const reps = repsAjustadas(repsTempo(dispTrabajo), escalas);
+      const recMin = recAjustada(2, escalas);
+      const bl = bloquesPara("tempo", minSesion, minSesion, umbral, escalas);
+      const zrTxt = zr ? ` a ${zr.Z3}-${zr.Z4}/km` : "";
+      return { familia, titulo: "TrainIQ - Tempo / Umbral",
+        duracionMin: durTotal(bl) ?? (calMin + reps * (8 + recMin) + enfMin), zona: "Z3-Z4",
+        estructura: { calentamiento: `${calMin} min progresivo hasta Z2`,
+          ejecucion: `${reps} x 8 min en Z3-Z4${zrTxt} (${ppm(zonas.Z3)} a ${ppm(zonas.Z4)}), rec ${recMin} min suave`,
+          enfriamiento: `${enfMin} min Z1` },
+        bloques: bl,
+        tssEstimado: Math.round(minSesion * 1.3 * escalas.volumen) };
+    }
+    case "intervalos": {
+      const reps = repsAjustadas(repsInter(dispTrabajo), escalas);
+      const recMin = recAjustada(2.5, escalas);
+      const bl = bloquesPara("intervalos", minSesion, minSesion, umbral, escalas);
+      return { familia, titulo: "TrainIQ - Intervalos VO2",
+        duracionMin: durTotal(bl) ?? Math.round(calMin + reps * (3 + recMin) + enfMin), zona: "Z5",
+        estructura: { calentamiento: `${calMin} min con 3 rectas progresivas`,
+          ejecucion: `${reps} x 3 min en Z5${pace("Z5")} (${ppm(zonas.Z5)}), rec ${recMin} min trote`,
+          enfriamiento: `${enfMin} min Z1` },
+        bloques: bl,
+        tssEstimado: Math.round(minSesion * 1.5 * escalas.volumen) };
+    }
+    case "cuestas": {
+      const reps = repsAjustadas(repsCuest(dispTrabajo), escalas);
+      const recMin = recAjustada(1.5, escalas);
+      const bl = bloquesPara("cuestas", minSesion, minSesion, umbral, escalas);
+      return { familia, titulo: "TrainIQ - Cuestas",
+        duracionMin: durTotal(bl) ?? Math.round(calMin + reps * (1 + recMin) + enfMin), zona: "Z4-Z5",
+        estructura: { calentamiento: `${calMin} min llano Z1-Z2`,
+          ejecucion: `${reps} x 1 min cuesta arriba fuerte${pace("Z4")} (${ppm(zonas.Z4)}+), baja trotando`,
+          enfriamiento: `${enfMin} min suave` },
+        bloques: bl,
+        tssEstimado: Math.round(minSesion * 1.4 * escalas.volumen) };
+    }
+    default:
+      return { familia: "descanso", titulo: "Descanso", duracionMin: 0, zona: "-", estructura: {}, tssEstimado: 0 };
+  }
+}
+
+// ---- GENERADOR PRINCIPAL: una semana ----
+export function generarSemana(params: {
+  ctlActual: number; ctlPico: number; fcmax: number; config: PlanConfig; semanaIdx: number;
+  umbralSegPorKm?: number | null;
+  tsb?: number | null;              // NUEVO: forma actual, para el margen de duración
+}): SemanaPlan {
+  const { ctlActual, ctlPico, fcmax, config, semanaIdx, umbralSegPorKm, tsb } = params;
+  const mom = momentoEntrenamiento(ctlActual, ctlPico);
+  const cap = capacidadDesdePico(ctlPico);
+  const zonas = zonasDesdeFCmax(fcmax);
+  const factorVol = factorVolumenSemana(semanaIdx % 4);
+
+  // min base del usuario, con techo de su capacidad, modulado por la curva de volumen
+  const minBase = Math.min(config.disponibilidad.minPorSesion, cap.techoMin);
+  const minSesion = Math.round(minBase * factorVol);
+
+  // Escalas de prescripción por READINESS. Solo se aplican a la semana 1:
+  // el readiness es de hoy y no predice el estado dentro de tres semanas.
+  const escalas = escalasDeSemana(semanaIdx, tsb, ctlActual);
+
+  // Las zonas de ritmo del TEXTO deben salir de las MISMAS escalas que los bloques,
+  // o la app mostraría un ritmo distinto al que recibe el reloj.
+  const zr = (umbralSegPorKm && umbralSegPorKm > 0)
+    ? zonasRitmoAjustadas(umbralSegPorKm, escalas)
+    : null;
+
+  const asign = asignarSemana(config.disponibilidad.diasEntreno, config.disponibilidad.diaLargo, semanaIdx);
+
+  const dias: EntrenoDia[] = DOW.map((d) => {
+    const fam = asign[d];
+    if (!fam) return { dia: d, familia: "descanso", titulo: "Descanso", duracionMin: 0, zona: "-", estructura: {}, tssEstimado: 0 };
+    return { dia: d, ...construirEntreno(fam, minSesion, zonas, zr, (umbralSegPorKm && umbralSegPorKm > 0) ? umbralSegPorKm : null, escalas) };
+  });
+
+  return { semanaIdx, momento: mom, etiqueta: mom.etiqueta,
+    esDescarga: (semanaIdx % 4) === 3, factorVolumen: factorVol, dias };
+}
+
+// ---- Generar bloque de N semanas ----
+export function generarBloque(params: {
+  ctlActual: number; ctlPico: number; fcmax: number; config: PlanConfig; numSemanas: number;
+  umbralSegPorKm?: number | null;
+  tsb?: number | null;              // NUEVO
+}): SemanaPlan[] {
+  const out: SemanaPlan[] = [];
+  for (let s = 0; s < params.numSemanas; s++) {
+    out.push(generarSemana({ ...params, semanaIdx: s }));
+  }
+  return out;
+}

@@ -1,0 +1,19 @@
+node_modules/
+functions/node_modules/
+functions/lib/
+.firebase/
+*.log
+.DS_Store
+functions/src/_test_*.ts
+functions/src/_diag.ts
+functions/_limpiar.js
+
+# NUNCA subir: contiene TOKEN_ENC_KEY (descifra los tokens de Strava)
+CLAVE_CIFRADO.txt
+*.key
+*.pem
+
+# Residuos y scripts temporales
+public/index.htm
+functions/index.js
+functions/validar_*.js

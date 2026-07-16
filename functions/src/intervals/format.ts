@@ -1,0 +1,125 @@
+/**
+ * TrainIQ — Mapeo EntrenoDia → formato Intervals.icu
+ * ------------------------------------------------------------------
+ * Traduce los BLOQUES estructurados del motor a la sintaxis de Intervals.icu
+ * VALIDADA en el reloj (ver SINTAXIS_VALIDADA.md):
+ *   - [dur] freeride|ramp|recovery [pace o rango] Pace
+ *
+ * PRESS LAP (validado manualmente en Intervals + Garmin):
+ *   - Press lap 11m ramp Z2 Pace (...)   → el paso NO termina solo; espera el botón lap.
+ *   La duración (11m) queda como ESTIMACIÓN para que el reloj muestre el objetivo.
+ *
+ * Regla acordada con el coach/atleta:
+ *   - CUESTAS: calentamiento y recuperación con "Press lap".
+ *       · Calentamiento: llegar a la base de la cuesta puede tomar más o menos tiempo.
+ *       · Recuperación: bajar trotando no se puede medir en tiempo ni distancia.
+ *   - TEMPO, INTERVALOS, FÁCIL, LARGO: tiempo fijo (se corren en circuito/plano medible).
+ *   - El paso de TRABAJO siempre es de duración fija (la cuesta arriba dura lo que dura).
+ *
+ * Si el entreno no trae bloques (sin umbral), cae a una descripción legible.
+ */
+import { EntrenoDia, Paso, BloquePasos, Familia } from "../planner";
+import { IntervalsEvent } from "./client";
+
+/** Duración a formato Intervals: "8m", "2m30s". */
+function fmtDur(min: number): string {
+  const totalSec = Math.round(min * 60);
+  const m = Math.floor(totalSec / 60);
+  const s = totalSec % 60;
+  return s === 0 ? `${m}m` : `${m}m${s}s`;
+}
+
+/** seg/km a "m:ss". */
+function fmtPaceSeg(seg: number): string {
+  const m = Math.floor(seg / 60);
+  const s = Math.round(seg % 60);
+  return `${m}:${String(s).padStart(2, "0")}`;
+}
+
+/** tipo de paso → keyword de Intervals que hace que el Garmin lea el pace. */
+function keyword(tipo: Paso["tipo"]): string {
+  if (tipo === "recuperacion") return "recovery";
+  if (tipo === "rampa") return "ramp";
+  return "freeride";
+}
+
+/**
+ * ¿Este paso debe esperar el botón lap en vez de terminar por tiempo?
+ * Solo en CUESTAS, y solo para calentamiento (llegar a la base) y
+ * recuperación (bajar trotando). El trabajo siempre es fijo.
+ */
+function esperaLap(familia: Familia, tipo: Paso["tipo"]): boolean {
+  if (familia !== "cuestas") return false;
+  return tipo === "calentamiento" || tipo === "rampa" || tipo === "recuperacion";
+}
+
+/** Una línea de paso en sintaxis validada. */
+function stepLine(p: Paso, familia: Familia): string {
+  const kw = keyword(p.tipo);
+  const dur = fmtDur(p.durMin);
+  const lap = esperaLap(familia, p.tipo) ? "Press lap " : "";
+  const min = p.paceMinSegKm, max = p.paceMaxSegKm;
+
+  if (min && max && min !== max) {
+    // rango: lento(min, seg mayor)-rápido(max, seg menor) → "6:47-6:17"
+    return `- ${lap}${dur} ${kw} ${fmtPaceSeg(min)}-${fmtPaceSeg(max)} Pace`;
+  }
+  const pv = min || max;
+  if (pv) return `- ${lap}${dur} ${kw} ${fmtPaceSeg(pv)} Pace`;
+
+  // sin pace → fallback HR por tipo
+  const hz = p.tipo === "trabajo" ? "Z4" : p.tipo === "recuperacion" ? "Z1" : "Z2";
+  return `- ${lap}${dur} ${kw} ${hz} HR`;
+}
+
+/** Encabezado de sección para un bloque. */
+function header(b: BloquePasos): string {
+  if (b.reps > 1) return `${b.reps}x`;
+  const t = b.pasos[0]?.tipo;
+  if (t === "calentamiento" || t === "rampa") return "Warmup";
+  if (t === "enfriamiento") return "Cooldown";
+  return "Main";
+}
+
+/** Descripción desde bloques estructurados (camino principal). */
+function descFromBloques(bloques: BloquePasos[], familia: Familia): string {
+  const lines: string[] = [];
+  for (const b of bloques) {
+    lines.push(header(b));
+    for (const p of b.pasos) lines.push(stepLine(p, familia));
+    lines.push("");
+  }
+  return lines.join("\n").trim();
+}
+
+/** Fallback legible si no hay bloques (sin umbral). */
+function descFromProse(e: EntrenoDia): string {
+  const est = e.estructura || {};
+  const l: string[] = [];
+  if (est.calentamiento) l.push(`Warmup\n- ${est.calentamiento}`);
+  if (est.ejecucion) l.push(`Main\n- ${est.ejecucion}`);
+  if (est.enfriamiento) l.push(`Cooldown\n- ${est.enfriamiento}`);
+  return l.join("\n\n");
+}
+
+/**
+ * Mapea un EntrenoDia + fecha a un IntervalsEvent listo para POST.
+ */
+export function entrenoAIntervals(e: EntrenoDia, uid: string, fechaISO: string, semanaIdx: number): IntervalsEvent {
+  const description = (e.bloques && e.bloques.length)
+    ? descFromBloques(e.bloques, e.familia)
+    : descFromProse(e);
+  return {
+    name: e.titulo,
+    category: "WORKOUT",
+    start_date_local: `${fechaISO}T06:00:00`,
+    type: "Run",
+    description,
+    external_id: `trainiq-${uid}-w${semanaIdx}-${e.dia}`,
+  };
+}
+
+/** Prefijo de external_id para encontrar/borrar todos los entrenos de un usuario. */
+export function prefijoTrainIQ(uid: string): string {
+  return `trainiq-${uid}-`;
+}
