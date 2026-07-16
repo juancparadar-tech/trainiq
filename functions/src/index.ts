@@ -362,9 +362,17 @@ export const computeState = onCall({ secrets }, async (req) => {
     };
   }
 
+  // Serie del PMC para la gráfica: últimos 90 días. Ya lo calculamos entero
+  // para llegar al estado de hoy; devolverlo cuesta ~3 KB y evita una función
+  // aparte y un round-trip extra.
+  const pmcSerie = pmc.slice(-90).map((p) => ({
+    day: p.day, ctl: p.ctl, atl: p.atl, tsb: p.tsb,
+  }));
+
   return {
     state: today, interpretation: interp, activities: acts.length, ultima,
     sesiones: sesionesVisibles, faseT: resumenFaseT, huerfanas,
+    pmc: pmcSerie,
   };
 });
 

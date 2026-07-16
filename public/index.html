@@ -503,6 +503,24 @@ p.sub{font-size:14px;color:var(--muted);margin-bottom:24px}
 
 .etp-ledger-link{font-size:11.5px;font-weight:700;color:var(--accent-ink);cursor:pointer;margin-top:12px}
 .etp-ledger-link:hover{opacity:.75}
+
+/* --- Grafica PMC --- */
+.pmc-head{font-size:13px;font-weight:800;margin-bottom:10px}
+.pmc-wrap{border:1px solid var(--line);border-radius:var(--r-md);padding:14px;margin-bottom:22px}
+.pmc-legend{display:flex;flex-wrap:wrap;gap:12px;font-size:10px;color:var(--muted);margin-bottom:8px}
+.pmc-legend i{display:inline-block;width:9px;height:2px;border-radius:2px;margin-right:5px;vertical-align:middle}
+.pmc-legend i.pmc-area{height:8px;border-radius:2px;
+  background:linear-gradient(to bottom, rgba(62,207,142,.35), rgba(192,57,43,.35))}
+.pmc-chart{width:100%;height:120px;display:block;background:var(--surface2);border-radius:var(--r-sm)}
+.pmc-axis{display:flex;justify-content:space-between;font-size:9px;color:var(--faint);margin-top:4px}
+.pmc-now{display:flex;gap:8px;margin-top:12px}
+.pmc-now-item{flex:1;text-align:center;background:var(--surface2);border-radius:var(--r-sm);padding:9px 4px}
+.pmc-now-val{font-family:'Space Grotesk',sans-serif;font-size:18px;font-weight:800;line-height:1;
+  font-variant-numeric:tabular-nums}
+.pmc-now-lbl{font-size:9px;color:var(--faint);margin-top:4px}
+.pmc-read{font-size:12px;line-height:1.55;color:var(--muted);margin-top:12px}
+.pmc-read b{color:var(--text);font-weight:700}
+
 </style>
 </head>
 <body>
@@ -969,6 +987,7 @@ window.loadState = async () => {
     // Fase T: computeState ahora devuelve las sesiones de la ventana visible.
     if(res.data.sesiones) window._sesiones = res.data.sesiones;
     if(res.data.huerfanas) window._huerfanas = res.data.huerfanas;
+    if(res.data.pmc) window._pmc = res.data.pmc;
 
     // Lectura en prosa del estado (Opción B)
     const lec = document.getElementById('lectura-estado');
@@ -1685,6 +1704,118 @@ window.loadLedger = async ()=>{
   }
 };
 
+
+// ============================================================================
+// GRÁFICA PMC — tu evolución en 90 días
+// ----------------------------------------------------------------------------
+// El Performance Management Chart clásico (Banister), con los nombres que
+// definimos con el fisiólogo:
+//
+//   CTL -> Base aeróbica      (línea verde, sube lento: es tu forma de fondo)
+//   ATL -> Fatiga reciente    (línea naranja, oscila rápido)
+//   TSB -> Recuperación       (área de fondo: verde si es positivo, roja si no)
+//
+// El TSB va de fondo a propósito: es la DIFERENCIA entre los otros dos, así que
+// dibujarlo como línea sería redundante. Como área sombreada se lee de un
+// vistazo si estás construyendo o quemándote.
+// ============================================================================
+
+function graficaPMC(pmc){
+  if(!pmc || pmc.length < 7) return '';
+
+  const W = 320, H = 120, pad = 6;
+  const n = pmc.length;
+
+  const ctls = pmc.map(p=>p.ctl), atls = pmc.map(p=>p.atl), tsbs = pmc.map(p=>p.tsb);
+  const maxCarga = Math.max(...ctls, ...atls, 10);
+  const minTsb = Math.min(...tsbs, -5), maxTsb = Math.max(...tsbs, 5);
+
+  const x = i => pad + (i/(n-1)) * (W - pad*2);
+  // Carga (CTL/ATL): 0 abajo, máximo arriba
+  const yCarga = v => H - pad - (v/maxCarga) * (H - pad*2);
+  // TSB: escala propia, centrada en su cero
+  const rangoTsb = Math.max(maxTsb - minTsb, 10);
+  const yTsb = v => H - pad - ((v - minTsb)/rangoTsb) * (H - pad*2);
+  const yCero = yTsb(0);
+
+  const linea = (vals, fn) => vals.map((v,i)=>
+    (i?'L':'M') + x(i).toFixed(1) + ',' + fn(v).toFixed(1)).join(' ');
+
+  // Área del TSB: se parte en el cero para colorear positivo/negativo distinto.
+  const areaTsb = (positivo) => {
+    let d = '', abierto = false;
+    tsbs.forEach((v,i)=>{
+      const dentro = positivo ? v >= 0 : v < 0;
+      if(dentro && !abierto){ d += `M${x(i).toFixed(1)},${yCero.toFixed(1)} L${x(i).toFixed(1)},${yTsb(v).toFixed(1)}`; abierto = true; }
+      else if(dentro){ d += ` L${x(i).toFixed(1)},${yTsb(v).toFixed(1)}`; }
+      else if(abierto){ d += ` L${x(i-1).toFixed(1)},${yCero.toFixed(1)} Z`; abierto = false; }
+    });
+    if(abierto) d += ` L${x(n-1).toFixed(1)},${yCero.toFixed(1)} Z`;
+    return d;
+  };
+
+  const hoy = pmc[n-1];
+  const primero = pmc[0];
+
+  return `
+    <div class="pmc-wrap">
+      <div class="pmc-legend">
+        <span><i style="background:var(--accent)"></i>Base aeróbica</span>
+        <span><i style="background:#e07a3a"></i>Fatiga reciente</span>
+        <span><i class="pmc-area"></i>Recuperación</span>
+      </div>
+      <svg class="pmc-chart" viewBox="0 0 ${W} ${H}" preserveAspectRatio="none" role="img"
+           aria-label="Evolución de tu carga en 90 días">
+        <path d="${areaTsb(true)}"  fill="var(--good)" fill-opacity="0.13"/>
+        <path d="${areaTsb(false)}" fill="#c0392b" fill-opacity="0.13"/>
+        <line x1="${pad}" y1="${yCero.toFixed(1)}" x2="${W-pad}" y2="${yCero.toFixed(1)}"
+              stroke="var(--line2)" stroke-width="0.6" stroke-dasharray="3 3"/>
+        <path d="${linea(atls, yCarga)}" fill="none" stroke="#e07a3a" stroke-width="1.6"
+              stroke-linejoin="round" stroke-opacity="0.85"/>
+        <path d="${linea(ctls, yCarga)}" fill="none" stroke="var(--accent)" stroke-width="2.2"
+              stroke-linejoin="round"/>
+      </svg>
+      <div class="pmc-axis">
+        <span>${fechaCorta(primero.day)}</span>
+        <span>hoy</span>
+      </div>
+      <div class="pmc-now">
+        <div class="pmc-now-item">
+          <div class="pmc-now-val" style="color:var(--accent-ink)">${hoy.ctl.toFixed(1)}</div>
+          <div class="pmc-now-lbl">Base aeróbica</div>
+        </div>
+        <div class="pmc-now-item">
+          <div class="pmc-now-val" style="color:#e07a3a">${hoy.atl.toFixed(1)}</div>
+          <div class="pmc-now-lbl">Fatiga reciente</div>
+        </div>
+        <div class="pmc-now-item">
+          <div class="pmc-now-val" style="color:${hoy.tsb>=0?'var(--good)':'#c0392b'}">${hoy.tsb>0?'+':''}${hoy.tsb.toFixed(1)}</div>
+          <div class="pmc-now-lbl">Recuperación</div>
+        </div>
+      </div>
+      <div class="pmc-read">${lecturaPMC(pmc)}</div>
+    </div>`;
+}
+
+/** Lee la tendencia de los últimos 28 días, en prosa. */
+function lecturaPMC(pmc){
+  const n = pmc.length;
+  if(n < 14) return '';
+  const hoy = pmc[n-1];
+  const hace28 = pmc[Math.max(0, n-29)];
+  const dCtl = hoy.ctl - hace28.ctl;
+
+  let t;
+  if(dCtl > 3) t = `Tu base aeróbica subió <b>${dCtl.toFixed(1)} puntos</b> en las últimas 4 semanas: estás construyendo.`;
+  else if(dCtl < -3) t = `Tu base aeróbica bajó <b>${Math.abs(dCtl).toFixed(1)} puntos</b> en las últimas 4 semanas: estás perdiendo forma de fondo.`;
+  else t = `Tu base aeróbica se mantiene estable (${dCtl>=0?'+':''}${dCtl.toFixed(1)} en 4 semanas).`;
+
+  if(hoy.tsb < -20) t += ' Y hoy arrastras fatiga alta.';
+  else if(hoy.tsb > 25) t += ' Hoy llevas mucho tiempo con poca carga.';
+
+  return t;
+}
+
 window.loadComparison = async ()=>{
   document.getElementById('cmp-loading').style.display='block';
   document.getElementById('cmp-empty').style.display='none';
@@ -1700,9 +1831,19 @@ window.loadComparison = async ()=>{
       .filter(s => s.prescripcion && s.prescripcion.familia !== 'descanso');
 
     document.getElementById('cmp-loading').style.display='none';
-    if(sesiones.length === 0){ document.getElementById('cmp-empty').style.display='block'; return; }
+    if(sesiones.length === 0 && !(window._pmc||[]).length){
+      document.getElementById('cmp-empty').style.display='block'; return;
+    }
 
     const cont = document.getElementById('cmp-results');
+
+    // El PMC arriba: la evolución antes que el detalle.
+    if(window._pmc && window._pmc.length >= 7){
+      const pmcBox = document.createElement('div');
+      pmcBox.innerHTML = `<div class="pmc-head">Tu evolución</div>` + graficaPMC(window._pmc);
+      cont.appendChild(pmcBox);
+    }
+
     const GRADO_LBL = { completo:'Completo', parcial:'Parcial', diferente:'Diferente',
                         excedido:'Excedido', no_ejecutado:'Sin correr' };
     const GRADO_COLOR = { completo:'var(--good)', excedido:'var(--accent-ink)',
