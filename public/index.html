@@ -506,12 +506,12 @@ p.sub{font-size:14px;color:var(--muted);margin-bottom:24px}
 
 /* --- Grafica PMC --- */
 .pmc-head{font-size:13px;font-weight:800;margin-bottom:10px}
-.pmc-wrap{border:1px solid var(--line);border-radius:var(--r-md);padding:14px;margin-bottom:22px}
+.pmc-wrap{border:1px solid var(--line);border-radius:var(--r-md);padding:14px 10px 12px;margin-bottom:22px}
 .pmc-legend{display:flex;flex-wrap:wrap;gap:12px;font-size:10px;color:var(--muted);margin-bottom:8px}
 .pmc-legend i{display:inline-block;width:9px;height:2px;border-radius:2px;margin-right:5px;vertical-align:middle}
 .pmc-legend i.pmc-area{height:8px;border-radius:2px;
   background:linear-gradient(to bottom, rgba(62,207,142,.35), rgba(192,57,43,.35))}
-.pmc-chart{width:100%;height:120px;display:block;background:var(--surface2);border-radius:var(--r-sm)}
+.pmc-chart{width:100%;height:160px;display:block;background:var(--surface2);border-radius:var(--r-sm)}
 .pmc-axis{display:flex;justify-content:space-between;font-size:9px;color:var(--faint);margin-top:4px}
 .pmc-now{display:flex;gap:8px;margin-top:12px}
 .pmc-now-item{flex:1;text-align:center;background:var(--surface2);border-radius:var(--r-sm);padding:9px 4px}
@@ -1723,19 +1723,24 @@ window.loadLedger = async ()=>{
 function graficaPMC(pmc){
   if(!pmc || pmc.length < 7) return '';
 
-  const W = 320, H = 120, pad = 6;
+  // Viewbox más alto (antes 120): con preserveAspectRatio="none" el SVG se
+  // estira al ancho de la pantalla y el contenido se aplastaba en vertical.
+  const W = 320, H = 160, pad = 8;
   const n = pmc.length;
 
   const ctls = pmc.map(p=>p.ctl), atls = pmc.map(p=>p.atl), tsbs = pmc.map(p=>p.tsb);
-  const maxCarga = Math.max(...ctls, ...atls, 10);
-  const minTsb = Math.min(...tsbs, -5), maxTsb = Math.max(...tsbs, 5);
+  const maxCarga = Math.max(...ctls, ...atls, 10) * 1.1;   // 10% de aire arriba
 
   const x = i => pad + (i/(n-1)) * (W - pad*2);
-  // Carga (CTL/ATL): 0 abajo, máximo arriba
+  // Carga (CTL/ATL): 0 abajo, máximo arriba. Ocupan TODO el alto.
   const yCarga = v => H - pad - (v/maxCarga) * (H - pad*2);
-  // TSB: escala propia, centrada en su cero
+
+  // El TSB va DETRÁS, en una banda del 45% central. Antes ocupaba todo el alto
+  // y el área verde tapaba las líneas.
+  const bandaTop = H * 0.14, bandaBot = H * 0.59;
+  const minTsb = Math.min(...tsbs, -5), maxTsb = Math.max(...tsbs, 5);
   const rangoTsb = Math.max(maxTsb - minTsb, 10);
-  const yTsb = v => H - pad - ((v - minTsb)/rangoTsb) * (H - pad*2);
+  const yTsb = v => bandaBot - ((v - minTsb)/rangoTsb) * (bandaBot - bandaTop);
   const yCero = yTsb(0);
 
   const linea = (vals, fn) => vals.map((v,i)=>
@@ -1766,14 +1771,14 @@ function graficaPMC(pmc){
       </div>
       <svg class="pmc-chart" viewBox="0 0 ${W} ${H}" preserveAspectRatio="none" role="img"
            aria-label="Evolución de tu carga en 90 días">
-        <path d="${areaTsb(true)}"  fill="var(--good)" fill-opacity="0.13"/>
-        <path d="${areaTsb(false)}" fill="#c0392b" fill-opacity="0.13"/>
+        <path d="${areaTsb(true)}"  fill="var(--good)" fill-opacity="0.16"/>
+        <path d="${areaTsb(false)}" fill="#c0392b" fill-opacity="0.16"/>
         <line x1="${pad}" y1="${yCero.toFixed(1)}" x2="${W-pad}" y2="${yCero.toFixed(1)}"
-              stroke="var(--line2)" stroke-width="0.6" stroke-dasharray="3 3"/>
-        <path d="${linea(atls, yCarga)}" fill="none" stroke="#e07a3a" stroke-width="1.6"
-              stroke-linejoin="round" stroke-opacity="0.85"/>
-        <path d="${linea(ctls, yCarga)}" fill="none" stroke="var(--accent)" stroke-width="2.2"
-              stroke-linejoin="round"/>
+              stroke="var(--line2)" stroke-width="0.5" stroke-dasharray="2 3"/>
+        <path d="${linea(atls, yCarga)}" fill="none" stroke="#e07a3a" stroke-width="1.3"
+              stroke-linejoin="round" stroke-opacity="0.9" vector-effect="non-scaling-stroke"/>
+        <path d="${linea(ctls, yCarga)}" fill="none" stroke="var(--accent)" stroke-width="2"
+              stroke-linejoin="round" vector-effect="non-scaling-stroke"/>
       </svg>
       <div class="pmc-axis">
         <span>${fechaCorta(primero.day)}</span>
