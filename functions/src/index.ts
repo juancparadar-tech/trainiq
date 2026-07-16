@@ -29,6 +29,7 @@ import {
   procesarEjecuciones, mantenerVentana, purgarMemoria, leerVentana, DepsStrava,
   evaluarTest, agendarTest, aplazarTest, inferirHistorial, actividadesHuerfanas,
 } from "./faseT";
+import * as ledger from "./ledger";
 import { HrVelStream } from "./strava/client";
 
 const STRAVA_CLIENT_ID = defineSecret("STRAVA_CLIENT_ID");
@@ -261,7 +262,24 @@ export const computeState = onCall({ secrets }, async (req) => {
       etpCambio = "Una carrera o test actualizó tu ritmo umbral.";
     } else if (tocaSemanal) {
       const etpRes = await calcularETPDelAtleta(tokens.access_token, raw, acts, fcmaxObs);
-      if (etpRes.etpSegPorKm) { etpNuevo = etpRes.etpSegPorKm; etpCambio = "Recalibración semanal de tu ritmo umbral."; }
+      if (etpRes.etpSegPorKm) {
+        const anterior = plan.etpSegPorKm;
+        etpNuevo = etpRes.etpSegPorKm;
+        etpCambio = "Recalibración semanal de tu ritmo umbral.";
+
+        // LEDGER: solo si el valor cambió de verdad. Una recalibración que
+        // confirma el ETP no merece entrada — sería ruido, no historia.
+        if (anterior !== etpNuevo) {
+          try {
+            await ledger.registrar(uid, ledger.porRecalibracion(
+              hoy, anterior ?? null, etpNuevo,
+              plan.evidenceConfidence ?? null, etpRes.evidenceConfidence,
+              etpRes.criticalSpeed?.ventanaDias ?? 90,
+              etpRes.criticalSpeed?.nActividades ?? 0,
+            ));
+          } catch (e) { /* el ledger no debe romper el plan */ }
+        }
+      }
     }
 
     // 4) Mantener la ventana rodante: generar semanas faltantes.
@@ -770,4 +788,18 @@ export const aplazarTestPrescrito = onCall({ secrets }, async (req) => {
   const hoy = isoDayT(new Date());
   await aplazarTest(uid, hoy);
   return { ok: true };
+});
+
+/**
+ * 9) El Evidence Ledger: por qué cambió tu ritmo umbral.
+ *
+ * Cada entrada es un evento con su causa y su evidencia. Es la auditoría del
+ * motor: el atleta ve por qué cambió su umbral, y nosotros podemos depurar
+ * cuando algo no cuadra.
+ */
+export const leerEtpLedger = onCall({ secrets }, async (req) => {
+  const uid = req.auth?.uid;
+  if (!uid) throw new HttpsError("unauthenticated", "Requiere sesión");
+  const entradas = await ledger.leerLedger(uid);
+  return { entradas };
 });

@@ -34,6 +34,7 @@ import {
   decidirTest, construirTest, sesionASustituir, DecisionTest, ContextoDecision, HistorialAtleta,
 } from "./testPrescrito";
 import { HrVelStream } from "./strava/client";
+import * as ledger from "./ledger";
 
 const db = getFirestore();
 
@@ -142,12 +143,32 @@ export async function procesarEjecuciones(
       sesion.analisis = res.analisis;
 
       // ¿Ajusta el ETP? Clase A/B inmediato; C se acumula para el semanal.
-      if (res.ajusteETP && res.ajusteETP.cambioSegKm !== 0 && res.clasificacion) {
+      if (res.ajusteETP && res.clasificacion && etpActual) {
         const clase = res.clasificacion.clase;
-        if (clase === "A" || clase === "B") {
-          ajusteInmediato = res.ajusteETP.etpNuevo;   // libre, se aplica ya
-        } else if (clase === "C") {
-          huboCalidad = true;   // dispara recálculo semanal del ETP
+        const aj = res.ajusteETP;
+
+        // LEDGER: registrar el evento, se aplique o no. Que el motor haya visto
+        // evidencia y decidido esperar también es información.
+        try {
+          if (aj.conflicto) {
+            await ledger.registrar(uid, ledger.porConflicto(
+              hoy, etpActual, aj.etpNuevo, clase, aj.razon,
+              ejecucion.stravaId, ejecucion.fechaReal, null, null,
+            ));
+          } else if (aj.cambioSegKm !== 0) {
+            await ledger.registrar(uid, ledger.porSesion(
+              hoy, aj.etpAnterior, aj.etpNuevo, clase,
+              res.analisis.nombreClase ?? clase,
+              res.analisis.evidenceScore ?? 0,
+              aj.limitado, aj.razon,
+              ejecucion.stravaId, ejecucion.fechaReal, null, null,
+            ));
+          }
+        } catch (e) { /* el ledger no debe romper el análisis */ }
+
+        if (aj.cambioSegKm !== 0) {
+          if (clase === "A" || clase === "B") ajusteInmediato = aj.etpNuevo;
+          else if (clase === "C") huboCalidad = true;
         }
       }
 
@@ -205,6 +226,9 @@ export async function mantenerVentana(
 // ============================================================================
 
 export async function purgarMemoria(uid: string, hoy: string): Promise<number> {
+  // El ledger también respeta la memoria de 60 días.
+  try { await ledger.purgarLedger(uid, hoy); } catch (e) { /* no crítico */ }
+
   const limite = isoDay(new Date(new Date(hoy + "T12:00:00Z").getTime() - DIAS_MEMORIA * 86400000));
   const viejas = await db.collection(`users/${uid}/sessions`).where("fecha", "<", limite).get();
   const streams = await db.collection(`users/${uid}/streams`).where("fecha", "<", limite).get();

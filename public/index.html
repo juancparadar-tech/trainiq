@@ -482,6 +482,27 @@ p.sub{font-size:14px;color:var(--muted);margin-bottom:24px}
 .huerf-sub{font-size:11.5px;color:var(--muted);margin-bottom:12px;line-height:1.5}
 .huerf-card{opacity:.78}
 
+
+/* --- Evidence Ledger --- */
+.lg-card{border:1px solid var(--line);border-radius:var(--r-md);padding:14px 16px;margin-bottom:10px}
+.lg-head{display:flex;justify-content:space-between;align-items:baseline;margin-bottom:8px}
+.lg-causa{font-size:10px;font-weight:800;text-transform:uppercase;letter-spacing:.5px}
+.lg-fecha{font-size:11px;color:var(--faint)}
+.lg-cambio{display:flex;align-items:baseline;gap:8px;flex-wrap:wrap;margin-bottom:8px}
+.lg-etp-old{font-size:15px;color:var(--faint);text-decoration:line-through;font-variant-numeric:tabular-nums}
+.lg-arrow{color:var(--faint);font-size:13px}
+.lg-etp-new{font-family:'Space Grotesk',sans-serif;font-size:20px;font-weight:800;
+  letter-spacing:-.5px;font-variant-numeric:tabular-nums}
+.lg-delta{font-size:12px;font-weight:800;font-variant-numeric:tabular-nums}
+.lg-lim{font-size:9px;font-weight:700;color:var(--faint);border:1px solid var(--line2);
+  border-radius:var(--r-sm);padding:2px 6px;text-transform:uppercase;letter-spacing:.4px}
+.lg-expl{font-size:12.5px;line-height:1.6;color:var(--muted);margin-bottom:8px}
+.lg-contrib{background:var(--surface2);border-radius:var(--r-sm);padding:9px 11px;margin-top:8px}
+.lg-contrib-row{display:flex;justify-content:space-between;font-size:11px;color:var(--muted);padding:2px 0}
+.lg-contrib-val{font-variant-numeric:tabular-nums;font-weight:700;color:var(--text)}
+
+.etp-ledger-link{font-size:11.5px;font-weight:700;color:var(--accent-ink);cursor:pointer;margin-top:12px}
+.etp-ledger-link:hover{opacity:.75}
 </style>
 </head>
 <body>
@@ -696,7 +717,22 @@ p.sub{font-size:14px;color:var(--muted);margin-bottom:24px}
   
 
   <!-- PASO: COMPARADOR -->
-  <div class="step" id="step-compare">
+  <div class="step" id="step-ledger">
+  <div class="hd">
+    <h1>Tu ritmo umbral</h1>
+    <p class="sub">Por qué cambió, y qué evidencia lo sostiene.</p>
+  </div>
+  <div id="lg-loading" style="text-align:center;padding:24px;display:none">
+    <span class="spin"></span> Cargando…
+  </div>
+  <div id="lg-empty" style="display:none">
+    <div class="empty-note">Todavía no hay cambios registrados. Aparecerán aquí cuando el motor
+    ajuste tu ritmo umbral: tras una recalibración semanal, un tempo, una carrera o un test.</div>
+  </div>
+  <div id="lg-results"></div>
+</div>
+
+<div class="step" id="step-compare">
     <h2>Tu progreso</h2>
     <p class="sub">Comparé lo que planeé con lo que realmente corriste en Strava.</p>
     <div id="cmp-loading" style="text-align:center;padding:24px;display:none">
@@ -826,7 +862,7 @@ function show(step){ document.querySelectorAll('.step').forEach(s=>s.classList.r
 window.show = show;
 window.navTo = (t)=>{
   // Reservar espacio al final: el tabbar flota y taparía el contenido.
-  document.body.classList.add('has-tabbar'); show(t); if(t==='plan') loadPlan(); else if(t==='compare') loadComparison(); else if(t==='connections') loadConnections(); else if(t==='settings') loadSettings(); };
+  document.body.classList.add('has-tabbar'); show(t); if(t==='plan') loadPlan(); else if(t==='compare') loadComparison(); else if(t==='connections') loadConnections(); else if(t==='settings') loadSettings(); else if(t==='ledger') loadLedger(); };
 
 // --- Header + progreso + ancho adaptable ---
 const PHASE = { login:-1, strava:0, state:1, config:2, plan:2, connections:2, compare:2 };
@@ -1564,6 +1600,91 @@ const CMP_LABEL = { completo:"Completo", parcial:"Parcial", diferente:"Diferente
  * Las sesiones ya traen todo: estado, ejecución y el análisis del motor
  * (Evidence Score, clase de evidencia, deriva cardíaca, y qué decidió hacer).
  */
+
+// ============================================================================
+// EVIDENCE LEDGER — por qué cambió tu ritmo umbral
+// ----------------------------------------------------------------------------
+// Cada entrada es un evento con su causa y su evidencia. Es la auditoría del
+// motor: nada cambia sin explicación.
+// ============================================================================
+
+const CAUSA_META = {
+  recalibracion_semanal: { lbl:'Recalibración semanal', color:'var(--muted)' },
+  tempo:                 { lbl:'Tempo',                 color:'var(--accent-ink)' },
+  carrera:               { lbl:'Carrera',               color:'var(--good)' },
+  test:                  { lbl:'Test',                  color:'var(--good)' },
+  evidence_conflict:     { lbl:'Evidencia en conflicto', color:'var(--warn)' },
+  cambio_ventana:        { lbl:'Cambio de ventana',     color:'var(--muted)' },
+  sin_evidencia:         { lbl:'Sin evidencia',         color:'#c0392b' },
+};
+
+window.verLedger = ()=>{ show('ledger'); loadLedger(); };
+
+window.loadLedger = async ()=>{
+  document.getElementById('lg-loading').style.display='block';
+  document.getElementById('lg-empty').style.display='none';
+  document.getElementById('lg-results').innerHTML='';
+  try{
+    const fn = httpsCallable(functions,'leerEtpLedger');
+    const res = await fn();
+    const entradas = res.data.entradas || [];
+    document.getElementById('lg-loading').style.display='none';
+
+    if(entradas.length === 0){ document.getElementById('lg-empty').style.display='block'; return; }
+
+    const cont = document.getElementById('lg-results');
+    for(const e of entradas){
+      const meta = CAUSA_META[e.causa] || { lbl:e.causa, color:'var(--muted)' };
+      const subio = e.cambioSegKm > 0;    // más segundos = más lento
+      const cambio = e.cambioSegKm === 0 ? null
+        : `${subio?'+':''}${e.cambioSegKm} s/km`;
+
+      const card = document.createElement('div');
+      card.className = 'lg-card';
+      card.innerHTML = `
+        <div class="lg-head">
+          <span class="lg-causa" style="color:${meta.color}">${meta.lbl}</span>
+          <span class="lg-fecha">${fechaLarga(e.fecha)}</span>
+        </div>
+
+        <div class="lg-cambio">
+          ${e.etpAnterior ? `<span class="lg-etp-old">${fmtPaceSeg(e.etpAnterior)}</span>` : ''}
+          ${e.etpAnterior && e.etpNuevo ? '<span class="lg-arrow">→</span>' : ''}
+          <span class="lg-etp-new">${e.etpNuevo ? fmtPaceSeg(e.etpNuevo)+'/km' : 'sin dato'}</span>
+          ${cambio ? `<span class="lg-delta" style="color:${subio?'var(--warn)':'var(--good)'}">${cambio}</span>` : ''}
+          ${e.limitado ? '<span class="lg-lim">limitado</span>' : ''}
+        </div>
+
+        <div class="lg-expl">${e.explicacion}</div>
+
+        ${(()=>{
+          const chips = [];
+          if(e.nombreClase) chips.push(`<span class="chip chip-clase">${e.nombreClase}</span>`);
+          if(e.evidenceScore != null) chips.push(`<span class="chip">Evidencia <b>${e.evidenceScore}</b></span>`);
+          if(e.confianzaNueva != null){
+            const antes = e.confianzaAnterior != null ? `${Math.round(e.confianzaAnterior*100)}% → ` : '';
+            chips.push(`<span class="chip">Confianza <b>${antes}${Math.round(e.confianzaNueva*100)}%</b></span>`);
+          }
+          return chips.length ? `<div class="sh-chips">${chips.join('')}</div>` : '';
+        })()}
+
+        ${(e.contribuciones && e.contribuciones.length > 1) ? `
+          <div class="lg-contrib">
+            ${e.contribuciones.map(c=>`
+              <div class="lg-contrib-row">
+                <span>${c.fuente}</span>
+                <span class="lg-contrib-val">${c.deltaSegKm>=0?'+':''}${c.deltaSegKm} s/km · peso ${c.peso.toFixed(2)}</span>
+              </div>`).join('')}
+          </div>` : ''}
+      `;
+      cont.appendChild(card);
+    }
+  }catch(err){
+    document.getElementById('lg-loading').style.display='none';
+    document.getElementById('lg-empty').style.display='block';
+  }
+};
+
 window.loadComparison = async ()=>{
   document.getElementById('cmp-loading').style.display='block';
   document.getElementById('cmp-empty').style.display='none';
@@ -1928,6 +2049,7 @@ function renderETP(plan){
 
       ${plan.etpRazon ? `<div class="etp-razon">${plan.etpRazon}</div>` : ''}
       ${mejora}
+      <div class="etp-ledger-link" onclick="verLedger()">Ver por qué ha cambiado →</div>
     </div>`;
   box.style.display='block';
 }
