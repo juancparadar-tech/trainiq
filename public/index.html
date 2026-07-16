@@ -39,7 +39,7 @@
   --warn:#e0a83a;--warn-dim:rgba(224,168,58,.14);
 }
 body{font-family:'Instrument Sans',system-ui,-apple-system,sans-serif;background:var(--bg);color:var(--text);
-  min-height:100vh;display:flex;align-items:center;justify-content:center;padding:24px 24px 104px;line-height:1.5;
+  min-height:100vh;display:flex;align-items:safe center;justify-content:safe center;padding:24px 24px 104px;line-height:1.5;
   transition:background var(--tr),color var(--tr);-webkit-font-smoothing:antialiased}
 .logo,h2,.metric-val,.sh-title,.goal-title,.verdict-cat,.sh-stat-val,.momento-lbl,.week-title{font-family:'Space Grotesk',sans-serif}
 :focus-visible{outline:2px solid var(--accent);outline-offset:2px;border-radius:4px}
@@ -533,6 +533,33 @@ p.sub{font-size:14px;color:var(--muted);margin-bottom:24px}
 .pmc-read{font-size:12px;line-height:1.55;color:var(--muted);margin-top:12px}
 .pmc-read b{color:var(--text);font-weight:700}
 
+/* --- Sesión de hoy (pantalla Estado) --- */
+.hoy-card{border:1px solid var(--line);border-radius:16px;padding:15px 16px;margin-bottom:14px;background:var(--surface);cursor:pointer;transition:border-color .15s}
+.hoy-card:hover{border-color:var(--line2)}
+.hoy-head{display:flex;justify-content:space-between;align-items:center;margin-bottom:12px}
+.hoy-k{font-family:'Space Mono',monospace;font-size:10px;font-weight:700;letter-spacing:.09em;text-transform:uppercase;color:var(--muted)}
+.hoy-tag{font-size:9px;font-weight:800;text-transform:uppercase;letter-spacing:.5px;background:var(--accent);color:var(--on-accent);padding:3px 8px;border-radius:6px}
+.hoy-tag.done{background:var(--good-dim);color:var(--good)}
+.hoy-body{display:flex;align-items:flex-start;gap:12px}
+.hoy-dot{width:11px;height:11px;border-radius:50%;flex-shrink:0;margin-top:5px}
+.hoy-main{flex:1;min-width:0}
+.hoy-name{font-family:'Space Grotesk',sans-serif;font-size:17px;font-weight:700;letter-spacing:-.3px}
+.hoy-detail{font-size:12.5px;color:var(--muted);line-height:1.45;margin-top:2px}
+.hoy-right{text-align:right;flex-shrink:0}
+.hoy-dur{font-family:'Space Grotesk',sans-serif;font-size:16px;font-weight:700}
+.hoy-sub{font-size:11px;color:var(--faint);font-weight:600;white-space:nowrap}
+.hoy-cta{margin-top:13px;padding-top:12px;border-top:1px solid var(--line);font-size:13px;font-weight:700;color:var(--accent-ink)}
+
+/* --- Tendencia (mini PMC en Estado) --- */
+#tendencia-card{border:1px solid var(--line);border-radius:16px;padding:15px 15px 12px;margin-bottom:14px}
+.trend-head{display:flex;justify-content:space-between;align-items:center;margin-bottom:10px}
+.trend-title{font-size:13px;font-weight:800}
+.trend-delta{font-size:11px;font-weight:700}
+.trend-legend{display:flex;flex-wrap:wrap;align-items:center;gap:12px;margin-top:9px;font-size:10px;color:var(--muted);font-weight:600}
+.trend-legend i{display:inline-block;width:10px;height:3px;border-radius:2px;margin-right:5px;vertical-align:middle}
+.trend-legend .trend-link{margin-left:auto;color:var(--accent-ink);cursor:pointer;font-weight:700}
+.trend-legend .trend-link:hover{opacity:.75}
+
 </style>
 </head>
 <body>
@@ -588,6 +615,9 @@ p.sub{font-size:14px;color:var(--muted);margin-bottom:24px}
       <!-- Disponibilidad para entrenar (Readiness) — héroe -->
       <div id="readiness-card" style="display:none"></div>
 
+      <!-- Tu sesión de hoy (accionable) -->
+      <div id="hoy-sesion-card" style="display:none"></div>
+
       <div class="state-grid">
         <div class="metric" role="button" tabindex="0" onclick="openMetric('ctl')" onkeydown="if(event.key==='Enter'||event.key===' '){event.preventDefault();openMetric('ctl')}"><div class="metric-label">Base aeróbica <span class="mi">i</span></div><div class="metric-val" id="m-ctl">—</div><div class="metric-scale" id="sc-ctl"></div><div class="metric-lvl" id="lv-ctl"></div></div>
         <div class="metric" role="button" tabindex="0" onclick="openMetric('atl')" onkeydown="if(event.key==='Enter'||event.key===' '){event.preventDefault();openMetric('atl')}"><div class="metric-label">Fatiga reciente <span class="mi">i</span></div><div class="metric-val" id="m-atl">—</div><div class="metric-scale" id="sc-atl"></div><div class="metric-lvl" id="lv-atl"></div></div>
@@ -600,6 +630,9 @@ p.sub{font-size:14px;color:var(--muted);margin-bottom:24px}
 
       <!-- Lectura en prosa del estado -->
       <div class="lectura" id="lectura-estado" style="display:none"></div>
+
+      <!-- Tu tendencia (mini PMC) -->
+      <div id="tendencia-card" style="display:none"></div>
 
       <div id="plan-activo-card" style="display:none"></div>
 
@@ -921,8 +954,8 @@ function updateChrome(step){
   if(tb){
     const NAV={state:'state',plan:'plan',config:'settings',compare:'compare',connections:'settings',settings:'settings'};
     const active=NAV[step];
-    if(logged && active){ tb.style.display='flex'; tb.querySelectorAll('.tab').forEach(el=>el.classList.toggle('on', el.dataset.tab===active)); }
-    else { tb.style.display='none'; }
+    if(logged && active){ tb.style.display='flex'; tb.querySelectorAll('.tab').forEach(el=>el.classList.toggle('on', el.dataset.tab===active)); document.body.classList.add('has-tabbar'); }
+    else { tb.style.display='none'; document.body.classList.remove('has-tabbar'); }
   }
 }
 function setPhase(ph){
@@ -1021,6 +1054,8 @@ window.loadState = async () => {
     }catch(e){ /* silencioso: el estado se muestra igual */ }
 
     renderPlanActivoCard();
+    renderHoySesion();
+    renderTendencia();
     document.getElementById('state-loading').style.display='none';
     document.getElementById('state-result').style.display='block';
   } catch(e){
@@ -1736,6 +1771,77 @@ window.loadLedger = async ()=>{
 // dibujarlo como línea sería redundante. Como área sombreada se lee de un
 // vistazo si estás construyendo o quemándote.
 // ============================================================================
+
+// --- Mini-PMC + sesión de hoy para la pantalla de Estado ---
+function graficaPMCmini(pmc){
+  if(!pmc || pmc.length < 7) return '';
+  const W=320,H=64,pad=6,n=pmc.length;
+  const ctls=pmc.map(p=>p.ctl),atls=pmc.map(p=>p.atl);
+  const max=Math.max(...ctls,...atls,10)*1.08, min=Math.min(...ctls,...atls,0);
+  const x=i=>pad+(i/(n-1))*(W-pad*2);
+  const y=v=>pad+(1-(v-min)/(max-min||1))*(H-pad*2);
+  const line=a=>a.map((v,i)=>`${i?'L':'M'}${x(i).toFixed(1)},${y(v).toFixed(1)}`).join(' ');
+  const area=`M${x(0)},${H-pad} `+atls.map((v,i)=>`L${x(i).toFixed(1)},${y(v).toFixed(1)}`).join(' ')+` L${x(n-1)},${H-pad} Z`;
+  return `<svg viewBox="0 0 ${W} ${H}" preserveAspectRatio="none" style="width:100%;height:64px;display:block;background:var(--surface2);border-radius:8px">
+    <path d="${area}" fill="var(--warn-dim)"/>
+    <path d="${line(atls)}" fill="none" stroke="var(--warn)" stroke-width="1.4" opacity=".85" stroke-linejoin="round"/>
+    <path d="${line(ctls)}" fill="none" stroke="var(--accent-ink)" stroke-width="2.2" stroke-linejoin="round"/>
+  </svg>`;
+}
+function renderTendencia(){
+  const box=document.getElementById('tendencia-card');
+  const pmc=window._pmc;
+  if(!box) return;
+  if(!pmc || pmc.length < 7){ box.style.display='none'; return; }
+  const hoy=pmc[pmc.length-1], hace=pmc[Math.max(0,pmc.length-29)];
+  const dCtl=(hoy.ctl-hace.ctl);
+  const trend = dCtl>1.5 ? {t:'↑ Forma en alza',c:'var(--good)'} : dCtl<-1.5 ? {t:'↓ Forma bajando',c:'var(--warn)'} : {t:'→ Forma estable',c:'var(--muted)'};
+  box.innerHTML=`
+    <div class="trend-head">
+      <div class="trend-title">Tu tendencia · ${pmc.length} días</div>
+      <div class="trend-delta" style="color:${trend.c}">${trend.t}</div>
+    </div>
+    ${graficaPMCmini(pmc)}
+    <div class="trend-legend">
+      <span><i style="background:var(--accent-ink)"></i>Forma (CTL)</span>
+      <span><i style="background:var(--warn)"></i>Fatiga (ATL)</span>
+      <span class="trend-link" onclick="navTo('compare')">Ver detalle →</span>
+    </div>`;
+  box.style.display='block';
+}
+function renderHoySesion(){
+  const box=document.getElementById('hoy-sesion-card');
+  if(!box) return;
+  const hoyISO=new Date().toISOString().slice(0,10);
+  const s=(window._sesiones||[]).find(x=>x.fecha===hoyISO);
+  if(!s || !s.prescripcion){ box.style.display='none'; return; }
+  const d=s.prescripcion;
+  const fam=d.familia||'facil';
+  const titulo=(d.titulo||FAM_LABEL[fam]||'Sesión').replace('TrainIQ - ','');
+  const detalle=d.estructura?.ejecucion||'';
+  const km=kmEstimados(d);
+  const ejecutada=s.estado==='ejecutada';
+  box.innerHTML=`
+    <div class="hoy-card" onclick="openSesion('${s.fecha}')">
+      <div class="hoy-head">
+        <span class="hoy-k">Tu sesión de hoy</span>
+        <span class="hoy-tag${ejecutada?' done':''}">${ejecutada?'✓ Hecha':'Recomendado'}</span>
+      </div>
+      <div class="hoy-body">
+        <span class="hoy-dot fam-${fam}"></span>
+        <div class="hoy-main">
+          <div class="hoy-name">${titulo}</div>
+          <div class="hoy-detail">${detalle}</div>
+        </div>
+        <div class="hoy-right">
+          <div class="hoy-dur">${d.duracionMin}′</div>
+          <div class="hoy-sub">${km?km+' · ':''}${d.zona}</div>
+        </div>
+      </div>
+      <div class="hoy-cta">Ver entreno completo →</div>
+    </div>`;
+  box.style.display='block';
+}
 
 function graficaPMC(pmc){
   if(!pmc || pmc.length < 7) return '';
