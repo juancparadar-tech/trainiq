@@ -331,7 +331,7 @@ p.sub{font-size:14px;color:var(--muted);margin-bottom:24px}
 .action:hover{border-color:var(--ink)}
 .action .ai{width:20px;height:20px;color:var(--muted)}
 .action .at{font-size:12px;font-weight:700}
-.tabbar{position:fixed;left:50%;bottom:20px;transform:translateX(-50%);display:flex;gap:4px;align-items:center;background:var(--surface);border:1px solid var(--line);border-radius:999px;padding:8px 10px;box-shadow:0 10px 30px -8px rgba(0,0,0,.28);z-index:40;transition:padding .25s ease}
+.tabbar{position:fixed;left:50%;bottom:max(20px,env(safe-area-inset-bottom));transform:translateX(-50%);display:flex;gap:4px;align-items:center;background:var(--surface);border:1px solid var(--line);border-radius:999px;padding:8px 10px;box-shadow:0 10px 30px -8px rgba(0,0,0,.28);z-index:40;transition:padding .25s ease}
 :root[data-theme="dark"] .tabbar{box-shadow:0 10px 30px -8px rgba(0,0,0,.6)}
 .tab{display:flex;flex-direction:column;align-items:center;gap:3px;color:var(--faint);font-size:10px;font-weight:700;background:none;border:none;cursor:pointer;font-family:inherit;padding:6px 14px;border-radius:999px;transition:all .2s}
 .tab.on{color:var(--accent-ink);background:var(--accent-dim)}
@@ -2691,6 +2691,11 @@ syncThemeBtn();
 
 // Barra flotante: se minimiza al bajar y se expande al subir.
 (function(){
+  // El tabbar vivía dentro de .card; en iOS un ancestro puede "atrapar" el
+  // position:fixed y dejarlo flotando a media pantalla. Lo movemos a hijo
+  // directo de <body> para que se ancle siempre a la ventana.
+  const tb0=document.getElementById('tabbar');
+  if(tb0 && tb0.parentElement!==document.body) document.body.appendChild(tb0);
   let lastY=0, ticking=false;
   function onScroll(){
     const y=window.scrollY||document.documentElement.scrollTop||0;
