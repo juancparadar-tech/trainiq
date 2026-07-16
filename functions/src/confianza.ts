@@ -41,9 +41,57 @@
  * porque todavía no hay otras fuentes.
  * FASE 2 (futuro): cuando existan carrera, tempo y deriva cardíaca, S pasará a
  * medir la consistencia entre ellas. Es una evolución natural del motor.
+ *
+ * ----------------------------------------------------------------------------
+ * REGLA DE RECENCIA (especificación literal del fisiólogo)
+ * ----------------------------------------------------------------------------
+ *   «La recencia (R) refleja la antigüedad de la EVIDENCIA DOMINANTE que
+ *    sustenta la estimación de Critical Speed, no la fecha del esfuerzo más
+ *    reciente. Cuando la estimación se basa en múltiples esfuerzos de distinta
+ *    antigüedad, R se calcula a partir de una EDAD EFECTIVA ponderada por la
+ *    contribución de cada esfuerzo al ajuste. De esta forma, esfuerzos
+ *    recientes pero poco informativos no incrementan artificialmente la
+ *    confianza del modelo.»
+ *
+ *   edadEfectiva = Σ(wᵢ · edadᵢ) / Σwᵢ
+ *
+ *   donde wᵢ = INFORMACIÓN FISIOLÓGICA DEL ESFUERZO.
+ *
+ *   En esta versión, esa información se aproxima como:
+ *
+ *        información fisiológica = duración × calidad
+ *
+ *   (Qᵢ = calidad objetiva del esfuerzo: CV del ritmo, pausas, GPS)
+ *
+ *   El nombre importa: no es "duración × calidad" por capricho aritmético, sino
+ *   porque un esfuerzo largo y limpio CONTIENE MÁS INFORMACIÓN sobre la
+ *   capacidad sostenible. Un bloque de 30 min aporta varias veces más evidencia
+ *   sobre la Critical Speed que uno de 3 min. Si en el futuro encontramos una
+ *   mejor forma de medir esa información, cambia la aproximación, no el concepto.
+ *
+ *   Por qué NO el más reciente: un esfuerzo de 3 min de hace 2 días no debe
+ *   hacer parecer "nuevo" un modelo cuya evidencia principal es un 30 min de
+ *   hace 90 días. Los esfuerzos largos definen la pendiente de la relación
+ *   distancia-tiempo, y por tanto la CS.
+ *
+ *   Por qué NO el más antiguo: penalizaría en exceso cuando sí existen
+ *   esfuerzos recientes relevantes.
+ *
+ *   Por qué NO la mediana: ignora la importancia relativa de cada observación.
+ *
+ *   DESCARTADO EXPLÍCITAMENTE: usar √duración para atenuar el peso de los
+ *   esfuerzos largos. Reduciría artificialmente la diferencia entre esfuerzos
+ *   muy informativos y poco informativos, subiendo la confianza sin base
+ *   fisiológica. Si el modelo resulta demasiado conservador, se ajustará la
+ *   función de recencia o se calibrarán los factores de calidad con datos
+ *   reales — nunca el peso de la duración sin evidencia que lo justifique.
+ *
+ *   (v2 futura: decaimiento exponencial wᵢ = Qᵢ·e^(−tᵢ/τ) con τ≈45 días,
+ *    aplicado ANTES del ajuste. Más elegante, pero menos auditable. No en v1.)
  */
 
 import { MejorEsfuerzo, CriticalSpeedFit } from "./cs";
+import { qbaseCV } from "./evidenceScore";
 
 // ============================================================================
 // TABLAS DEL MÉTODO (auditables — el fisiólogo puede leerlas y corregirlas)
@@ -90,7 +138,8 @@ export interface DesgloseConfianza {
   estabilidad: number;
 
   // Insumos que produjeron esos factores (trazabilidad)
-  diasDesdeUltimo: number;
+  edadEfectivaDias: number;   // antigüedad ponderada de la evidencia dominante
+  diasDesdeUltimo: number;    // solo informativo: el esfuerzo más reciente
   cvMedio: number | null;
   fraccionParadaMedia: number | null;
   gpsPobre: boolean;
@@ -109,10 +158,57 @@ export interface DesgloseConfianza {
 // FACTORES
 // ============================================================================
 
-/** R — Recencia. */
-export function recencia(diasDesdeUltimo: number): number {
-  for (const t of TABLA_RECENCIA) if (diasDesdeUltimo <= t.maxDias) return t.valor;
+/** R — Recencia, a partir de la EDAD EFECTIVA de la evidencia (no de la más reciente). */
+export function recencia(edadEfectivaDias: number): number {
+  for (const t of TABLA_RECENCIA) if (edadEfectivaDias <= t.maxDias) return t.valor;
   return 0.40;
+}
+
+/**
+ * Calidad objetiva de UN esfuerzo individual (para ponderarlo).
+ * Misma lógica escalonada que qBase, aplicada a un solo esfuerzo.
+ */
+export function calidadEsfuerzo(e: MejorEsfuerzo): number {
+  const cv = e.cvRitmo ?? 1.0;
+  if (cv < 0.04) return 1.00;
+  if (cv < 0.06) return 0.90;
+  if (cv < 0.10) return 0.75;
+  return 0.50;
+}
+
+/**
+ * INFORMACIÓN FISIOLÓGICA de un esfuerzo: cuánto nos dice sobre la capacidad
+ * sostenible del atleta. Aproximada en v1 como duración × calidad.
+ */
+export function informacionFisiologica(e: MejorEsfuerzo): number {
+  return e.duracionS * calidadEsfuerzo(e);
+}
+
+/**
+ * EDAD EFECTIVA de la evidencia (días).
+ *
+ *   edadEfectiva = Σ(wᵢ · edadᵢ) / Σwᵢ    con  wᵢ = información fisiológica
+ *
+ * Un 30 min limpio pesa mucho más que un 3 min con ritmo errático.
+ * Así, la evidencia DOMINANTE determina la antigüedad del modelo, y un
+ * esfuerzo reciente pero poco informativo no lo rejuvenece artificialmente.
+ */
+export function edadEfectivaEvidencia(
+  esfuerzos: MejorEsfuerzo[],
+  hoyMs: number = Date.now(),
+): number | null {
+  if (!esfuerzos.length) return null;
+  const edadDias = (day: string) => (hoyMs - new Date(day + "T12:00:00").getTime()) / 86400000;
+
+  let sumaPesoEdad = 0, sumaPeso = 0;
+  for (const e of esfuerzos) {
+    const w = informacionFisiologica(e);   // duración × calidad (v1)
+    if (w <= 0) continue;
+    sumaPesoEdad += w * Math.max(edadDias(e.day), 0);
+    sumaPeso += w;
+  }
+  if (sumaPeso === 0) return null;
+  return sumaPesoEdad / sumaPeso;
 }
 
 /** Ffc — Calidad fisiológica: qué tan intenso fue el esfuerzo observado. */
@@ -133,14 +229,29 @@ export function factorFC(fcMediaPonderada: number | null, fcMax: number | null):
  *   0.50  CV > 10%   · GPS pobre      · muchas pausas
  */
 export function qBase(cvMedio: number | null, fraccionParada: number | null, gpsPobre: boolean): number {
+  // UMBRAL DURO, y a propósito: el GPS corrupto es un fallo de calidad, no una
+  // variación fisiológica. "Los umbrales duros se reservan solo para condiciones
+  // de seguridad o calidad claramente inválida."
   if (gpsPobre) return 0.50;
-  const cv = cvMedio ?? 1.0;              // sin dato -> asumir malo
-  const par = fraccionParada ?? 1.0;
 
-  if (cv < 0.04 && par < 0.02) return 1.00;
-  if (cv < 0.06 && par < 0.05) return 0.90;
-  if (cv < 0.10 && par < 0.10) return 0.75;
-  return 0.50;
+  // El CV ahora es CURVA, no escalón. Antes: CV<4% -> 1.00, 4-6% -> 0.90...
+  // Ese corte contradecía al Execution Score, que ya era continuo: dos módulos
+  // midiendo lo mismo de forma distinta.
+  //
+  // La curva de Qbase es MÁS TOLERANTE que la de Execution: una observación
+  // imperfecta sigue aportando información al modelo, aunque el atleta no la
+  // haya ejecutado perfecta.
+  const porCV = qbaseCV(cvMedio) ?? 0.50;
+
+  // Las pausas también degradan, de forma continua.
+  const par = fraccionParada ?? 0.10;
+  let porPausas = 1.00;
+  if (par >= 0.10) porPausas = 0.60;
+  else if (par > 0.02) porPausas = 1.00 - (par - 0.02) * 5;   // 2%->1.00, 10%->0.60
+
+  // Manda el peor de los dos: un dato con GPS limpio pero lleno de pausas no es
+  // fiable, por muy constante que fuera el ritmo.
+  return Math.round(Math.min(porCV, porPausas) * 100) / 100;
 }
 
 /**
@@ -242,9 +353,13 @@ export function calcularEvidenceConfidence(
   fcMax: number | null,
   fraccionParadaMedia: number | null = null,
   gpsPobre = false,
-  hoyMs?: number,   // compat con etp.ts; la recencia ya viene en fit.diasDesdeUltimo
+  hoyMs: number = Date.now(),
 ): DesgloseConfianza {
-  const R = recencia(fit.diasDesdeUltimo);
+  // R se calcula sobre la EDAD EFECTIVA de la evidencia, no sobre el esfuerzo
+  // más reciente. Un 3 min de hace 2 días no rejuvenece un modelo sostenido
+  // por un 30 min de hace 90.
+  const edadEfectiva = edadEfectivaEvidencia(fit.esfuerzos, hoyMs) ?? fit.diasDesdeUltimo;
+  const R = recencia(edadEfectiva);
 
   const cv = cvMedioPonderado(fit.esfuerzos);
   const Qb = qBase(cv, fraccionParadaMedia, gpsPobre);
@@ -261,6 +376,7 @@ export function calcularEvidenceConfidence(
   return {
     evidenceConfidence: Math.round(C * 100) / 100,
     recencia: R, qBase: Qb, fFc: Ffc, q: Math.round(Q * 1000) / 1000, estabilidad: S,
+    edadEfectivaDias: Math.round(edadEfectiva),
     diasDesdeUltimo: fit.diasDesdeUltimo,
     cvMedio: cv,
     fraccionParadaMedia,
@@ -269,7 +385,7 @@ export function calcularEvidenceConfidence(
     r2: fit.r2,
     rmseSegKm: rmse !== null ? Math.round(rmse * 100) / 100 : null,
     nActividades: fit.nActividades,
-    razon: construirRazon(fit, R, Qb, Ffc, S, fcFrac),
+    razon: construirRazon(fit, R, Qb, Ffc, S, fcFrac, Math.round(edadEfectiva)),
     recomendacion: construirRecomendacion(fit, R, Ffc),
   };
 }
@@ -280,7 +396,7 @@ export function calcularEvidenceConfidence(
 
 function construirRazon(
   fit: CriticalSpeedFit, R: number, Qb: number, Ffc: number, S: number,
-  fcFrac: number | null,
+  fcFrac: number | null, edadEfectiva: number,
 ): string {
   const partes: string[] = [];
 
@@ -296,7 +412,7 @@ function construirRazon(
     limitaciones.push(`la mayor parte de la evidencia procede de ${fit.nActividades === 1 ? "una única actividad" : "solo dos actividades"}`);
   }
   if (R <= 0.75) {
-    limitaciones.push(`el esfuerzo más reciente tiene ${fit.diasDesdeUltimo} días`);
+    limitaciones.push(`la evidencia que la sostiene tiene unos ${edadEfectiva} días de antigüedad`);
   }
   if (Ffc <= 0.75 && fcFrac !== null) {
     limitaciones.push(`se corrió a una intensidad relativamente baja (${Math.round(fcFrac * 100)}% de la FC máxima)`);
@@ -322,291 +438,4 @@ function construirRecomendacion(fit: CriticalSpeedFit, R: number, Ffc: number): 
   return "Para aumentar la confianza del modelo, realiza una de las siguientes actividades en las próximas dos semanas: " +
     "un test de 30 minutos, una carrera de 5 km o 10 km, o un esfuerzo continuo de 20-30 minutos a intensidad de umbral. " +
     "Con una nueva fuente independiente de alta calidad, la confianza aumentará de forma significativa sin necesidad de modificar el modelo.";
-}
-
-// ============================================================================
-// ============================================================================
-// EVIDENCE SCORE POR SESIÓN  (especificación del fisiólogo, julio 2026)
-// ============================================================================
-// ============================================================================
-/**
- * QUÉ RESUELVE
- * ----------------------------------------------------------------------------
- * Reemplaza el viejo `gradoCumplimiento`, que solo miraba cuántos minutos del
- * protocolo se completaron. El fisiólogo lo reformuló:
- *
- *   "No mediría cuánto del entrenamiento se completó. Mediría la CALIDAD de la
- *    evidencia fisiológica que produjo esa sesión."
- *
- * El Evidence Score responde UNA pregunta:
- *   ¿Cuánta información fisiológica útil produjo esta sesión para mejorar la
- *    estimación del ETP?
- *
- * Un tempo corto pero limpio vale MÁS que un tempo largo fisiológicamente
- * descontrolado. Eso es lo que hace un entrenador experimentado, y es lo que
- * distingue a TrainIQ de una planilla que solo cuenta minutos.
- *
- * ----------------------------------------------------------------------------
- * TRES COMPONENTES (pesos del fisiólogo)
- * ----------------------------------------------------------------------------
- *   1. Duración completada        35%   ¿cuánto del protocolo se hizo?
- *   2. Estabilidad fisiológica    45%   deriva cardíaca (el mejor indicador
- *                                       de si el ritmo estaba cerca del umbral)
- *   3. Adherencia al ritmo        20%   error medio respecto al ritmo objetivo
- *
- * ----------------------------------------------------------------------------
- * DOS TIPOS DE CONFLICTO — no confundirlos
- * ----------------------------------------------------------------------------
- * Ya existía en evidencia.ts un `conflicto` de MAGNITUD (el ETP sugerido difiere
- * >15 s/km del vigente). Ese sigue igual y NO se toca aquí.
- *
- * El fisiólogo introduce un conflicto distinto: EVIDENCIA DE CONFLICTO por
- * deriva alta. Cuando el atleta corrió a intensidad de umbral pero su FC derivó
- * fuerte (>7%), la sesión NO representa su capacidad real ese día:
- *
- *   "El dato importante no es que falló el entrenamiento. Es que el ritmo
- *    probablemente estaba por encima del ETP real. No usaría esa sesión para
- *    mover directamente el ETP. La clasificaría como evidencia de conflicto,
- *    que reduce la confianza del modelo y aumenta la probabilidad de prescribir
- *    un test antes de recalibrar el umbral."
- *
- * Regla operativa (decidida con el atleta): 2 conflictos en 14 días, sin una
- * evidencia limpia intermedia, disparan `requiereTest`.
- */
-
-// ---------------------------------------------------------------------------
-// TABLAS (auditables por el fisiólogo)
-// ---------------------------------------------------------------------------
-
-/** Pesos de los tres componentes del Evidence Score. Suman 1.00. */
-export const PESO_DURACION = 0.35;
-export const PESO_ESTABILIDAD = 0.45;
-export const PESO_ADHERENCIA = 0.20;
-
-/**
- * Peso por duración continua del esfuerzo de umbral (Caso 1 del fisiólogo).
- * NO es filtro de inclusión: el mínimo de 12 min sigue en evidencia.ts. Esto
- * modula cuánta CONFIANZA merece un tempo válido según cuánto tiempo sostuvo
- * el estado estable. Un tempo de 13 min informa, pero menos que uno de 30.
- */
-export const TABLA_PESO_DURACION_TEMPO: Array<{ maxMin: number; valor: number }> = [
-  { maxMin: 12,       valor: 0.00 },   // < 12 min: no válido (lo filtra evidencia.ts)
-  { maxMin: 15,       valor: 0.50 },   // 12-15
-  { maxMin: 20,       valor: 0.70 },   // 15-20
-  { maxMin: 30,       valor: 0.90 },   // 20-30
-  { maxMin: Infinity, valor: 1.00 },   // >= 30
-];
-
-/** Componente 2: estabilidad fisiológica según deriva cardíaca. */
-export const TABLA_ESTABILIDAD_DERIVA: Array<{ maxDeriva: number; valor: number }> = [
-  { maxDeriva: 0.03,     valor: 1.00 },   // < 3%
-  { maxDeriva: 0.05,     valor: 0.90 },   // 3-5%
-  { maxDeriva: 0.07,     valor: 0.75 },   // 5-7%
-  { maxDeriva: Infinity, valor: 0.50 },   // > 7%
-];
-
-/** Componente 3: adherencia al ritmo según error medio (s/km) vs objetivo. */
-export const TABLA_ADHERENCIA_RITMO: Array<{ maxErrSegKm: number; valor: number }> = [
-  { maxErrSegKm: 2,        valor: 1.00 },   // < 2 s/km
-  { maxErrSegKm: 5,        valor: 0.90 },   // 2-5
-  { maxErrSegKm: 10,       valor: 0.75 },   // 5-10
-  { maxErrSegKm: Infinity, valor: 0.50 },   // > 10
-];
-
-/** Umbral de deriva que marca una sesión como evidencia de conflicto. */
-export const CONFLICTO_DERIVA_UMBRAL = 0.07;   // 7%
-/** Nº de conflictos y ventana (días) que disparan requiereTest. */
-export const CONFLICTO_N_PARA_TEST = 2;
-export const CONFLICTO_VENTANA_DIAS = 14;
-
-// ---------------------------------------------------------------------------
-// TIPOS
-// ---------------------------------------------------------------------------
-
-export interface EvidenceScore {
-  /** Score final 0-1: cuánta información fisiológica útil produjo la sesión. */
-  score: number;
-
-  // Los tres componentes, para que el atleta y el coach vean de dónde sale.
-  cDuracion: number;
-  cEstabilidad: number;
-  cAdherencia: number;
-
-  /** Peso por duración del tempo (0-1); solo aplica a evidencia tipo tempo. */
-  pesoDuracionTempo: number;
-
-  /**
-   * Evidencia de conflicto: la deriva fue alta a ritmo de umbral. La sesión NO
-   * debe mover el ETP directamente; es señal de que el ritmo iba por encima
-   * del umbral real. Cuenta para disparar un test si se acumula.
-   */
-  evidenciaConflicto: boolean;
-
-  /** Insumos crudos (trazabilidad). */
-  duracionRealMin: number;
-  duracionPlanMin: number;
-  derivaCardiaca: number | null;
-  errorRitmoSegKm: number | null;
-
-  /** Explicación honesta para el atleta. */
-  razon: string;
-}
-
-// ---------------------------------------------------------------------------
-// COMPONENTES
-// ---------------------------------------------------------------------------
-
-/** Peso por duración de un tempo (tabla del fisiólogo). */
-export function pesoDuracionTempo(duracionMin: number): number {
-  for (const t of TABLA_PESO_DURACION_TEMPO) if (duracionMin < t.maxMin) return t.valor;
-  return 1.00;
-}
-
-/** Componente 1 — duración completada (fracción del protocolo, capada a 1). */
-export function compDuracion(duracionRealMin: number, duracionPlanMin: number): number {
-  if (duracionPlanMin <= 0) return 0;
-  return Math.min(1, duracionRealMin / duracionPlanMin);
-}
-
-/** Componente 2 — estabilidad fisiológica (deriva cardíaca). */
-export function compEstabilidad(deriva: number | null): number {
-  if (deriva === null) return 0.50;   // sin deriva medible: conservador
-  const d = Math.max(0, deriva);      // deriva negativa (FC bajó) = muy estable
-  for (const t of TABLA_ESTABILIDAD_DERIVA) if (d < t.maxDeriva) return t.valor;
-  return 0.50;
-}
-
-/** Componente 3 — adherencia al ritmo (error medio vs objetivo, s/km). */
-export function compAdherencia(errorSegKm: number | null): number {
-  if (errorSegKm === null) return 0.75;   // sin objetivo: neutral-alto
-  const e = Math.abs(errorSegKm);
-  for (const t of TABLA_ADHERENCIA_RITMO) if (e < t.maxErrSegKm) return t.valor;
-  return 0.50;
-}
-
-// ---------------------------------------------------------------------------
-// CÁLCULO PRINCIPAL DEL EVIDENCE SCORE
-// ---------------------------------------------------------------------------
-
-/**
- * Calcula el Evidence Score de una sesión ejecutada.
- *
- * CAMBIO FASE T: la estabilidad ya NO se calcula aquí desde la deriva cruda.
- * La capa 3 (estructura.ts) decide el método correcto según el tipo de esfuerzo
- * (Cardiac Decoupling para continuo, Block Stability Index para intermitente) y
- * entrega el valor 0-1 y si hubo conflicto. Aquí solo se compone el score.
- *
- * @param duracionRealMin  minutos ejecutados (moving time)
- * @param duracionPlanMin  minutos prescritos
- * @param estabilidadValor  0-1 ya calculado por la capa 3 (el 45% del score)
- * @param estabilidadConflicto  ¿la capa 3 detectó evidencia de conflicto?
- * @param incrementoFC     % de incremento de FC medido (para la explicación), o null
- * @param errorRitmoSegKm  |ritmo real − ritmo objetivo| en s/km, o null
- * @param ritmoAUmbral     ¿el esfuerzo iba a intensidad de umbral? (para conflicto)
- */
-export function calcularEvidenceScore(
-  duracionRealMin: number,
-  duracionPlanMin: number,
-  estabilidadValor: number,
-  estabilidadConflicto: boolean,
-  incrementoFC: number | null,
-  errorRitmoSegKm: number | null,
-  ritmoAUmbral: boolean,
-): EvidenceScore {
-  const cDur = compDuracion(duracionRealMin, duracionPlanMin);
-  const cEst = estabilidadValor;   // ya calculado por la capa 3, con el método correcto
-  const cAdh = compAdherencia(errorRitmoSegKm);
-
-  const score = PESO_DURACION * cDur + PESO_ESTABILIDAD * cEst + PESO_ADHERENCIA * cAdh;
-
-  // Evidencia de conflicto: la capa 3 la detectó (incremento de FC >7% a intensidad
-  // de trabajo). Solo cuenta como conflicto de calibración si iba a ritmo de umbral.
-  const evidenciaConflicto = ritmoAUmbral && estabilidadConflicto;
-
-  return {
-    score: Math.round(score * 100) / 100,
-    cDuracion: Math.round(cDur * 100) / 100,
-    cEstabilidad: cEst,
-    cAdherencia: cAdh,
-    pesoDuracionTempo: pesoDuracionTempo(duracionRealMin),
-    evidenciaConflicto,
-    duracionRealMin,
-    duracionPlanMin,
-    derivaCardiaca: incrementoFC,
-    errorRitmoSegKm,
-    razon: construirRazonScore(cDur, cEst, cAdh, evidenciaConflicto, incrementoFC),
-  };
-}
-
-function construirRazonScore(
-  cDur: number, cEst: number, cAdh: number,
-  conflicto: boolean, deriva: number | null,
-): string {
-  if (conflicto) {
-    return `La deriva cardíaca fue alta (${deriva !== null ? (deriva * 100).toFixed(1) + "%" : "n/d"}) ` +
-      "a ritmo de umbral: el ritmo probablemente estaba por encima de tu ETP real ese día. " +
-      "Esta sesión no ajusta tu umbral directamente; cuenta como señal de que conviene un test.";
-  }
-  const partes: string[] = [];
-  if (cEst >= 0.90) partes.push("tu frecuencia cardíaca se mantuvo estable");
-  else if (cEst >= 0.75) partes.push("tu frecuencia cardíaca derivó algo");
-  else partes.push("tu frecuencia cardíaca derivó notablemente");
-
-  if (cDur >= 0.85) partes.push("completaste el protocolo");
-  else if (cDur >= 0.5) partes.push("completaste buena parte del protocolo");
-  else partes.push("hiciste una fracción del protocolo");
-
-  if (cAdh >= 0.90) partes.push("y respetaste el ritmo objetivo");
-  else if (cAdh >= 0.75) partes.push("con el ritmo cerca del objetivo");
-
-  return partes.join(", ") + ".";
-}
-
-// ---------------------------------------------------------------------------
-// ACUMULACIÓN DE CONFLICTOS -> ¿requiere test?
-// ---------------------------------------------------------------------------
-
-export interface RegistroConflicto {
-  fecha: string;             // YYYY-MM-DD
-  evidenciaConflicto: boolean;
-  /** ¿Fue una evidencia LIMPIA de umbral? (mueve ETP, deriva baja). */
-  evidenciaLimpia: boolean;
-}
-
-/**
- * Decide si el atleta necesita un test, según el patrón reciente de sesiones.
- *
- * Regla del fisiólogo + atleta: 2 conflictos dentro de 14 días, SIN una
- * evidencia limpia de umbral entre medias que "resetee" el patrón, indican que
- * el ETP vigente ya no representa al atleta y hay que recalibrar con un test.
- *
- * `registros` debe venir ordenado por fecha ASCENDENTE (viejo -> nuevo).
- */
-export function requiereTest(
-  registros: RegistroConflicto[],
-  hoyISO: string,
-): { requiere: boolean; nConflictos: number; razon: string } {
-  const hoy = Date.parse(hoyISO + "T12:00:00Z");
-  const ventanaMs = CONFLICTO_VENTANA_DIAS * 86400000;
-
-  // Recorremos de más nuevo a más viejo; una evidencia limpia corta el conteo.
-  let n = 0;
-  for (let i = registros.length - 1; i >= 0; i--) {
-    const r = registros[i];
-    const t = Date.parse(r.fecha + "T12:00:00Z");
-    if (hoy - t > ventanaMs) break;          // fuera de ventana
-    if (r.evidenciaLimpia) break;            // el patrón se resetea
-    if (r.evidenciaConflicto) n++;
-  }
-
-  const requiere = n >= CONFLICTO_N_PARA_TEST;
-  return {
-    requiere,
-    nConflictos: n,
-    razon: requiere
-      ? `${n} sesiones de umbral en los últimos ${CONFLICTO_VENTANA_DIAS} días mostraron deriva alta ` +
-        "sin una evidencia limpia intermedia. Tu ETP actual probablemente ya no te representa. " +
-        "El motor sugiere un test (30 min o carrera de 5-10 km) para recalibrar tu umbral."
-      : `${n} conflicto(s) reciente(s); aún no se requiere test.`,
-  };
 }

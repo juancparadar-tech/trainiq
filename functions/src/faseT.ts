@@ -31,7 +31,7 @@ import {
   SemanaGenerada, ActividadStrava, ContextoMotor,
 } from "./motorSesiones";
 import {
-  decidirTest, construirTest, sesionASustituir, DecisionTest, ContextoDecision,
+  decidirTest, construirTest, sesionASustituir, DecisionTest, ContextoDecision, HistorialAtleta,
 } from "./testPrescrito";
 import { HrVelStream } from "./strava/client";
 
@@ -298,7 +298,7 @@ export interface PropuestaTest {
 export async function evaluarTest(
   uid: string,
   sesiones: Sesion[],
-  ctx: { evidenceConfidence: number; readiness: number; ctl: number },
+  ctx: { evidenceConfidence: number; readiness: number; ctl: number; historial: HistorialAtleta },
   hoy: string,
 ): Promise<PropuestaTest | null> {
   const [sinEvidencia, desdeTest] = await Promise.all([
@@ -310,6 +310,7 @@ export async function evaluarTest(
     evidenceConfidence: ctx.evidenceConfidence,
     readiness: ctx.readiness,
     ctl: ctx.ctl,
+    historial: ctx.historial,
     diasSinEvidenciaAlta: sinEvidencia,
     diasDesdeUltimoTest: desdeTest,
   });
@@ -364,4 +365,58 @@ export async function aplazarTest(uid: string, hoy: string): Promise<void> {
     testPropuesto: null,
     testAplazadoHasta: hasta,
   });
+}
+
+/**
+ * Infiere la experiencia del atleta desde su historial de Strava.
+ *
+ * El fisiólogo: «CTL mide adaptación reciente, no experiencia deportiva». Como
+ * no le preguntamos su experiencia, la deducimos de lo que ha corrido.
+ */
+export function inferirHistorial(actividades: ActividadStrava[]): HistorialAtleta {
+  let hayCarreraLarga = false;
+  let hayEsfuerzoSostenido = false;
+  let masAntigua: string | null = null;
+
+  for (const a of actividades) {
+    if (!a.sport.toLowerCase().includes("run")) continue;
+    if (a.distanciaM >= 10000) hayCarreraLarga = true;
+    if (a.movingTimeS > 20 * 60) hayEsfuerzoSostenido = true;
+    if (!masAntigua || a.fecha < masAntigua) masAntigua = a.fecha;
+  }
+
+  const meses = masAntigua
+    ? Math.floor(diasEntre(masAntigua, isoDay(new Date())) / 30)
+    : 0;
+
+  return { hayCarreraLarga, hayEsfuerzoSostenido, mesesDeHistorial: meses };
+}
+
+/**
+ * ACTIVIDADES HUÉRFANAS: corridas que no se emparejaron con ninguna sesión.
+ *
+ * Cuentan para el CTL (el motor las ve), pero no aparecían en ningún lado. El
+ * atleta hacía su tirada más larga en meses y la app no la mostraba.
+ *
+ * Devuelve las carreras de los últimos N días que ninguna sesión reclamó.
+ */
+export async function actividadesHuerfanas(
+  uid: string, actividades: ActividadStrava[], hoy: string, dias = 30,
+): Promise<ActividadStrava[]> {
+  const desde = isoDay(new Date(new Date(hoy + "T12:00:00Z").getTime() - dias * 86400000));
+
+  const snap = await db.collection(`users/${uid}/sessions`)
+    .where("fecha", ">=", desde).get();
+  const usadas = new Set<string>();
+  snap.forEach((d: FirebaseFirestore.QueryDocumentSnapshot) => {
+    const s = d.data() as Sesion;
+    if (s.ejecucion?.stravaId) usadas.add(s.ejecucion.stravaId);
+  });
+
+  return actividades
+    .filter((a) => a.fecha >= desde)
+    .filter((a) => a.sport.toLowerCase().includes("run"))
+    .filter((a) => a.movingTimeS >= 600)          // +10 min: descarta ruido
+    .filter((a) => !usadas.has(a.id))
+    .sort((a, b) => b.fecha.localeCompare(a.fecha));
 }

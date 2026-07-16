@@ -70,8 +70,41 @@ export const TEST_DURACION_MIN = 30;
 /** Alternativa para principiantes o poco tiempo. */
 export const TEST_CORTO_MIN = 20;
 
-/** CTL por debajo del cual se prescribe el test corto (atleta poco entrenado). */
-export const CTL_PRINCIPIANTE = 25;
+/**
+ * CTL mínimo para hacer un test con seguridad. Es un FILTRO DE SEGURIDAD, no un
+ * criterio de duración: el CTL mide adaptación reciente, no experiencia.
+ */
+export const CTL_MIN_SEGURIDAD = 15;
+
+/**
+ * EXPERIENCIA DEL ATLETA — decide la duración del test.
+ *
+ * CORRECCIÓN DEL FISIÓLOGO: usar el CTL para esto era un error.
+ *
+ *   «CTL mide adaptación reciente, no experiencia deportiva. Puede haber un
+ *    maratonista con 10 años de experiencia y CTL 18 tras una lesión, o un
+ *    principiante con CTL 18 tras ocho semanas entrenando. Fisiológicamente son
+ *    atletas muy distintos.»
+ *
+ * Como no preguntamos la experiencia, se infiere del historial:
+ *   - ¿Alguna carrera de >= 10 km?
+ *   - ¿Algún esfuerzo continuo > 20 min?
+ *   - ¿Más de 6 meses de actividades registradas?
+ *
+ * Si alguna es cierta, el atleta puede hacer el test de 30 min.
+ */
+export interface HistorialAtleta {
+  /** ¿Hay alguna actividad de 10 km o más? */
+  hayCarreraLarga: boolean;
+  /** ¿Hay algún esfuerzo continuo de más de 20 min? */
+  hayEsfuerzoSostenido: boolean;
+  /** Meses de actividades registradas. */
+  mesesDeHistorial: number;
+}
+
+export function tieneExperiencia(h: HistorialAtleta): boolean {
+  return h.hayCarreraLarga || h.hayEsfuerzoSostenido || h.mesesDeHistorial >= 6;
+}
 
 // ============================================================================
 // TIPOS
@@ -99,7 +132,10 @@ export interface DecisionTest {
 export interface ContextoDecision {
   evidenceConfidence: number;
   readiness: number;
+  /** Solo filtro de seguridad. NO decide la duración del test. */
   ctl: number;
+  /** Decide la duración: 30 min si tiene experiencia, 20 si no. */
+  historial: HistorialAtleta;
   /** Días desde la última carrera o test válido. null = nunca hubo. */
   diasSinEvidenciaAlta: number | null;
   /** Días desde el último test prescrito. null = nunca hizo uno. */
@@ -123,7 +159,8 @@ export interface ContextoDecision {
 export const CONFIANZA_PROYECTADA_TEST = 0.85;
 
 export function decidirTest(ctx: ContextoDecision): DecisionTest {
-  const duracion = ctx.ctl < CTL_PRINCIPIANTE ? TEST_CORTO_MIN : TEST_DURACION_MIN;
+  // La duración depende de la EXPERIENCIA, no del CTL.
+  const duracion = tieneExperiencia(ctx.historial) ? TEST_DURACION_MIN : TEST_CORTO_MIN;
 
   // 1. ¿La confianza es suficiente? Entonces no hace falta test.
   if (ctx.evidenceConfidence >= CONFIANZA_PARA_TEST) {
@@ -155,7 +192,17 @@ export function decidirTest(ctx: ContextoDecision): DecisionTest {
     };
   }
 
-  // 4. ¿Puede el atleta expresar su capacidad hoy?
+  // 4. SEGURIDAD: base aeróbica mínima para un esfuerzo máximo.
+  if (ctx.ctl < CTL_MIN_SEGURIDAD) {
+    return {
+      agendar: false, duracionMin: duracion, motivoNo: "readiness_insuficiente",
+      explicacion: "Tu base aeróbica todavía es muy baja para un esfuerzo máximo. " +
+        "Construye unas semanas de rodaje antes de medir tu capacidad.",
+      confianzaProyectada: ctx.evidenceConfidence,
+    };
+  }
+
+  // 5. ¿Puede el atleta expresar su capacidad hoy?
   if (ctx.readiness < READINESS_MIN_TEST) {
     return {
       agendar: false, duracionMin: duracion, motivoNo: "readiness_insuficiente",

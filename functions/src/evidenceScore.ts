@@ -80,6 +80,27 @@ export const CURVA_EXECUTION: Curva = [
  * + FC. El CV del ritmo es la mejor aproximación disponible hoy, no la ideal.
  */
 export const CURVA_CV_RITMO: Curva = [
+  [2, 100], [4, 92], [6, 78], [8, 66], [10, 50], [15, 20],
+];
+
+/**
+ * Qbase (calidad de la evidencia) a partir del CV. DELIBERADAMENTE MÁS TOLERANTE
+ * que la curva de Execution.
+ *
+ * Miden cosas distintas (distinción del fisiólogo):
+ *   Execution Score -> "¿qué tan bien EJECUTÓ el atleta?"  Afecta al Evidence
+ *                      Score, que mueve el ETP. Debe ser exigente.
+ *   Qbase           -> "¿qué tan CONFIABLE es esta observación?" Afecta a la
+ *                      Confidence. Una observación imperfecta sigue aportando
+ *                      información, así que penaliza más despacio.
+ *
+ * Con CV 8%: Execution da 66, Qbase da 78. El dato vale menos, pero vale.
+ */
+export const CURVA_QBASE_CV: Curva = [
+  [2, 100], [4, 96], [6, 88], [8, 78], [10, 65], [15, 40],
+];
+
+const _CURVA_CV_VIEJA: Curva = [
   [3, 100], [4, 95], [5, 90], [6, 82], [7, 74], [8, 66], [10, 50], [15, 20],
 ];
 
@@ -139,6 +160,12 @@ export function executionScore(errorSegKm: number | null): number | null {
  * Reemplaza al corte binario CV<4%. Un CV alto no descalifica el esfuerzo:
  * reduce cuánta evidencia aporta.
  */
+/** Qbase desde el CV: más tolerante que cvScore. Devuelve 0-1 (no 0-100). */
+export function qbaseCV(cvFraccion: number | null): number | null {
+  if (cvFraccion === null) return null;
+  return interpolar(CURVA_QBASE_CV, Math.max(0, cvFraccion * 100)) / 100;
+}
+
 export function cvScore(cvFraccion: number | null): number | null {
   if (cvFraccion === null) return null;
   return interpolar(CURVA_CV_RITMO, Math.max(0, cvFraccion * 100));

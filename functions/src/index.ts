@@ -27,7 +27,7 @@ import {
 import { SemanaGenerada, ActividadStrava, ContextoMotor } from "./motorSesiones";
 import {
   procesarEjecuciones, mantenerVentana, purgarMemoria, leerVentana, DepsStrava,
-  evaluarTest, agendarTest, aplazarTest,
+  evaluarTest, agendarTest, aplazarTest, inferirHistorial, actividadesHuerfanas,
 } from "./faseT";
 import { HrVelStream } from "./strava/client";
 
@@ -223,6 +223,7 @@ export const computeState = onCall({ secrets }, async (req) => {
 
   let sesionesVisibles: Sesion[] = [];
   let resumenFaseT: any = null;
+  let huerfanas: any[] = [];
 
   if (plan && plan.inicioPlan) {
     const fcMax = fcmaxObs > 120 ? fcmaxObs : null;
@@ -319,6 +320,7 @@ export const computeState = onCall({ secrets }, async (req) => {
           evidenceConfidence: plan.evidenceConfidence ?? 0,
           readiness: rd.readiness,
           ctl: today.ctl,
+          historial: inferirHistorial(actividades),
         }, hoy);
         if (propuesta) {
           await db.doc(`users/${uid}/plan/current`).set(
@@ -332,6 +334,9 @@ export const computeState = onCall({ secrets }, async (req) => {
 
     // 7) Devolver la ventana visible al frontend.
     sesionesVisibles = await leerVentana(uid, hoy);
+    // Actividades que corriste pero que ninguna sesión reclamó. Cuentan para el
+    // CTL pero antes no se veían en ningún lado.
+    try { huerfanas = await actividadesHuerfanas(uid, actividades, hoy); } catch (e) { /* no crítico */ }
     resumenFaseT = {
       etpSegPorKm: etpNuevo, etpCambio,
       ejecutadasNuevas: proc.actualizadas.filter((s) => s.estado === "ejecutada").length,
@@ -341,7 +346,7 @@ export const computeState = onCall({ secrets }, async (req) => {
 
   return {
     state: today, interpretation: interp, activities: acts.length, ultima,
-    sesiones: sesionesVisibles, faseT: resumenFaseT,
+    sesiones: sesionesVisibles, faseT: resumenFaseT, huerfanas,
   };
 });
 

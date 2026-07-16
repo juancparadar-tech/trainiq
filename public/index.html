@@ -476,6 +476,12 @@ p.sub{font-size:14px;color:var(--muted);margin-bottom:24px}
 .test-card.test-ok .test-title{color:var(--accent-ink)}
 .test-card.test-ok .test-body{color:var(--muted)}
 
+
+/* --- Actividades huerfanas (corriste fuera del plan) --- */
+.huerf-head{font-size:13px;font-weight:800;margin:22px 0 4px}
+.huerf-sub{font-size:11.5px;color:var(--muted);margin-bottom:12px;line-height:1.5}
+.huerf-card{opacity:.78}
+
 </style>
 </head>
 <body>
@@ -926,6 +932,7 @@ window.loadState = async () => {
     }
     // Fase T: computeState ahora devuelve las sesiones de la ventana visible.
     if(res.data.sesiones) window._sesiones = res.data.sesiones;
+    if(res.data.huerfanas) window._huerfanas = res.data.huerfanas;
 
     // Lectura en prosa del estado (Opción B)
     const lec = document.getElementById('lectura-estado');
@@ -1626,11 +1633,53 @@ window.loadComparison = async ()=>{
       card.innerHTML = html;
       cont.appendChild(card);
     }
+
+    renderHuerfanas(cont);
   }catch(err){
     document.getElementById('cmp-loading').style.display='none';
     document.getElementById('cmp-empty').style.display='block';
   }
 };
+
+/**
+ * ACTIVIDADES HUÉRFANAS: corriste, pero ninguna sesión las reclamó.
+ *
+ * Pasa cuando sales a correr un día sin entreno prescrito, o cuando lo que
+ * hiciste no se parece a lo planeado. Cuentan para tu carga (el motor las ve
+ * en el CTL), pero antes no aparecían en ningún lado: hacías tu tirada más
+ * larga en meses y la app no la mostraba.
+ */
+function renderHuerfanas(cont){
+  const hs = window._huerfanas || [];
+  if(!hs.length) return;
+
+  const sec = document.createElement('div');
+  sec.innerHTML = `<div class="huerf-head">Otras carreras</div>
+    <div class="huerf-sub">Corriste esto fuera del plan. Cuenta para tu carga, aunque no estuviera prescrito.</div>`;
+  cont.appendChild(sec);
+
+  for(const a of hs){
+    const pace = a.movingTimeS && a.distanciaM
+      ? Math.round(a.movingTimeS / (a.distanciaM/1000)) : null;
+    const card = document.createElement('div');
+    card.className = 'cmp-card huerf-card';
+    card.innerHTML = `
+      <div class="cmp-head">
+        <div>
+          <div class="cmp-title">${a.nombre||'Carrera'}</div>
+          <div class="cmp-date">${fechaLarga(a.fecha)}</div>
+        </div>
+        <span class="cmp-grado" style="color:var(--muted)">Fuera del plan</span>
+      </div>
+      <div class="cmp-metrics">
+        <span><b>${Math.round(a.movingTimeS/60)}′</b></span>
+        <span><b>${(a.distanciaM/1000).toFixed(1)}</b> km</span>
+        ${pace?`<span><b>${fmtPaceSeg(pace)}</b>/km</span>`:''}
+        ${a.fcMedia?`<span><b>${a.fcMedia}</b> ppm</span>`:''}
+      </div>`;
+    cont.appendChild(card);
+  }
+}
 
 /** "mar 14 jul" */
 function fechaLarga(iso){
