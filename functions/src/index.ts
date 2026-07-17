@@ -30,6 +30,7 @@ import {
   evaluarTest, agendarTest, aplazarTest, inferirHistorial, actividadesHuerfanas,
 } from "./faseT";
 import * as ledger from "./ledger";
+import { calcularCapacidadDemostrada } from "./capacidad";
 import { HrVelStream } from "./strava/client";
 
 const STRAVA_CLIENT_ID = defineSecret("STRAVA_CLIENT_ID");
@@ -412,12 +413,36 @@ export const generatePlan = onCall({ secrets }, async (req) => {
   const tsb = today.tsb;
   const readiness: ReadinessResult = calcularReadiness(tsb, ctlActual);
 
+  // ===== CAPACIDAD DEMOSTRADA =====
+  // El fisiólogo, comparando el plan contra Garmin: «Un atleta que hace 17 km
+  // controlados ha demostrado que tolera ese volumen, aunque su CTL sea bajo.
+  // Esa evidencia debe actuar como límite inferior.»
+  let volumenMinimoLargo: number | null = null;
+  try {
+    const hoyCap = isoDayT(new Date());
+    const snapSes = await db.collection(`users/${uid}/sessions`).get();
+    const sesionesEjec = snapSes.docs.map((d: FirebaseFirestore.QueryDocumentSnapshot) => d.data() as Sesion);
+    // Las huérfanas cuentan igual: el atleta las corrió.
+    const extras = aActividadesStrava(raw)
+      .filter((a) => a.sport.toLowerCase().includes("run") && a.movingTimeS >= 1200)
+      .map((a) => ({
+        fecha: a.fecha, duracionMin: a.movingTimeS / 60,
+        distanciaKm: a.distanciaM / 1000,
+        deriva: null, execution: null,
+      }));
+    const cap = calcularCapacidadDemostrada(sesionesEjec, hoyCap, extras);
+    volumenMinimoLargo = cap.volumenMinimoMin;
+  } catch (e) { /* sin capacidad demostrada, el plan sigue */ }
+
   // Generar bloque de 4 semanas (1 ciclo 3:1)
   // Segunda red: si el motor detecta una config imposible, no es un fallo interno,
   // es un problema de configuración del atleta. Se comunica como tal.
   let plan;
   try {
-    plan = generarBloque({ ctlActual, ctlPico, fcmax, config: cfg, numSemanas: 4, umbralSegPorKm, tsb });
+    plan = generarBloque({ ctlActual, ctlPico, fcmax, config: cfg, numSemanas: 4,
+      umbralSegPorKm, tsb,
+      volumenMinimoLargoMin: volumenMinimoLargo,
+      evidenceConfidence: etp.evidenceConfidence });
   } catch (e) {
     if (e instanceof ConfigInvalidaError) {
       throw new HttpsError("failed-precondition",
@@ -488,6 +513,7 @@ export const generatePlan = onCall({ secrets }, async (req) => {
     // Compat con el frontend actual mientras migra a leer sesiones:
     umbralSegPorKm: etp.etpSegPorKm ?? null,
     criticalSpeed: etp.criticalSpeed ?? null,
+    incertidumbre: etp.incertidumbre ?? null,
     capacityModifier: readiness.capacityModifier,
     generadoEn: Date.now(),
     semanas: plan,   // el frontend viejo aún lo lee; se quitará al migrar la UI

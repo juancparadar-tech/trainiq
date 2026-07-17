@@ -7,6 +7,7 @@
 
 import { FormCategory, interpretTSB } from "../engine";
 import { EscalasPrescripcion, ESCALAS_POR_ACCION, calcularReadiness, LIMITE_TEMPO_SEG_KM } from "../readiness";
+import { modoPorConfianza, RPE_POR_FAMILIA } from "../capacidad";
 
 export type Familia = "facil" | "largo" | "tempo" | "intervalos" | "cuestas" | "descanso";
 export type DiaSemana = "MO" | "TU" | "WE" | "TH" | "FR" | "SA" | "SU";
@@ -364,6 +365,41 @@ function paceAjustado(paceSegKm: number, escalas: EscalasPrescripcion): number {
  *
  * Z1 y Z2 NO se ajustan: son zonas gobernadas por FC, no por ritmo.
  */
+/**
+ * PRESCRIPCIÓN GRADUAL POR CONFIANZA (corrección del fisiólogo).
+ *
+ * «El motor dice "no estoy seguro de tu umbral" (21%), pero luego prescribe
+ *  6:10/km como si lo estuviera. Cuando la confianza es baja, el entrenamiento
+ *  no debería depender del ritmo, sino de FC y RPE.»
+ *
+ * Predicábamos honestidad y luego dábamos ritmos exactos. Contradictorio.
+ * Ahora el ritmo pierde peso conforme baja la confianza:
+ *   >70% ritmo · 50-70% ritmo+FC límite · 30-50% FC+RPE · <30% solo FC/RPE
+ */
+function textoEjecucion(
+  familia: string, cabecera: string, zr: ZonasRitmo | null, zonas: Zonas,
+  zIni: "Z1"|"Z2"|"Z3"|"Z4"|"Z5", zFin: "Z1"|"Z2"|"Z3"|"Z4"|"Z5",
+  confidence: number | null,
+): string {
+  const p = modoPorConfianza(confidence ?? 1.0);
+  const fcTxt = `${ppm(zonas[zIni])} a ${ppm(zonas[zFin])}`;
+  const ritmoTxt = zr ? `${zr[zIni]}-${zr[zFin]}/km` : "";
+  const rpe = RPE_POR_FAMILIA[familia];
+
+  if (p.modo === "ritmo") {
+    return `${cabecera} en ${zIni}-${zFin}${ritmoTxt ? ` a ${ritmoTxt}` : ""} (${fcTxt})`;
+  }
+  if (p.modo === "ritmo_con_fc") {
+    return `${cabecera} en ${zIni}-${zFin}${ritmoTxt ? ` a ${ritmoTxt}` : ""}, sin pasar de ${ppm(zonas[zFin])}`;
+  }
+  if (p.modo === "fc_rpe") {
+    return `${cabecera} a ${fcTxt}${rpe ? ` · RPE ${rpe}/10` : ""}` +
+      (ritmoTxt ? ` (ritmo aprox. ${ritmoTxt})` : "");
+  }
+  // Muy baja confianza: sin ritmo. Darlo sería falsa precisión.
+  return `${cabecera} a ${fcTxt}${rpe ? ` · RPE ${rpe}/10` : ""}`;
+}
+
 function zonasRitmoAjustadas(
   umbralSegPorKm: number, escalas: EscalasPrescripcion,
 ): ZonasRitmo {
@@ -421,11 +457,10 @@ function bloquesPara(
       ];
     }
     case "largo": {
-      // Tirada larga: se ajusta en VOLUMEN (un atleta en recuperación no hace 96 min),
-      // pero NUNCA en intensidad: ya es Z2, y Z2 se gobierna por FC.
-      // Tope duro de 2 h (TIRADA_LARGA_MAX_MIN).
-      const durTope = Math.min(dur, TIRADA_LARGA_MAX_MIN);
-      const durAjustada = Math.max(Math.round(durTope * escalas.volumen), 25);
+      // `dur` YA viene ajustada por construirEntreno (volumen + capacidad
+      // demostrada). Re-aplicar escalas.volumen aquí recortaba dos veces: una
+      // tirada de 81 min acababa en 41. Ese era el bug.
+      const durAjustada = Math.max(Math.min(dur, TIRADA_LARGA_MAX_MIN), 25);
       return [
         { reps: 1, pasos: [{ tipo: "rampa", durMin: 10, paceMinSegKm: P("Z1"), paceMaxSegKm: P("Z2") }] },
         { reps: 1, pasos: [{ tipo: "trabajo", durMin: Math.max(durAjustada - 15, 12), paceMinSegKm: P("Z2") }] },
@@ -489,6 +524,8 @@ function durTotal(bloques?: BloquePasos[]): number | null {
 function construirEntreno(
   familia: Familia, minSesion: number, zonas: Zonas, zr: ZonasRitmo | null,
   umbral: number | null, escalas: EscalasPrescripcion,
+  volumenMinimoLargoMin: number | null = null,
+  evidenceConfidence: number | null = null,
 ): Omit<EntrenoDia, "dia"> {
   const pace = (z: keyof ZonasRitmo) => zr ? ` a ${zr[z]}/km` : "";
   const { calMin, enfMin, dispTrabajo } = escala(minSesion);
@@ -521,8 +558,16 @@ function construirEntreno(
       // Tope duro de 2 h: sin un objetivo de carrera, no hay razón fisiológica
       // para pasar de ahí.
       const durBase = Math.min(Math.round(minSesion * 1.6), TIRADA_LARGA_MAX_MIN);
-      const dur = Math.max(Math.round(durBase * escalas.volumen), 25);
-      const bl = bloquesPara("largo", minSesion, durBase, umbral, escalas);
+      let dur = Math.max(Math.round(durBase * escalas.volumen), 25);
+
+      // LÍMITE INFERIOR por CAPACIDAD DEMOSTRADA. El fisiólogo, comparando el
+      // plan contra Garmin: «No tiene sentido fisiológico que la tirada
+      // siguiente sea de 32 minutos cuando el atleta acaba de hacer 17 km.»
+      // Excepción: si el readiness manda recuperación, el descanso gobierna.
+      if (volumenMinimoLargoMin && !escalas.soloRodajeSuave) {
+        dur = Math.max(dur, Math.min(volumenMinimoLargoMin, TIRADA_LARGA_MAX_MIN));
+      }
+      const bl = bloquesPara("largo", minSesion, dur, umbral, escalas);
       return { familia, titulo: "TrainIQ - Tirada Larga", duracionMin: durTotal(bl) ?? dur, zona: "Z2",
         estructura: { calentamiento: "10 min Z1-Z2",
           ejecucion: `${Math.max(dur-15,12)} min en Z2 (${ppm(zonas.Z2)})${pace("Z2")} ritmo conversacional`,
@@ -538,7 +583,8 @@ function construirEntreno(
       return { familia, titulo: "TrainIQ - Tempo / Umbral",
         duracionMin: durTotal(bl) ?? (calMin + reps * (8 + recMin) + enfMin), zona: "Z3-Z4",
         estructura: { calentamiento: `${calMin} min progresivo hasta Z2`,
-          ejecucion: `${reps} x 8 min en Z3-Z4${zrTxt} (${ppm(zonas.Z3)} a ${ppm(zonas.Z4)}), rec ${recMin} min suave`,
+          ejecucion: textoEjecucion("tempo", `${reps} x 8 min`, zr, zonas, "Z3", "Z4", evidenceConfidence)
+            + `, rec ${recMin} min suave`,
           enfriamiento: `${enfMin} min Z1` },
         bloques: bl,
         tssEstimado: Math.round(minSesion * 1.3 * escalas.volumen) };
@@ -550,7 +596,8 @@ function construirEntreno(
       return { familia, titulo: "TrainIQ - Intervalos VO2",
         duracionMin: durTotal(bl) ?? Math.round(calMin + reps * (3 + recMin) + enfMin), zona: "Z5",
         estructura: { calentamiento: `${calMin} min con 3 rectas progresivas`,
-          ejecucion: `${reps} x 3 min en Z5${pace("Z5")} (${ppm(zonas.Z5)}), rec ${recMin} min trote`,
+          ejecucion: textoEjecucion("intervalos", `${reps} x 3 min`, zr, zonas, "Z4", "Z5", evidenceConfidence)
+            + `, rec ${recMin} min trote`,
           enfriamiento: `${enfMin} min Z1` },
         bloques: bl,
         tssEstimado: Math.round(minSesion * 1.5 * escalas.volumen) };
@@ -562,7 +609,8 @@ function construirEntreno(
       return { familia, titulo: "TrainIQ - Cuestas",
         duracionMin: durTotal(bl) ?? Math.round(calMin + reps * (1 + recMin) + enfMin), zona: "Z4-Z5",
         estructura: { calentamiento: `${calMin} min llano Z1-Z2`,
-          ejecucion: `${reps} x 1 min cuesta arriba fuerte${pace("Z4")} (${ppm(zonas.Z4)}+), baja trotando`,
+          ejecucion: `${reps} x 1 min cuesta arriba fuerte (${ppm(zonas.Z4)}+)`
+            + `${(evidenceConfidence ?? 1) <= 0.5 ? ` · RPE ${RPE_POR_FAMILIA.cuestas}/10` : ""}, baja trotando`,
           enfriamiento: `${enfMin} min suave` },
         bloques: bl,
         tssEstimado: Math.round(minSesion * 1.4 * escalas.volumen) };
@@ -576,9 +624,14 @@ function construirEntreno(
 export function generarSemana(params: {
   ctlActual: number; ctlPico: number; fcmax: number; config: PlanConfig; semanaIdx: number;
   umbralSegPorKm?: number | null;
-  tsb?: number | null;              // NUEVO: forma actual, para el margen de duración
+  tsb?: number | null;
+  /** CAPACIDAD DEMOSTRADA: la tirada larga nunca baja de aquí (min). */
+  volumenMinimoLargoMin?: number | null;
+  /** Confianza en el ETP: decide si se prescribe por ritmo, FC o RPE. */
+  evidenceConfidence?: number | null;
 }): SemanaPlan {
-  const { ctlActual, ctlPico, fcmax, config, semanaIdx, umbralSegPorKm, tsb } = params;
+  const { ctlActual, ctlPico, fcmax, config, semanaIdx, umbralSegPorKm, tsb,
+          volumenMinimoLargoMin, evidenceConfidence } = params;
   const mom = momentoEntrenamiento(ctlActual, ctlPico);
   const cap = capacidadDesdePico(ctlPico);
   const zonas = zonasDesdeFCmax(fcmax);
@@ -603,7 +656,9 @@ export function generarSemana(params: {
   const dias: EntrenoDia[] = DOW.map((d) => {
     const fam = asign[d];
     if (!fam) return { dia: d, familia: "descanso", titulo: "Descanso", duracionMin: 0, zona: "-", estructura: {}, tssEstimado: 0 };
-    return { dia: d, ...construirEntreno(fam, minSesion, zonas, zr, (umbralSegPorKm && umbralSegPorKm > 0) ? umbralSegPorKm : null, escalas) };
+    return { dia: d, ...construirEntreno(fam, minSesion, zonas, zr,
+      (umbralSegPorKm && umbralSegPorKm > 0) ? umbralSegPorKm : null, escalas,
+      volumenMinimoLargoMin ?? null, evidenceConfidence ?? null) };
   });
 
   return { semanaIdx, momento: mom, etiqueta: mom.etiqueta,
@@ -614,7 +669,11 @@ export function generarSemana(params: {
 export function generarBloque(params: {
   ctlActual: number; ctlPico: number; fcmax: number; config: PlanConfig; numSemanas: number;
   umbralSegPorKm?: number | null;
-  tsb?: number | null;              // NUEVO
+  tsb?: number | null;
+  /** CAPACIDAD DEMOSTRADA: la tirada larga nunca baja de aquí (min). */
+  volumenMinimoLargoMin?: number | null;
+  /** Confianza en el ETP: decide ritmo vs FC vs RPE. */
+  evidenceConfidence?: number | null;
 }): SemanaPlan[] {
   const out: SemanaPlan[] = [];
   for (let s = 0; s < params.numSemanas; s++) {

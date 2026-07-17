@@ -8,10 +8,16 @@
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link href="https://fonts.googleapis.com/css2?family=Space+Grotesk:wght@500;600;700&family=Instrument+Sans:wght@400;500;600&family=Space+Mono:wght@400;700&display=swap" rel="stylesheet"/>
-<link rel="icon" href="/favicon.ico" sizes="any"/>
-<link rel="icon" href="/favicon.svg" type="image/svg+xml"/>
-<link rel="apple-touch-icon" href="/icons/apple-touch-icon.png"/>
-<link rel="manifest" href="/site.webmanifest"/>
+<!-- ICONOS. Dos cosas importantes:
+     1. El SVG primero: Chrome usa el primer <link rel="icon"> que entienda, y
+        el .ico con sizes="any" ganaba siempre, dejando el SVG sin leer.
+     2. El ?v=2: iOS y Chrome cachean los favicons de forma brutal — ni
+        Ctrl+Shift+R los renueva. El query string los obliga a re-descargar.
+        Si el logo vuelve a cambiar, subir a v=3. -->
+<link rel="icon" href="/favicon.svg?v=2" type="image/svg+xml"/>
+<link rel="alternate icon" href="/favicon.ico?v=2" sizes="any"/>
+<link rel="apple-touch-icon" href="/icons/apple-touch-icon.png?v=2"/>
+<link rel="manifest" href="/site.webmanifest?v=2"/>
 <meta name="theme-color" content="#0B0C0E"/>
 <style>
 *,*::before,*::after{box-sizing:border-box;margin:0;padding:0}
@@ -333,6 +339,7 @@ p.sub{font-size:14px;color:var(--muted);margin-bottom:24px}
 .action .at{font-size:12px;font-weight:700}
 .tabbar{position:fixed;left:50%;bottom:max(20px,env(safe-area-inset-bottom));transform:translateX(-50%);display:flex;gap:4px;align-items:center;background:var(--surface);border:1px solid var(--line);border-radius:999px;padding:8px 10px;box-shadow:0 10px 30px -8px rgba(0,0,0,.28);z-index:40;transition:padding .25s ease}
 :root[data-theme="dark"] .tabbar{box-shadow:0 10px 30px -8px rgba(0,0,0,.6)}
+.tabbar{position:fixed !important;bottom:max(20px,env(safe-area-inset-bottom)) !important;left:50% !important;transform:translateX(-50%) !important;z-index:60 !important}
 .tab{display:flex;flex-direction:column;align-items:center;gap:3px;color:var(--faint);font-size:10px;font-weight:700;background:none;border:none;cursor:pointer;font-family:inherit;padding:6px 14px;border-radius:999px;transition:all .2s}
 .tab.on{color:var(--accent-ink);background:var(--accent-dim)}
 .tab svg{width:22px;height:22px}
@@ -559,6 +566,20 @@ p.sub{font-size:14px;color:var(--muted);margin-bottom:24px}
 .trend-legend i{display:inline-block;width:10px;height:3px;border-radius:2px;margin-right:5px;vertical-align:middle}
 .trend-legend .trend-link{margin-left:auto;color:var(--accent-ink);cursor:pointer;font-weight:700}
 .trend-legend .trend-link:hover{opacity:.75}
+
+
+/* --- Rango e incertidumbre del ETP --- */
+.etp-rango{font-size:12px;color:var(--muted);margin-top:4px}
+.etp-rango b{color:var(--text);font-weight:700;font-variant-numeric:tabular-nums}
+.banderas{margin:10px 0}
+.banderas summary{font-size:11px;font-weight:700;cursor:pointer;padding:6px 0;list-style:none}
+.banderas summary::-webkit-details-marker{display:none}
+.banderas summary::before{content:'▸ ';font-size:9px}
+.banderas[open] summary::before{content:'▾ '}
+.bandera{background:var(--surface2);border-radius:var(--r-sm);padding:9px 11px;margin-top:6px}
+.bandera-dir{font-size:10px;font-weight:800;color:var(--warn);text-transform:uppercase;
+  letter-spacing:.4px;display:block;margin-bottom:4px}
+.bandera-txt{font-size:11.5px;line-height:1.55;color:var(--muted)}
 
 </style>
 </head>
@@ -869,8 +890,7 @@ p.sub{font-size:14px;color:var(--muted);margin-bottom:24px}
 
 <script type="module">
 import { initializeApp } from "https://www.gstatic.com/firebasejs/10.12.0/firebase-app.js";
-import { getAuth, GoogleAuthProvider, signInWithPopup, signInWithRedirect,
-         getRedirectResult, signOut, onAuthStateChanged,
+import { getAuth, GoogleAuthProvider, signInWithPopup, signOut, onAuthStateChanged,
          setPersistence, browserLocalPersistence }
   from "https://www.gstatic.com/firebasejs/10.12.0/firebase-auth.js";
 import { getFunctions, httpsCallable }
@@ -972,32 +992,34 @@ function msg(text,type){ document.getElementById('msg-box').innerHTML =
 function initials(name){ return (name||'U').split(' ').map(w=>w[0]).slice(0,2).join('').toUpperCase(); }
 
 /**
- * ¿Estamos en un móvil?
- * Safari en iOS y Chrome en Android bloquean o cierran los popups de forma
- * agresiva; Google recomienda `signInWithRedirect` en esos entornos.
+ * LOGIN CON POPUP — y por qué NO usamos redirect.
+ *
+ * Intentamos `signInWithRedirect` en móvil (Google lo recomienda para evitar
+ * popups bloqueados). Rompió el login entero en Safari iOS:
+ *
+ *   "Unable to process request due to missing initial state. This may happen if
+ *    browser sessionStorage is inaccessible... Using signInWithRedirect in a
+ *    storage-partitioned browser environment."
+ *
+ * Safari particiona el almacenamiento entre dominios, y el flujo de redirect
+ * necesita sessionStorage para recuperar su estado al volver. Sin él, el atleta
+ * se autentica y aterriza otra vez en la pantalla de login, sin error visible.
+ * Peor que el problema que intentábamos resolver.
+ *
+ * `signInWithPopup` funciona en todos lados. Y la persistencia de la sesión
+ * (el problema original) se resuelve con browserLocalPersistence, no cambiando
+ * el método de login.
  */
-function esMovil(){
-  return /iPhone|iPad|iPod|Android/i.test(navigator.userAgent)
-      || (navigator.maxTouchPoints > 1 && /Macintosh/.test(navigator.userAgent)); // iPad moderno
-}
-
 window.doLogin = async () => {
   const btn = document.getElementById('btn-google');
   btn.innerHTML = '<span class="spin"></span> Conectando…';
-  const provider = new GoogleAuthProvider();
   try {
-    if(esMovil()){
-      // Redirect: la página se recarga y vuelve autenticada. El resultado se
-      // recoge en getRedirectResult() al arrancar.
-      await signInWithRedirect(auth, provider);
-    } else {
-      await signInWithPopup(auth, provider);
-    }
+    await signInWithPopup(auth, new GoogleAuthProvider());
   } catch(e){
-    // Si el popup falla en escritorio (bloqueador, ventana cerrada), reintentar
-    // con redirect antes de rendirse.
-    if(!esMovil() && (e.code === 'auth/popup-blocked' || e.code === 'auth/popup-closed-by-user')){
-      try { await signInWithRedirect(auth, provider); return; } catch(_){}
+    // Cerrar el popup no es un error que merezca alarma.
+    if(e.code === 'auth/popup-closed-by-user' || e.code === 'auth/cancelled-popup-request'){
+      btn.innerHTML = 'Continuar con Google';
+      return;
     }
     msg('No se pudo iniciar sesión: '+e.message,'err');
     btn.innerHTML = 'Continuar con Google';
@@ -2251,14 +2273,28 @@ function colorConfianza(c){
  * inversión: "recalibrar tu capacidad mejora la precisión de tus entrenos".
  * Y se muestra la proyección: 18% -> ~85%. Eso cambia la motivación.
  */
+/**
+ * RITMO UMBRAL — con su incertidumbre, no como afirmación.
+ *
+ * El fisiólogo, al preguntarle si 6:10 era el umbral real:
+ *
+ *   «No creo que sea tu umbral fisiológico real. Sí creo que es una estimación
+ *    correcta desde el punto de vista estadístico, dada la evidencia que hoy
+ *    tiene el motor. Esa diferencia es muy importante.»
+ *
+ * Por eso ya no decimos "tu ritmo umbral es 6:10". Decimos: "con la información
+ * disponible, la mejor estimación es 6:10, y está probablemente entre 5:42 y
+ * 6:38". Más honesto, y fisiológicamente correcto.
+ */
 function renderETP(plan){
   const box = document.getElementById('umbral-box');
   if(!box) return;
 
   const etp = plan.etpSegPorKm ?? plan.umbralSegPorKm;
   const conf = typeof plan.evidenceConfidence === 'number' ? plan.evidenceConfidence : null;
+  const inc = plan.incertidumbre || null;
 
-  // Sin evidencia suficiente: el motor no inventa un número.
+  // Sin evidencia: el motor no inventa un número.
   if(!etp){
     box.innerHTML = `
       <div class="etp-card">
@@ -2274,12 +2310,12 @@ function renderETP(plan){
     return;
   }
 
-  const pace = fmtPaceSeg(etp);
   const cPct = conf !== null ? Math.round(conf*100) : null;
   const cColor = conf !== null ? colorConfianza(conf) : 'var(--muted)';
+  const r = inc?.rango;
+  const hayRango = r && r.sigmaSegKm > 2;
 
-  // Proyección honesta: con un test de 30 min, ¿a cuánto subiría?
-  // El salto viene de mejorar Recencia (1.00) y Factor FC (1.00) del cálculo.
+  // Proyección: qué ganaría con un test.
   let mejora = '';
   if(conf !== null && conf < 0.60){
     mejora = `
@@ -2301,27 +2337,60 @@ function renderETP(plan){
     <div class="etp-card">
       <div class="etp-top">
         <div>
-          <div class="etp-lbl">Ritmo umbral</div>
-          <div class="etp-val">${pace}</div>
+          <div class="etp-lbl">Ritmo umbral estimado</div>
+          <div class="etp-val">${hayRango?'~':''}${fmtPaceSeg(etp)}</div>
+          ${hayRango ? `<div class="etp-rango">probablemente entre
+            <b>${fmtPaceSeg(r.min)}</b> y <b>${fmtPaceSeg(r.max)}</b>/km</div>` : ''}
         </div>
       </div>
       <div class="etp-sub">El ritmo que puedes sostener antes de acumular lactato. De aquí salen todos los ritmos de tu plan.</div>
 
       ${conf !== null ? `
       <div style="font-size:11px;font-weight:700;color:var(--muted);text-transform:uppercase;letter-spacing:.6px;margin-bottom:6px">
-        Confianza de la estimación
+        Confianza de la estimación${r ? ` · ${r.nivel}` : ''}
       </div>
       <div class="conf-row">
         <div class="conf-bar"><div class="conf-fill" style="width:${cPct}%;background:${cColor}"></div></div>
         <div class="conf-num" style="color:${cColor}">${cPct}%</div>
       </div>` : ''}
 
-      ${plan.etpRazon ? `<div class="etp-razon">${plan.etpRazon}</div>` : ''}
+      ${inc?.explicacion ? `<div class="etp-razon">${inc.explicacion}</div>`
+        : (plan.etpRazon ? `<div class="etp-razon">${plan.etpRazon}</div>` : '')}
+
+      ${renderBanderas(inc)}
       ${mejora}
       <div class="etp-ledger-link" onclick="verLedger()">Ver por qué ha cambiado →</div>
     </div>`;
   box.style.display='block';
 }
+
+/**
+ * BANDERAS DE SESGO. El motor NO ajusta el ETP por ellas: solo informa.
+ *
+ *   «No modificaría automáticamente el ETP. Solo informaría del riesgo.»
+ *
+ * Cada una responde algo que el r² no puede: ¿los esfuerzos fueron máximos?
+ * ¿son independientes? ¿son recientes?
+ */
+function renderBanderas(inc){
+  if(!inc || !inc.banderas || !inc.banderas.length) return '';
+  const rr = { alto:'Riesgo alto de sesgo', medio:'Riesgo medio de sesgo', bajo:'' };
+  const color = inc.riesgoSesgo==='alto' ? 'var(--warn)' : 'var(--muted)';
+
+  return `
+    <details class="banderas">
+      <summary style="color:${color}">
+        ${rr[inc.riesgoSesgo] || 'Avisos'} · ${inc.banderas.length} ${inc.banderas.length===1?'aviso':'avisos'}
+      </summary>
+      ${inc.banderas.map(b=>`
+        <div class="bandera">
+          ${b.direccion!=='desconocida' ? `<span class="bandera-dir">${
+            b.direccion==='infraestima'?'Tu umbral podría ser más rápido':'Tu umbral podría ser más lento'}</span>` : ''}
+          <div class="bandera-txt">${b.mensaje}</div>
+        </div>`).join('')}
+    </details>`;
+}
+
 
 /** Advertencia de bienestar (fatiga alta o desentrenamiento). */
 function renderAviso(plan){
@@ -2350,16 +2419,27 @@ window.loadPlan = async ()=>{
 
     let sesiones = window._sesiones;
     if(!sesiones || sesiones.length === 0){
-      // Leer la ventana: desde el lunes de esta semana, 5 semanas hacia adelante.
+      // CONDICIÓN DE CARRERA: generatePlan responde en cuanto guarda el plan,
+      // pero las 27 sesiones se escriben en batches que tardan un instante más.
+      // Si leemos justo después de regenerar, Firestore devuelve vacío y el
+      // atleta ve "No hay sesiones programadas" aunque sí existan.
+      //
+      // Se reintenta con espera creciente. Tres intentos cubren de sobra el
+      // retraso de escritura sin que se note.
       const hoy = new Date();
       const lunes = new Date(hoy);
       lunes.setDate(hoy.getDate() - ((hoy.getDay()+6)%7));
       const desde = lunes.toISOString().slice(0,10);
       const hasta = new Date(lunes.getTime() + 35*86400000).toISOString().slice(0,10);
-      const q = query(collection(dbf, `users/${currentUser.uid}/sessions`),
-                      where('fecha','>=',desde), where('fecha','<=',hasta), orderBy('fecha'));
-      const qs = await getDocs(q);
-      sesiones = qs.docs.map(d=>d.data());
+
+      for(let intento = 0; intento < 3; intento++){
+        if(intento > 0) await new Promise(r => setTimeout(r, 600 * intento));
+        const q = query(collection(dbf, `users/${currentUser.uid}/sessions`),
+                        where('fecha','>=',desde), where('fecha','<=',hasta), orderBy('fecha'));
+        const qs = await getDocs(q);
+        sesiones = qs.docs.map(d=>d.data());
+        if(sesiones.length > 0) break;
+      }
       window._sesiones = sesiones;
     }
 
@@ -2407,6 +2487,9 @@ window.generatePlan = async ()=>{
       advertencia: d.advertencia || null,
       generadoEn: Date.now(),
     });
+    // Las sesiones se acaban de reescribir: invalidar la caché para que
+    // loadPlan las relea de Firestore, no use las viejas.
+    window._sesiones = null;
     // El estado también cambia: refrescar la tarjeta de disponibilidad
     renderReadiness(d);
   }catch(e){
@@ -2711,18 +2794,6 @@ syncThemeBtn();
 
 const params = new URLSearchParams(location.search);
 const backFromStrava = params.get('strava')==='ok' || params.get('code');
-
-/**
- * Recoge el resultado de signInWithRedirect.
- *
- * Tras el redirect, la página vuelve a cargar. Firebase necesita esta llamada
- * para completar el flujo; si no, onAuthStateChanged puede no disparar.
- */
-getRedirectResult(auth).catch((e) => {
-  if(e.code && e.code !== 'auth/no-auth-event'){
-    console.warn('Redirect de login:', e.code);
-  }
-});
 
 onAuthStateChanged(auth, async (user) => {
   currentUser = user;

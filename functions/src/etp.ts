@@ -80,6 +80,7 @@ import {
 import {
   calcularEvidenceConfidence, detectarGpsPobre, DesgloseConfianza,
 } from "./confianza";
+import { evaluarIncertidumbre, Incertidumbre } from "./incertidumbre";
 
 // ============================================================================
 // TIPOS
@@ -120,6 +121,13 @@ export interface ThresholdEstimate {
     nActividades: number;
     ventanaDias: number;
   } | null;
+
+  /**
+   * Las tres capas de incertidumbre: rango probable, banderas de sesgo, riesgo.
+   * NO sale del r² (eso mide precisión matemática, no validez fisiológica),
+   * sino de la Evidence Confidence.
+   */
+  incertidumbre: Incertidumbre | null;
 
   /** Explicación honesta, en prosa, para el atleta. */
   razon: string;
@@ -274,9 +282,14 @@ export function calcularETP(
       pesoEfectivo: 1.0,
     }];
 
+    const incert = evaluarIncertidumbre(
+      etpFinal, confFinal, mejor.fit, fcMax, mejor.conf.edadEfectivaDias,
+    );
+
     return {
       etpSegPorKm: etpFinal,
       evidenceConfidence: confFinal,
+      incertidumbre: incert,
       fuentes,
       desglose: mejor.conf,
       criticalSpeed: {
@@ -313,6 +326,7 @@ export function calcularETP(
     }],
     desglose: null,
     criticalSpeed: null,
+    incertidumbre: null,
     razon: detalle || "No hay evidencia suficiente para estimar tu umbral.",
     recomendacion: recom ||
       "Realiza un test de 30 minutos, una carrera de 5 km o 10 km, o un esfuerzo continuo " +
