@@ -149,6 +149,16 @@ p.sub{font-size:14px;color:var(--muted);margin-bottom:24px}
 .goal-card.sel{border-color:var(--accent);background:var(--accent);color:var(--on-accent)}
 .goal-card.sel .goal-desc{opacity:.85}
 .goal-card.disabled{opacity:.45;cursor:not-allowed}
+/* Fase 1: campos condicionales de objetivo */
+.cond{display:none;margin-top:16px;padding-top:16px;border-top:1px solid var(--line)}
+.cond.show{display:block;animation:condfade .2s ease}
+@keyframes condfade{from{opacity:0;transform:translateY(-4px)}to{opacity:1;transform:none}}
+.forma-grid{display:grid;grid-template-columns:1fr 1fr;gap:10px}
+.date-input,.time-input{width:100%;height:48px;border:1.5px solid var(--line2);border-radius:11px;padding:0 14px;background:var(--surface);color:var(--text);font-size:15px;font-family:inherit}
+.date-input:focus,.time-input:focus{outline:none;border-color:var(--accent)}
+.time-input::placeholder{color:var(--faint)}
+:root[data-theme="dark"] .date-input{color-scheme:dark}
+.dist-chips{display:flex;flex-wrap:wrap;gap:8px}
 .goal-title{font-size:14px;font-weight:700;margin-bottom:3px}
 .goal-desc{font-size:11px;opacity:.65;line-height:1.35}
 .badge-soon{position:absolute;top:8px;right:8px;font-size:8px;font-weight:800;letter-spacing:.5px;
@@ -674,19 +684,55 @@ p.sub{font-size:14px;color:var(--muted);margin-bottom:24px}
     <div class="field">
       <label class="field-label">¿Cuál es tu objetivo?</label>
       <div class="goal-grid">
-        <div class="goal-card" data-goal="mantener" onclick="selGoal('mantener',this)">
-          <div class="goal-title">Mantener fitness</div>
-          <div class="goal-desc">Sostener tu condición actual todo el año</div>
-        </div>
-        <div class="goal-card disabled">
-          <span class="badge-soon">Pronto</span>
+        <div class="goal-card" data-tipo="carrera" onclick="selTipo('carrera',this)">
           <div class="goal-title">Carrera</div>
           <div class="goal-desc">Preparar una distancia y fecha objetivo</div>
         </div>
-        <div class="goal-card disabled">
-          <span class="badge-soon">Pronto</span>
-          <div class="goal-title">Resistencia</div>
-          <div class="goal-desc">Mejorar tu distancia máxima</div>
+        <div class="goal-card" data-tipo="forma" onclick="selTipo('forma',this)">
+          <div class="goal-title">Forma</div>
+          <div class="goal-desc">Construir sin una carrera en el calendario</div>
+        </div>
+      </div>
+      <!-- CONDICIONAL: CARRERA -->
+      <div class="cond" id="cond-carrera">
+        <label class="field-label">Distancia</label>
+        <div class="dist-chips" id="dist-chips">
+          <div class="chip" data-preset="5k" onclick="selDist('5k',this)">5K</div>
+          <div class="chip" data-preset="10k" onclick="selDist('10k',this)">10K</div>
+          <div class="chip" data-preset="21k" onclick="selDist('21k',this)">21K</div>
+          <div class="chip" data-preset="42k" onclick="selDist('42k',this)">42K</div>
+          <div class="chip" data-preset="custom" onclick="selDist('custom',this)">Otra</div>
+        </div>
+        <div id="custom-km-wrap" style="display:none;margin-top:12px">
+          <input class="num-input" type="number" id="custom-km" min="1" max="100" step="0.1" placeholder="Distancia en km (ej. 15)" oninput="validate()"/>
+        </div>
+        <label class="field-label" style="margin-top:20px">Fecha de la carrera</label>
+        <input class="date-input" type="date" id="race-date" onchange="validate()"/>
+        <div class="field-hint">Es el ancla de tu plan: el motor cuenta las semanas hacia atrás desde aquí.</div>
+        <label class="field-label" style="margin-top:20px">Tiempo meta <span style="color:var(--faint);font-weight:400">(opcional)</span></label>
+        <input class="time-input" type="text" id="race-target" placeholder="ej. 1:45:00" oninput="validate()"/>
+        <div class="field-hint">Puedes definirlo después. Nos deja mostrarte qué tan preparado estás para lograrlo.</div>
+      </div>
+      <!-- CONDICIONAL: FORMA -->
+      <div class="cond" id="cond-forma">
+        <label class="field-label">¿Qué quieres construir?</label>
+        <div class="forma-grid">
+          <div class="goal-card" data-meta="base_aerobica" onclick="selMeta('base_aerobica',this)">
+            <div class="goal-title">Base aeróbica</div>
+            <div class="goal-desc">Ampliar tu motor de fondo</div>
+          </div>
+          <div class="goal-card" data-meta="umbral_velocidad" onclick="selMeta('umbral_velocidad',this)">
+            <div class="goal-title">Umbral / velocidad</div>
+            <div class="goal-desc">Correr más rápido, más tiempo</div>
+          </div>
+          <div class="goal-card" data-meta="retorno_paron" onclick="selMeta('retorno_paron',this)">
+            <div class="goal-title">Retomar los entrenos</div>
+            <div class="goal-desc">Volver sin lesionarte</div>
+          </div>
+          <div class="goal-card" data-meta="subir_volumen" onclick="selMeta('subir_volumen',this)">
+            <div class="goal-title">Subir volumen</div>
+            <div class="goal-desc">Aguantar más kilómetros</div>
+          </div>
         </div>
       </div>
 
@@ -947,7 +993,7 @@ let lastState = null;  // guarda ctl/atl/tsb del último cálculo
 let connState = { strava:false, intervals:false }; // estado de conexiones
 
 // Estado del formulario de configuración
-const cfg = { goal:null, days:null, longDay:null };
+const cfg = { tipo:null, preset:null, meta:null, longDay:null };
 const DOW = [["MO","L"],["TU","M"],["WE","X"],["TH","J"],["FR","V"],["SA","S"],["SU","D"]];
 
 function show(step){ document.querySelectorAll('.step').forEach(s=>s.classList.remove('active'));
@@ -1262,90 +1308,143 @@ function renderLongChips(){
     lc.appendChild(b);
   });
 }
-window.selGoal = (goal,el)=>{
-  cfg.goal=goal;
-  document.querySelectorAll('.goal-card').forEach(c=>c.classList.remove('sel'));
+// ===== Fase 1: objetivo con dirección (carrera / forma) =====
+window.selTipo = (tipo,el)=>{
+  cfg.tipo=tipo;
+  document.querySelectorAll('[data-tipo]').forEach(c=>c.classList.remove('sel'));
+  el.classList.add('sel');
+  const cc=document.getElementById('cond-carrera'), cf=document.getElementById('cond-forma');
+  if(cc) cc.classList.toggle('show', tipo==='carrera');
+  if(cf) cf.classList.toggle('show', tipo==='forma');
+  validate();
+};
+window.selDist = (preset,el)=>{
+  cfg.preset=preset;
+  document.querySelectorAll('[data-preset]').forEach(c=>c.classList.remove('sel'));
+  el.classList.add('sel');
+  const w=document.getElementById('custom-km-wrap');
+  if(w) w.style.display = preset==='custom' ? 'block':'none';
+  validate();
+};
+window.selMeta = (meta,el)=>{
+  cfg.meta=meta;
+  document.querySelectorAll('[data-meta]').forEach(c=>c.classList.remove('sel'));
   el.classList.add('sel');
   validate();
 };
+function parseTiempo(str){
+  const p=String(str||'').split(':').map(Number);
+  if(p.some(isNaN)||p.length<2) return null;
+  if(p.length===3) return p[0]*3600+p[1]*60+p[2];
+  return p[0]*60+p[1];
+}
+function construirObjetivo(){
+  if(cfg.tipo==='carrera'){
+    const o={ tipo:'carrera' };
+    if(cfg.preset==='custom'){
+      const km=parseFloat((document.getElementById('custom-km')||{}).value);
+      o.distanciaPreset='custom'; o.distanciaKm=isNaN(km)?null:km;
+    } else if(cfg.preset){ o.distanciaPreset=cfg.preset; }
+    const fecha=(document.getElementById('race-date')||{}).value;
+    if(fecha) o.fechaCarrera=fecha;
+    const t=((document.getElementById('race-target')||{}).value||'').trim();
+    o.tiempoMetaSeg = t ? parseTiempo(t) : null;
+    return o;
+  }
+  if(cfg.tipo==='forma'){
+    return { tipo:'forma', metaForma:cfg.meta, horizonteSemanas:12 };
+  }
+  return null;
+}
 function validate(){
-  let ok = !!cfg.goal && diasSel.size>=2 && !!cfg.longDay && diasSel.has(cfg.longDay);
-  const min = parseFloat(document.getElementById('min-session').value);
-  ok = ok && min>=20 && min<=180;
-  document.getElementById('btn-save').disabled = !ok;
+  let msg='';
+  if(!cfg.tipo){ msg='Elige un objetivo.'; }
+  else if(cfg.tipo==='carrera'){
+    const fecha=(document.getElementById('race-date')||{}).value;
+    if(!cfg.preset) msg='Elige la distancia de tu carrera.';
+    else if(cfg.preset==='custom'){
+      const km=parseFloat((document.getElementById('custom-km')||{}).value);
+      if(isNaN(km)||km<=0) msg='Pon la distancia en km.';
+    }
+    if(!msg){
+      if(!fecha) msg='Tu carrera necesita una fecha.';
+      else if(new Date(fecha+'T12:00:00').getTime()<Date.now()) msg='Esa fecha ya pasó. Elige una futura.';
+    }
+  }
+  else if(cfg.tipo==='forma' && !cfg.meta){ msg='Elige qué quieres construir.'; }
+  if(!msg){
+    if(diasSel.size<2) msg='Elige al menos 2 días de entreno.';
+    else if(!cfg.longDay || !diasSel.has(cfg.longDay)) msg='Marca cuál es tu día de tirada larga.';
+    else {
+      const min=parseFloat(document.getElementById('min-session').value);
+      if(isNaN(min)||min<20||min>180) msg='Los minutos por sesión van de 20 a 180.';
+    }
+  }
+  document.getElementById('btn-save').disabled = msg!=='';
 }
 window.validate = validate;
-
 window.saveConfig = async ()=>{
   const btn=document.getElementById('btn-save');
   btn.innerHTML='<span class="spin"></span> Guardando…'; btn.disabled=true;
   try{
-    const objetivo = { tipo: cfg.goal };
-    const payload = {
-      objetivo,
-      disponibilidad: {
-        diasEntreno: Array.from(diasSel),
-        diaLargo: cfg.longDay,
-        minPorSesion: parseFloat(document.getElementById('min-session').value)
-      },
-      estadoAlConfigurar: lastState ? {
-        ctl:lastState.ctl, atl:lastState.atl, tsb:lastState.tsb, fecha:new Date().toISOString().slice(0,10)
-      } : null,
-      actualizadoEn: Date.now()
+    const objetivo = construirObjetivo();
+    const disponibilidad = {
+      diasEntreno: Array.from(diasSel),
+      diaLargo: cfg.longDay,
+      minPorSesion: parseFloat(document.getElementById('min-session').value)
     };
-    const ref = doc(dbf, `users/${currentUser.uid}/planConfig/current`);
-    const existing = await getDoc(ref);
-    if(!existing.exists()) payload.creadoEn = Date.now();
-    await setDoc(ref, payload, { merge:true });
+    const fn = httpsCallable(functions,'guardarObjetivo');
+    await fn({ objetivo, disponibilidad });
     msg('¡Plan configurado! El motor ya tiene lo que necesita para generar tu semana.','ok');
     btn.innerHTML='Guardar mi plan'; validate();
     setTimeout(()=>show('state'), 1500);
   }catch(e){
-    msg('Error guardando: '+e.message,'err');
+    msg('Error guardando: '+(e.message||e),'err');
     btn.innerHTML='Guardar mi plan'; btn.disabled=false;
   }
 };
-
-/**
- * Precarga la configuración guardada Y LA PINTA en la UI.
- *
- * BUG QUE ESTO ARREGLA: antes solo cargaba las variables (cfg.goal, diasSel),
- * pero no marcaba nada en pantalla. El atleta abría el configurador y veía todo
- * en blanco, sin saber qué objetivo tenía puesto.
- *
- * Se llama al arrancar y cada vez que se abre el configurador.
- */
 async function loadExistingConfig(){
   try{
     const ref = doc(dbf, `users/${currentUser.uid}/planConfig/current`);
     const snap = await getDoc(ref);
     if(snap.exists()){
       const d = snap.data();
-      cfg.goal = d.objetivo?.tipo || 'mantener';   // por defecto: mantener fitness
+      const o = d.objetivo || {};
+      cfg.tipo = o.tipo || null;
+      cfg.preset = o.distanciaPreset || null;
+      cfg.meta = o.metaForma || null;
       cfg.longDay = d.disponibilidad?.diaLargo || null;
       diasSel = new Set(d.disponibilidad?.diasEntreno || []);
       if(d.disponibilidad?.minPorSesion){
         const inp = document.getElementById('min-session');
         if(inp) inp.value = d.disponibilidad.minPorSesion;
       }
-    } else {
-      // Sin configuración previa: "mantener fitness" es el objetivo por defecto.
-      cfg.goal = 'mantener';
+      if(o.tipo==='carrera'){
+        if(o.fechaCarrera){ const rd=document.getElementById('race-date'); if(rd) rd.value=o.fechaCarrera; }
+        if(o.distanciaPreset==='custom' && o.distanciaKm){ const ck=document.getElementById('custom-km'); if(ck) ck.value=o.distanciaKm; }
+        if(o.tiempoMetaSeg){ const rt=document.getElementById('race-target'); if(rt){ const h=Math.floor(o.tiempoMetaSeg/3600),m=Math.floor((o.tiempoMetaSeg%3600)/60),sec=o.tiempoMetaSeg%60; rt.value=(h>0?h+':':'')+String(m).padStart(h>0?2:1,'0')+':'+String(sec).padStart(2,'0'); } }
+      }
     }
     pintarConfig();
   }catch(e){
-    cfg.goal = cfg.goal || 'mantener';
     try{ pintarConfig(); }catch(_){}
   }
 }
-
-/** Refleja en la UI el estado de `cfg` y `diasSel`. */
 function pintarConfig(){
-  // Objetivo seleccionado
-  document.querySelectorAll('.goal-card').forEach(c=>{
-    c.classList.toggle('sel', c.dataset.goal === cfg.goal);
+  document.querySelectorAll('[data-tipo]').forEach(c=>{
+    c.classList.toggle('sel', c.dataset.tipo === cfg.tipo);
   });
-  // Días de entreno (los chips usan data-code)
+  const cc=document.getElementById('cond-carrera'), cf=document.getElementById('cond-forma');
+  if(cc) cc.classList.toggle('show', cfg.tipo==='carrera');
+  if(cf) cf.classList.toggle('show', cfg.tipo==='forma');
+  document.querySelectorAll('[data-preset]').forEach(c=>{
+    c.classList.toggle('sel', c.dataset.preset === cfg.preset);
+  });
+  const w=document.getElementById('custom-km-wrap');
+  if(w) w.style.display = cfg.preset==='custom' ? 'block':'none';
+  document.querySelectorAll('[data-meta]').forEach(c=>{
+    c.classList.toggle('sel', c.dataset.meta === cfg.meta);
+  });
   document.querySelectorAll('#days-chips .chip').forEach(c=>{
     c.classList.toggle('sel', diasSel.has(c.dataset.code));
   });
