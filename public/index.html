@@ -890,7 +890,8 @@ p.sub{font-size:14px;color:var(--muted);margin-bottom:24px}
 
 <script type="module">
 import { initializeApp } from "https://www.gstatic.com/firebasejs/10.12.0/firebase-app.js";
-import { getAuth, GoogleAuthProvider, signInWithPopup, signOut, onAuthStateChanged,
+import { getAuth, GoogleAuthProvider, signInWithPopup, signInWithRedirect,
+         getRedirectResult, signOut, onAuthStateChanged,
          setPersistence, browserLocalPersistence }
   from "https://www.gstatic.com/firebasejs/10.12.0/firebase-auth.js";
 import { getFunctions, httpsCallable }
@@ -900,7 +901,17 @@ import { getFirestore, doc, setDoc, getDoc, collection, query, where, orderBy, g
 
 const firebaseConfig = {
   apiKey: "AIzaSyDAXTS02s0hiTo-svMtM8nU9r8Q39irjks",
-  authDomain: "trainiqia.firebaseapp.com",
+  // MISMO DOMINIO QUE LA APP. Este es el arreglo del login en iOS.
+  //
+  // Con "trainiqia.firebaseapp.com", Safari ve dos dominios distintos
+  // (trainiqia.web.app vs trainiqia.firebaseapp.com), los trata como cross-site
+  // y PARTICIONA el sessionStorage. Consecuencias:
+  //   - signInWithRedirect pierde su estado al volver -> "missing initial state"
+  //   - signInWithPopup se bloquea -> auth/popup-blocked
+  //
+  // Ambos síntomas venían de aquí. Firebase Hosting sirve /__/auth/* en el mismo
+  // dominio, así que esto funciona sin configurar nada más.
+  authDomain: "trainiqia.web.app",
   projectId: "trainiqia",
   appId: "1:57897421106:web:3f729d2047db2684656f2b"
 };
@@ -992,34 +1003,58 @@ function msg(text,type){ document.getElementById('msg-box').innerHTML =
 function initials(name){ return (name||'U').split(' ').map(w=>w[0]).slice(0,2).join('').toUpperCase(); }
 
 /**
- * LOGIN CON POPUP — y por qué NO usamos redirect.
+ * ¿Es un entorno donde los popups no funcionan bien?
  *
- * Intentamos `signInWithRedirect` en móvil (Google lo recomienda para evitar
- * popups bloqueados). Rompió el login entero en Safari iOS:
+ * iOS bloquea popups de forma agresiva, y una PWA instalada no tiene barra de
+ * navegación: si el login falla ahí, el atleta queda atrapado sin poder ni
+ * recargar. En esos casos, redirect.
+ */
+function prefiereRedirect(){
+  const iOS = /iPhone|iPad|iPod/.test(navigator.userAgent)
+           || (navigator.maxTouchPoints > 1 && /Macintosh/.test(navigator.userAgent));
+  const standalone = window.matchMedia('(display-mode: standalone)').matches
+                  || navigator.standalone === true;   // PWA instalada en iOS
+  return iOS || standalone;
+}
+
+/**
+ * LOGIN. La clave está en el authDomain, no en el método.
  *
- *   "Unable to process request due to missing initial state. This may happen if
- *    browser sessionStorage is inaccessible... Using signInWithRedirect in a
- *    storage-partitioned browser environment."
+ * Historia de este bug, para que nadie lo repita:
+ *   1. Popup en iOS -> auth/popup-blocked.
+ *   2. Cambiamos a redirect -> "missing initial state... storage-partitioned".
+ *   3. Volvimos a popup -> bloqueado otra vez. Y en la PWA instalada, sin barra
+ *      de navegación, el atleta quedaba atrapado.
  *
- * Safari particiona el almacenamiento entre dominios, y el flujo de redirect
- * necesita sessionStorage para recuperar su estado al volver. Sin él, el atleta
- * se autentica y aterriza otra vez en la pantalla de login, sin error visible.
- * Peor que el problema que intentábamos resolver.
+ * La causa raíz de LOS DOS síntomas era el authDomain: Firebase usaba
+ * `trainiqia.firebaseapp.com` mientras la app vive en `trainiqia.web.app`.
+ * Safari los trata como cross-site y particiona el sessionStorage.
  *
- * `signInWithPopup` funciona en todos lados. Y la persistencia de la sesión
- * (el problema original) se resuelve con browserLocalPersistence, no cambiando
- * el método de login.
+ * Con el authDomain apuntando al mismo dominio, ambos métodos funcionan. Usamos
+ * redirect en iOS/PWA (donde el popup se bloquea) y popup en escritorio (mejor
+ * experiencia: no se pierde el contexto de la página).
  */
 window.doLogin = async () => {
   const btn = document.getElementById('btn-google');
   btn.innerHTML = '<span class="spin"></span> Conectando…';
+  const provider = new GoogleAuthProvider();
+  provider.setCustomParameters({ prompt: 'select_account' });
+
   try {
-    await signInWithPopup(auth, new GoogleAuthProvider());
+    if(prefiereRedirect()){
+      await signInWithRedirect(auth, provider);
+      return;   // la página se recarga; el resultado se recoge al arrancar
+    }
+    await signInWithPopup(auth, provider);
   } catch(e){
-    // Cerrar el popup no es un error que merezca alarma.
+    // Cerrar el popup no merece alarma.
     if(e.code === 'auth/popup-closed-by-user' || e.code === 'auth/cancelled-popup-request'){
       btn.innerHTML = 'Continuar con Google';
       return;
+    }
+    // Si el popup se bloquea en escritorio, caer a redirect antes de rendirse.
+    if(e.code === 'auth/popup-blocked'){
+      try { await signInWithRedirect(auth, provider); return; } catch(_){}
     }
     msg('No se pudo iniciar sesión: '+e.message,'err');
     btn.innerHTML = 'Continuar con Google';
@@ -2794,6 +2829,18 @@ syncThemeBtn();
 
 const params = new URLSearchParams(location.search);
 const backFromStrava = params.get('strava')==='ok' || params.get('code');
+
+/**
+ * Recoge el resultado de signInWithRedirect al volver.
+ * Sin esto, onAuthStateChanged puede no disparar tras el redirect.
+ */
+getRedirectResult(auth).catch((e) => {
+  if(e.code && e.code !== 'auth/no-auth-event'){
+    console.warn('Login (redirect):', e.code);
+    const btn = document.getElementById('btn-google');
+    if(btn) btn.innerHTML = 'Continuar con Google';
+  }
+});
 
 onAuthStateChanged(auth, async (user) => {
   currentUser = user;

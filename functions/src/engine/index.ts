@@ -6,19 +6,42 @@ export interface PMCPoint { day: string; load: number; ctl: number; atl: number;
 export type FormCategory = "muy_fresco" | "fresco" | "neutro" | "cargado" | "muy_cargado";
 export interface FormInterpretation { tsb: number; categoria: FormCategory; nota: string; }
 
-/** Carga por sesión (TRIMP-equivalente). Prioridad: relative_effort > TRIMP(FC) > duración. */
+/**
+ * Carga por sesión — TRIMP de Banister-HRR como medida PRIMARIA.
+ * Prioridad (validada con el coach): TRIMP(FC) > relative_effort > duración.
+ *
+ * El relative_effort (suffer_score) de Strava NO es carga fisiológica: sobreestima
+ * los rodajes largos (un long run Z2 de 2h dio 272, disparando el ATL). Por eso el
+ * TRIMP calculado desde la FC va primero; relative_effort queda solo como fallback
+ * cuando no hay FC disponible.
+ *
+ * Fórmula (Banister, ecuación masculina): TRIMP = min · HRr · 0.64 · e^(1.92·HRr)
+ * con HRr = (HR − HRrest)/(HRmax − HRrest)  [FC de reserva].
+ * NO se corrige por altitud: la FC ya incorpora la adaptación del atleta a Bogotá;
+ * lo que cambia con la altitud es la relación ritmo↔FC, no la FC.
+ *
+ * NOTA: hrRest=50 es PROVISIONAL. Se reemplazará por la media móvil de 7-14 mañanas
+ * leída desde Intervals.icu. El valor del denominador (HRmax − HRrest) domina el
+ * resultado, así que el TSB no es plenamente confiable hasta conectar el HRrest real.
+ */
 export function sessionLoad(
   relativeEffort: number | null, movingTimeS: number,
   avgHr: number | null = null, hrRest = 50, hrMax = 169, sex: "M" | "F" = "M",
 ): number {
-  if (relativeEffort !== null && relativeEffort > 0) return relativeEffort;
   const minutes = movingTimeS / 60;
+
+  // 1) TRIMP-FC (Banister-HRR) — medida primaria de carga interna
   if (avgHr !== null && hrMax > hrRest) {
     let hrr = (avgHr - hrRest) / (hrMax - hrRest);
     hrr = Math.max(0, Math.min(1, hrr));
     const k = sex === "M" ? 1.92 : 1.67;
     return round1(minutes * hrr * 0.64 * Math.exp(k * hrr));
   }
+
+  // 2) relative_effort (suffer_score) — SOLO fallback si no hay FC
+  if (relativeEffort !== null && relativeEffort > 0) return relativeEffort;
+
+  // 3) duración — último recurso
   return round1(minutes * 0.4);
 }
 
@@ -61,6 +84,7 @@ export interface SegmentCompare {
   fase: string; targetPaceSKm: number | null; actualPaceSKm: number | null;
   targetHr: number | null; actualHr: number | null;
 }
+
 export function compliance(segments: SegmentCompare[]): number {
   let ok = 0, total = 0;
   for (const s of segments) {

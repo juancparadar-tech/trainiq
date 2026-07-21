@@ -7,8 +7,9 @@ import { defineSecret } from "firebase-functions/params";
 import { db } from "./lib/firestore";
 import { encrypt, decrypt } from "./lib/crypto";
 import { exchangeCode, ensureFresh, listActivities, activityMeanAltitude, activityHrStream, activityHrVelStream, StravaTokens } from "./strava/client";
-import { normalizeStravaActivity, dailyLoadsFrom, StravaActivity } from "./ingest";
-import { computePMC, interpretTSB, isoDay } from "./engine";
+import { normalizeStravaActivity, StravaActivity } from "./ingest";
+import { interpretTSB, isoDay } from "./engine";
+import { pmcDesdeIntervals } from "./intervalsPmc";
 import { generarBloque, PlanConfig, EntrenoDia, zonasDesdeFCmax,
   validarPlanConfig, ConfigInvalidaError } from "./planner";
 import { compararEntreno, ActividadEjecutada } from "./comparador";
@@ -118,9 +119,14 @@ async function traerYCalcular(uid: string) {
     }
   }
 
-  const daily = dailyLoadsFrom(acts, true);
-  const start = new Date(Math.min(...acts.map((a) => Date.parse(a.day))));
-  const pmc = computePMC(daily, start, new Date());
+  // ===== PMC desde Intervals.icu (fuente unica del estado de forma/fatiga) =====
+  // Strava da las actividades (arriba) para ETP/Evidence/matching; Intervals da CTL/ATL/TSB.
+  const iSnap = await db.doc(`users/${uid}/connections/intervals`).get();
+  if (!iSnap.exists) {
+    throw new HttpsError("failed-precondition", "Conecta Intervals.icu para calcular tu estado (forma y fatiga).");
+  }
+  const iCred = JSON.parse(decrypt(iSnap.data()!.enc as string)) as { apiKey: string; athleteId: string };
+  const pmc = await pmcDesdeIntervals(iCred, 200);
   return { pmc, acts, fcmaxObs, ultima, tokens, raw };
 }
 
