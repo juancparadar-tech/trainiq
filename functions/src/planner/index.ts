@@ -8,13 +8,14 @@
 import { FormCategory, interpretTSB } from "../engine";
 import { EscalasPrescripcion, ESCALAS_POR_ACCION, calcularReadiness, LIMITE_TEMPO_SEG_KM } from "../readiness";
 import { modoPorConfianza, RPE_POR_FAMILIA } from "../capacidad";
+import { Objetivo, validarObjetivo } from "../objetivo";
 
 export type Familia = "facil" | "largo" | "tempo" | "intervalos" | "cuestas" | "descanso";
 export type DiaSemana = "MO" | "TU" | "WE" | "TH" | "FR" | "SA" | "SU";
 const DOW: DiaSemana[] = ["MO", "TU", "WE", "TH", "FR", "SA", "SU"];
 
 export interface PlanConfig {
-  objetivo: { tipo: "mantener" | "volumen" | "carrera" | "resistencia"; metaVolumenSemanalKm?: number };
+  objetivo: Objetivo;
   disponibilidad: { diasEntreno: DiaSemana[]; diaLargo: DiaSemana; minPorSesion: number };
 }
 
@@ -232,8 +233,9 @@ export function validarPlanConfig(config: unknown): string | null {
   }
   const c = config as Partial<PlanConfig>;
 
-  if (!c.objetivo || typeof c.objetivo.tipo !== "string") {
-    return "Falta tu objetivo. Configura tu plan de nuevo.";
+  const errObjetivo = validarObjetivo(c.objetivo);
+  if (errObjetivo) {
+    return errObjetivo;
   }
   const disp = c.disponibilidad;
   if (!disp || typeof disp !== "object") {

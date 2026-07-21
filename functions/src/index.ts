@@ -10,6 +10,7 @@ import { exchangeCode, ensureFresh, listActivities, activityMeanAltitude, activi
 import { normalizeStravaActivity, StravaActivity } from "./ingest";
 import { interpretTSB, isoDay } from "./engine";
 import { pmcDesdeIntervals } from "./intervalsPmc";
+import { migrarObjetivo, validarObjetivo } from "./objetivo";
 import { generarBloque, PlanConfig, EntrenoDia, zonasDesdeFCmax,
   validarPlanConfig, ConfigInvalidaError } from "./planner";
 import { compararEntreno, ActividadEjecutada } from "./comparador";
@@ -74,6 +75,25 @@ export const stravaCallback = onRequest({ secrets, cors: true }, async (req, res
 });
 
 /** Helper: trae actividades + calcula PMC completo (reutilizado por estado y plan). */
+/**
+ * Lee planConfig/current y MIGRA el objetivo viejo -> nuevo si hace falta.
+ * La migracion se persiste una sola vez para que los beta con config vieja
+ * queden en el formato nuevo de forma permanente y no se re-migren cada vez.
+ */
+async function leerConfigMigrada(uid: string): Promise<PlanConfig | null> {
+  const cfgSnap = await db.doc(`users/${uid}/planConfig/current`).get();
+  if (!cfgSnap.exists) return null;
+  const cfg = cfgSnap.data() as PlanConfig;
+  if (cfg && cfg.objetivo) {
+    const objMigrado = migrarObjetivo(cfg.objetivo);
+    if (objMigrado !== cfg.objetivo) {
+      cfg.objetivo = objMigrado;
+      await db.doc(`users/${uid}/planConfig/current`).set({ objetivo: objMigrado }, { merge: true });
+    }
+  }
+  return cfg;
+}
+
 async function traerYCalcular(uid: string) {
   const snap = await db.doc(`users/${uid}/connections/strava`).get();
   if (!snap.exists) throw new HttpsError("failed-precondition", "Strava no conectado");
@@ -296,8 +316,7 @@ export const computeState = onCall({ secrets }, async (req) => {
     const ctlActual = today.ctl;
     const ctlPico = Math.max(...pmc.map((p) => p.ctl));
     const fcmax = fcmaxObs > 120 ? fcmaxObs : 190;
-    const cfgSnap = await db.doc(`users/${uid}/planConfig/current`).get();
-    const cfg = cfgSnap.exists ? (cfgSnap.data() as PlanConfig) : null;
+    const cfg = await leerConfigMigrada(uid);
 
     if (cfg && !validarPlanConfig(cfg)) {
       const genSemanas = (base: number, n: number): SemanaGenerada[] => {
@@ -389,9 +408,8 @@ export const generatePlan = onCall({ secrets }, async (req) => {
   if (!uid) throw new HttpsError("unauthenticated", "Requiere sesión");
 
   // Config del plan (la que guarda el configurador)
-  const cfgSnap = await db.doc(`users/${uid}/planConfig/current`).get();
-  if (!cfgSnap.exists) throw new HttpsError("failed-precondition", "Configura tu plan primero");
-  const cfg = cfgSnap.data() as PlanConfig;
+  const cfg = await leerConfigMigrada(uid);
+  if (!cfg) throw new HttpsError("failed-precondition", "Configura tu plan primero");
 
   // Validar ANTES de correr el motor. Un documento a medio escribir (p.ej. sin
   // `diasEntreno`) producía un TypeError opaco: "Error generando plan: INTERNAL".
@@ -645,6 +663,51 @@ export const conectarIntervals = onCall({ secrets }, async (req) => {
 
   await db.doc(`users/${uid}/connections/intervals`).set({ enc: encrypt(JSON.stringify({ apiKey, athleteId })) });
   return { ok: true, athleteId };
+});
+
+/** Guarda el objetivo + disponibilidad del atleta con validacion en el backend.
+ *  El front YA NO escribe directo a Firestore: llama a esta funcion, que valida
+ *  con validarObjetivo (la misma que usa el motor) para que nunca entre basura. */
+export const guardarObjetivo = onCall({ secrets }, async (req) => {
+  const uid = req.auth?.uid;
+  if (!uid) throw new HttpsError("unauthenticated", "Requiere sesión");
+
+  const objetivoIn = req.data?.objetivo;
+  const dispIn = req.data?.disponibilidad;
+
+  // 1) Validar el objetivo con la misma logica del motor.
+  const errObj = validarObjetivo(objetivoIn);
+  if (errObj) throw new HttpsError("invalid-argument", errObj);
+
+  // 2) Validar disponibilidad.
+  const dias: string[] = Array.isArray(dispIn?.diasEntreno) ? dispIn.diasEntreno : [];
+  if (dias.length < 2) {
+    throw new HttpsError("invalid-argument", "Elige al menos 2 días de entreno.");
+  }
+  const diaLargo = dispIn?.diaLargo;
+  if (!diaLargo || !dias.includes(diaLargo)) {
+    throw new HttpsError("invalid-argument", "Tu día de tirada larga debe estar entre los días que entrenas.");
+  }
+  const min = Number(dispIn?.minPorSesion);
+  if (!Number.isFinite(min) || min < 20 || min > 180) {
+    throw new HttpsError("invalid-argument", "Los minutos por sesión deben estar entre 20 y 180.");
+  }
+
+  // 3) Persistir solo si TODO es valido.
+  const ahora = Date.now();
+  const ref = db.doc(`users/${uid}/planConfig/current`);
+  const prev = await ref.get();
+  const objetivo = { ...objetivoIn, actualizadoEn: ahora };
+  if (!prev.exists) (objetivo as any).creadoEn = ahora;
+
+  await ref.set({
+    objetivo,
+    disponibilidad: { diasEntreno: dias, diaLargo, minPorSesion: min },
+    actualizadoEn: ahora,
+    ...(prev.exists ? {} : { creadoEn: ahora }),
+  }, { merge: true });
+
+  return { ok: true };
 });
 
 /** 6) Enviar el plan restante (desde HOY) a Intervals.icu → Garmin.
