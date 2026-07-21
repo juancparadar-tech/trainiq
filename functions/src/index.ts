@@ -693,22 +693,44 @@ export const guardarObjetivo = onCall({ secrets }, async (req) => {
     throw new HttpsError("invalid-argument", "Los minutos por sesión deben estar entre 20 y 180.");
   }
 
-  // 3) Persistir solo si TODO es valido.
+  // 3) Construir el objetivo SOLO con los campos de su tipo (evita arrastrar
+  //    campos contradictorios, p.ej. una carrera con metaForma vieja).
   const ahora = Date.now();
   const ref = db.doc(`users/${uid}/planConfig/current`);
   const prev = await ref.get();
-  const objetivo = { ...objetivoIn, actualizadoEn: ahora };
-  if (!prev.exists) (objetivo as any).creadoEn = ahora;
+  const prevObj: any = prev.exists ? (prev.data() as any)?.objetivo : null;
 
+  let objetivo: any;
+  if (objetivoIn.tipo === "carrera") {
+    objetivo = {
+      tipo: "carrera",
+      distanciaPreset: objetivoIn.distanciaPreset ?? null,
+      distanciaKm: objetivoIn.distanciaPreset === "custom" ? (objetivoIn.distanciaKm ?? null) : null,
+      fechaCarrera: objetivoIn.fechaCarrera,
+      tiempoMetaSeg: objetivoIn.tiempoMetaSeg ?? null,
+    };
+  } else {
+    objetivo = {
+      tipo: "forma",
+      metaForma: objetivoIn.metaForma,
+      horizonteSemanas: objetivoIn.horizonteSemanas ?? 12,
+    };
+  }
+  objetivo.creadoEn = prevObj?.creadoEn ?? ahora;
+  objetivo.actualizadoEn = ahora;
+
+  // Reemplazo total del campo objetivo: borra el mapa viejo y escribe el nuevo,
+  // para que no sobrevivan campos de otro tipo.
+  const { FieldValue } = await import("firebase-admin/firestore");
+  await ref.set({ objetivo: FieldValue.delete() }, { merge: true }).catch(() => {});
   await ref.set({
     objetivo,
     disponibilidad: { diasEntreno: dias, diaLargo, minPorSesion: min },
     actualizadoEn: ahora,
     ...(prev.exists ? {} : { creadoEn: ahora }),
   }, { merge: true });
-
   return { ok: true };
-});
+  });
 
 /** 6) Enviar el plan restante (desde HOY) a Intervals.icu → Garmin.
  *  Borra los entrenos TrainIQ previos (evita duplicados/huérfanos) y reenvía. */
