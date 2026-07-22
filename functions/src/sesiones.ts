@@ -99,6 +99,8 @@ export interface PrescripcionSesion {
   etpUsadoSegKm: number | null;
   readinessUsado: number | null;
   evidenceConfidence: number | null;
+  // Fase 3: guia de ritmo (ritmo como prediccion). null en descanso.
+  guiaRitmo?: unknown | null;
 }
 
 /** LO QUE REALMENTE PASÓ. Se llena cuando la actividad aparece en Strava. */

@@ -38,6 +38,7 @@ export interface SemanaGenerada {
     estructura: { calentamiento?: string; ejecucion?: string; enfriamiento?: string };
     bloques?: unknown[];
     tssEstimado: number;
+    guiaRitmo?: unknown;   // Fase 3: guia de ritmo (ritmo como prediccion)
   }>;
 }
 
@@ -103,6 +104,7 @@ export function construirSesiones(
         etpUsadoSegKm: ctx.etpSegPorKm ?? null,
         readinessUsado: ctx.readiness ?? null,
         evidenceConfidence: ctx.evidenceConfidence ?? 0,
+        guiaRitmo: d.guiaRitmo ?? null,   // Fase 3: null si no hay (Firestore rechaza undefined)
       };
 
       nuevas.push({
