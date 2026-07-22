@@ -802,7 +802,7 @@ p.sub{font-size:14px;color:var(--muted);margin-bottom:24px}
       <div id="plan-weeks"></div>
       <button class="btn btn-accent" id="btn-send-watch" onclick="sendToWatch()" style="margin-top:8px;margin-bottom:8px">Enviar a mi reloj</button>
       <button class="btn btn-accent" onclick="show('compare'); loadComparison()" style="margin-bottom:8px">Ver mi progreso (planeado vs real)</button>
-      <button class="btn btn-primary" onclick="generatePlan()">Regenerar plan</button>
+      <button class="btn btn-primary" onclick="actualizarPlan()">Actualizar plan</button>
     </div>
   </div>
 
@@ -1412,9 +1412,11 @@ window.saveConfig = async ()=>{
     };
     const fn = httpsCallable(functions,'guardarObjetivo');
     await fn({ objetivo, disponibilidad });
-    msg('¡Plan configurado! El motor ya tiene lo que necesita para generar tu semana.','ok');
+    // El objetivo cambio -> plan nuevo. Regenerar desde cero es correcto AQUI.
+    msg('¡Objetivo guardado! Generando tu plan…','ok');
     btn.innerHTML='Guardar mi plan'; validate();
-    setTimeout(()=>show('state'), 1500);
+    try{ const gen = httpsCallable(functions,'generatePlan'); await gen(); }catch(ge){}
+    setTimeout(()=>{ show('plan'); if(typeof loadPlan==='function') loadPlan(); }, 800);
   }catch(e){
     msg('Error guardando: '+(e.message||e),'err');
     btn.innerHTML='Guardar mi plan'; btn.disabled=false;
@@ -1812,12 +1814,7 @@ window.openSesion = async (fecha)=>{
       </div>`;
   }
 
-  // --- Para qué sirve ---
-  html += `
-    <div class="sh-why">
-      <div class="sh-why-t">¿Para qué sirve?</div>
-      <div class="sh-why-b">${FAM_WHY[d.familia]||''}</div>
-    </div>`;
+  // (Bloque "¿Para qué sirve?" retirado: la guía de ritmo ya da el objetivo en 2 niveles)
 
   content.innerHTML = html;
   sheet.classList.add('open');
@@ -2625,6 +2622,22 @@ window.loadPlan = async ()=>{
   }
 };
 
+// Actualizar plan: MANTIENE la ventana rodante (no reinicia el ciclo).
+window.actualizarPlan = async ()=>{
+  const loading=document.getElementById("plan-loading");
+  if(loading) loading.style.display="block";
+  msg("","");
+  try{
+    const fn = httpsCallable(functions,"computeState");
+    await fn();
+    if(loading) loading.style.display="none";
+    msg("Plan actualizado con tu estado actual.","ok");
+    if(typeof loadPlan==="function") await loadPlan();
+  }catch(e){
+    if(loading) loading.style.display="none";
+    msg("Error actualizando: "+(e.message||e),"err");
+  }
+};
 window.generatePlan = async ()=>{
   document.getElementById('plan-loading').style.display='block';
   document.getElementById('plan-empty').style.display='none';
