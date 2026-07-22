@@ -591,6 +591,23 @@ p.sub{font-size:14px;color:var(--muted);margin-bottom:24px}
   letter-spacing:.4px;display:block;margin-bottom:4px}
 .bandera-txt{font-size:11.5px;line-height:1.55;color:var(--muted)}
 
+/* ===== Fase 3: guia de ritmo (ritmo como prediccion) ===== */
+.gr-head{display:flex;justify-content:space-between;align-items:center;margin:16px 0 6px}
+.gr-lbl{font-size:11px;font-weight:800;text-transform:uppercase;letter-spacing:.6px;color:var(--muted)}
+.gr-prec{font-size:12px;color:var(--muted)}
+.gr-stars{color:var(--accent-ink);letter-spacing:1px}
+.gr-rango{font-size:28px;font-weight:800;line-height:1.1}
+.gr-unit{font-size:14px;font-weight:400;color:var(--muted);margin-left:2px}
+.gr-sinpace{font-size:15px;font-weight:700;color:var(--muted)}
+.gr-obj{margin:12px 0;padding:10px 12px;background:var(--line2);border-radius:10px}
+.gr-obj-atleta{font-size:14px;font-weight:700;margin-bottom:3px}
+.gr-obj-tec{font-size:13px;color:var(--muted)}
+.gr-motivo{margin:10px 0;font-size:13px}
+.gr-motivo-lbl{color:var(--muted);font-weight:700;margin-bottom:4px}
+.gr-motivo ul{margin:0;padding-left:18px;color:var(--muted)}
+.gr-motivo li{margin:2px 0}
+.gr-guia{margin-top:12px;padding:10px 12px;background:var(--line2);border-left:3px solid var(--accent-ink);border-radius:8px;font-size:14px;font-weight:600;line-height:1.4}
+
 </style>
 </head>
 <body>
@@ -1695,6 +1712,27 @@ function graficaEjecutadaSVG(st){
 }
 
 
+// ===== Fase 3: bloque de guia de ritmo (ritmo como prediccion) =====
+function bloqueGuiaRitmo(g){
+  if(!g) return '';
+  const estrellas = g.estrellas ? '<span class="gr-stars">'+g.estrellas+'</span>' : '';
+  const rango = g.rangoPace
+    ? '<div class="gr-rango">'+g.rangoPace.min+'\u2013'+g.rangoPace.max+'<span class="gr-unit">/km</span></div>'
+    : '<div class="gr-rango gr-sinpace">Se guia por esfuerzo, no por ritmo</div>';
+  const motivos = (g.motivoRango||[]).map(function(m){return '<li>'+m+'</li>';}).join('');
+  return ''
+    + '<div class="sh-sep"></div>'
+    + '<div class="gr-head"><span class="gr-lbl">Ritmo esperado</span>'
+    +   '<span class="gr-prec">'+estrellas+' '+(g.etiquetaPrecision||'')+'</span></div>'
+    + rango
+    + '<div class="gr-obj">'
+    +   '<div class="gr-obj-atleta">'+(g.objetivoAtleta||'')+'</div>'
+    +   '<div class="gr-obj-tec">Est\u00edmulo: '+(g.objetivoTecnico||'')+'</div>'
+    + '</div>'
+    + (motivos ? '<div class="gr-motivo"><div class="gr-motivo-lbl">\u00bfPor qu\u00e9 este rango?</div><ul>'+motivos+'</ul></div>' : '')
+    + '<div class="gr-guia">'+(g.instruccionGuia||'')+'</div>';
+}
+
 window.openSesion = async (fecha)=>{
   const s = (window._sesiones||[]).find(x => x.fecha === fecha);
   if(!s) return;
@@ -1723,6 +1761,7 @@ window.openSesion = async (fecha)=>{
     <div class="sh-block"><div class="sh-block-lbl">Calentamiento</div><div class="sh-block-txt">${d.estructura?.calentamiento||'—'}</div></div>
     <div class="sh-block"><div class="sh-block-lbl">Ejecución</div><div class="sh-block-txt">${d.estructura?.ejecucion||'—'}</div></div>
     <div class="sh-block"><div class="sh-block-lbl">Enfriamiento</div><div class="sh-block-txt">${d.estructura?.enfriamiento||'—'}</div></div>
+    ${bloqueGuiaRitmo(d.guiaRitmo)}
   `;
 
   // --- Lo que el motor vio (solo si se ejecutó) ---

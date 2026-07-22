@@ -10,6 +10,7 @@ import { EscalasPrescripcion, ESCALAS_POR_ACCION, calcularReadiness, LIMITE_TEMP
 import { modoPorConfianza, RPE_POR_FAMILIA } from "../capacidad";
 import { Objetivo, validarObjetivo } from "../objetivo";
 import { seleccionarCalidad, maxDurosDeObjetivo } from "../adaptaciones";
+import { calcularPrescripcion, Prescripcion } from "../prescripcion";
 
 export type Familia = "facil" | "largo" | "tempo" | "intervalos" | "cuestas" | "descanso";
 export type DiaSemana = "MO" | "TU" | "WE" | "TH" | "FR" | "SA" | "SU";
@@ -46,6 +47,9 @@ export interface EntrenoDia {
   estructura: { calentamiento?: string; ejecucion?: string; enfriamiento?: string };
   bloques?: BloquePasos[];   // estructura de pasos para exportar (aditivo)
   tssEstimado: number;
+  // Fase 3: prescripcion rica (ritmo como prediccion). Aditivo: el string de
+  // estructura.ejecucion y los bloques siguen igual (reloj); esto es para la app.
+  guiaRitmo?: Prescripcion;
 }
 
 export interface SemanaPlan {
@@ -529,7 +533,46 @@ function durTotal(bloques?: BloquePasos[]): number | null {
   return Math.round(t);
 }
 
+/**
+ * Deriva los minutos de TRABAJO de calidad de una sesion (para el objetivo tecnico
+ * de la prescripcion). Tempo/intervalos/cuestas: del texto de ejecucion (reps x min).
+ * Facil/largo: la duracion central en Z2.
+ */
+function minutosDeTrabajoSesion(sesion: Omit<EntrenoDia, "dia">): number {
+  const eje = sesion.estructura?.ejecucion || "";
+  // Buscar patron "N x M min" (tempo/intervalos/cuestas)
+  const m = eje.match(/(\d+)\s*x\s*(\d+)\s*min/i);
+  if (m) return parseInt(m[1], 10) * parseInt(m[2], 10);
+  // Facil/largo: aproximar por duracion menos cal/enf tipicos
+  if (sesion.familia === "largo" || sesion.familia === "facil") {
+    return Math.max(sesion.duracionMin - 15, 10);
+  }
+  return sesion.duracionMin;
+}
+
+/**
+ * Envoltura de construirEntrenoBase que adjunta la PRESCRIPCION (Fase 3).
+ * No toca la logica del switch; solo suma el ritmo-como-prediccion encima.
+ */
 function construirEntreno(
+  familia: Familia, minSesion: number, zonas: Zonas, zr: ZonasRitmo | null,
+  umbral: number | null, escalas: EscalasPrescripcion,
+  volumenMinimoLargoMin: number | null = null,
+  evidenceConfidence: number | null = null,
+): Omit<EntrenoDia, "dia"> {
+  const sesion = construirEntrenoBase(
+    familia, minSesion, zonas, zr, umbral, escalas, volumenMinimoLargoMin, evidenceConfidence,
+  );
+  if (sesion.familia !== "descanso") {
+    const minTrabajo = minutosDeTrabajoSesion(sesion);
+    sesion.guiaRitmo = calcularPrescripcion(
+      sesion.familia, umbral, evidenceConfidence ?? 1.0, minTrabajo,
+    );
+  }
+  return sesion;
+}
+
+function construirEntrenoBase(
   familia: Familia, minSesion: number, zonas: Zonas, zr: ZonasRitmo | null,
   umbral: number | null, escalas: EscalasPrescripcion,
   volumenMinimoLargoMin: number | null = null,
