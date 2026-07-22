@@ -9,6 +9,7 @@ import { FormCategory, interpretTSB } from "../engine";
 import { EscalasPrescripcion, ESCALAS_POR_ACCION, calcularReadiness, LIMITE_TEMPO_SEG_KM } from "../readiness";
 import { modoPorConfianza, RPE_POR_FAMILIA } from "../capacidad";
 import { Objetivo, validarObjetivo } from "../objetivo";
+import { seleccionarCalidad, maxDurosDeObjetivo } from "../adaptaciones";
 
 export type Familia = "facil" | "largo" | "tempo" | "intervalos" | "cuestas" | "descanso";
 export type DiaSemana = "MO" | "TU" | "WE" | "TH" | "FR" | "SA" | "SU";
@@ -270,7 +271,7 @@ export function validarPlanConfig(config: unknown): string | null {
 }
 
 // Asigna familias sobre los DÍAS EXACTOS elegidos por el usuario.
-function asignarSemana(diasEntreno: DiaSemana[], diaLargo: DiaSemana, semanaIdx: number): Record<DiaSemana, Familia | null> {
+function asignarSemana(diasEntreno: DiaSemana[], diaLargo: DiaSemana, semanaIdx: number, objetivo?: Objetivo | null): Record<DiaSemana, Familia | null> {
   // Blindaje: el motor nunca debe reventar con un TypeError por una config rota.
   // Falla explícito y auditable; el llamador ya debería haber validado antes.
   if (!Array.isArray(diasEntreno) || diasEntreno.length === 0) {
@@ -290,8 +291,10 @@ function asignarSemana(diasEntreno: DiaSemana[], diaLargo: DiaSemana, semanaIdx:
   semana[diaLargo] = "largo";
 
   const otros = dias.filter((d) => d !== diaLargo);
-  const nDuros = Math.min(numDuros(dias.length), otros.length);
-  const calidad = familiaCalidadRotada(semanaIdx);
+  const maxObj = maxDurosDeObjetivo(objetivo);
+  const nDurosBase = numDuros(dias.length);
+  const nDuros = Math.min(maxObj != null ? Math.min(nDurosBase, maxObj) : nDurosBase, otros.length);
+  const calidad = seleccionarCalidad(objetivo);
 
   const fam: Record<string, Familia> = {};
   otros.forEach((d) => (fam[d] = "facil"));
@@ -312,7 +315,10 @@ function asignarSemana(diasEntreno: DiaSemana[], diaLargo: DiaSemana, semanaIdx:
       if (!duros.includes(d) && !duros.some((x) => consecutivos(x, d))) duros.push(d);
     }
   }
-  duros.forEach((d, i) => { fam[d] = i === 0 ? calidad : "cuestas"; });
+  // 1er duro: la calidad prioritaria del objetivo. 2do duro (si hay): la mejor
+  // OTRA calidad permitida (variedad sin rotar por calendario).
+  const segundaCalidad = seleccionarCalidad(objetivo, [calidad]);
+  duros.forEach((d, i) => { fam[d] = i === 0 ? calidad : segundaCalidad; });
 
   otros.forEach((d) => (semana[d] = fam[d]));
   return semana;
@@ -653,7 +659,7 @@ export function generarSemana(params: {
     ? zonasRitmoAjustadas(umbralSegPorKm, escalas)
     : null;
 
-  const asign = asignarSemana(config.disponibilidad.diasEntreno, config.disponibilidad.diaLargo, semanaIdx);
+  const asign = asignarSemana(config.disponibilidad.diasEntreno, config.disponibilidad.diaLargo, semanaIdx, config.objetivo);
 
   const dias: EntrenoDia[] = DOW.map((d) => {
     const fam = asign[d];
