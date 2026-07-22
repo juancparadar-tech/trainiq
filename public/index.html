@@ -608,6 +608,23 @@ p.sub{font-size:14px;color:var(--muted);margin-bottom:24px}
 .gr-motivo li{margin:2px 0}
 .gr-guia{margin-top:12px;padding:10px 12px;background:var(--line2);border-left:3px solid var(--accent-ink);border-radius:8px;font-size:14px;font-weight:600;line-height:1.4}
 
+/* ===== Franja del plan (objetivo + sesion de hoy) ===== */
+.plan-franja{display:none;align-items:center;justify-content:space-between;gap:12px;
+  background:var(--surface2);border:1px solid var(--line);border-radius:12px;
+  padding:10px 14px;margin:0 0 16px}
+.plan-franja.show{display:flex}
+.pf-obj{display:flex;align-items:center;gap:8px;min-width:0}
+.pf-dot{width:8px;height:8px;border-radius:99px;background:var(--accent);flex:none}
+.pf-obj-txt{min-width:0}
+.pf-obj-tipo{font-size:13px;font-weight:700;color:var(--ink);line-height:1.2;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.pf-obj-meta{font-size:11px;font-weight:500;color:var(--muted);line-height:1.2;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.pf-hoy{display:flex;align-items:center;gap:6px;flex:none;cursor:pointer;padding:6px 10px;border-radius:9px;background:var(--accent-dim);transition:background .15s ease}
+.pf-hoy:hover{background:var(--accent-d)}
+.pf-hoy-lbl{font-size:10px;font-weight:700;text-transform:uppercase;letter-spacing:.4px;color:var(--muted)}
+.pf-hoy-val{font-size:13px;font-weight:700;color:var(--accent-ink)}
+.pf-hoy-arr{font-size:14px;color:var(--accent-ink)}
+.pf-config{font-size:13px;font-weight:700;color:var(--accent-ink);cursor:pointer}
+
 </style>
 </head>
 <body>
@@ -625,6 +642,7 @@ p.sub{font-size:14px;color:var(--muted);margin-bottom:24px}
       <button class="theme-toggle" onclick="toggleTheme()" title="Cambiar tema" aria-label="Cambiar entre modo claro y oscuro" id="theme-btn">◐</button>
     </div>
   </header>
+  <div class="plan-franja" id="plan-franja"></div>
   <div class="tagline" id="tagline">Tu copiloto fisiológico · datos reales</div>
 
   <!-- PASO 1: LOGIN -->
@@ -1019,6 +1037,12 @@ function show(step){ document.querySelectorAll('.step').forEach(s=>s.classList.r
   // aunque tuviera un objetivo configurado.
   if(step==='config'){ initConfig(); if(currentUser) loadExistingConfig(); }
   updateChrome(step);
+  // Franja del plan: visible en pantallas principales, oculta en login/config.
+  const franja = document.getElementById('plan-franja');
+  if(franja){
+    if(step==='login' || step==='config'){ franja.classList.remove('show'); }
+    else { renderFranjaPlan(); }
+  }
 }
 window.show = show;
 window.navTo = (t)=>{
@@ -1732,6 +1756,49 @@ function bloqueGuiaRitmo(g){
     + '</div>'
     + (motivos ? '<div class="gr-motivo"><div class="gr-motivo-lbl">\u00bfPor qu\u00e9 este rango?</div><ul>'+motivos+'</ul></div>' : '')
     + '<div class="gr-guia">'+(g.instruccionGuia||'')+'</div>';
+}
+
+const META_LABEL = {
+  base_aerobica:'Base aeróbica', umbral_velocidad:'Umbral / velocidad',
+  retorno_paron:'Retomar los entrenos', subir_volumen:'Subir volumen',
+};
+const DIST_LABEL = { '5k':'5K','10k':'10K','21k':'21K','42k':'42K',custom:'Personalizada' };
+async function renderFranjaPlan(){
+  const franja = document.getElementById('plan-franja');
+  if(!franja || !currentUser){ if(franja) franja.classList.remove('show'); return; }
+  try{
+    const snap = await getDoc(doc(dbf, `users/${currentUser.uid}/planConfig/current`));
+    if(!snap.exists() || !snap.data().objetivo){
+      franja.innerHTML = `<div class="pf-obj"><span class="pf-dot"></span><div class="pf-config" onclick="show('config');loadExistingConfig()">Configura tu objetivo →</div></div>`;
+      franja.classList.add('show'); return;
+    }
+    const o = snap.data().objetivo;
+    let tipo, meta;
+    if(o.tipo === 'carrera'){
+      tipo = 'Carrera';
+      const dist = DIST_LABEL[o.distanciaPreset] || (o.distanciaKm ? o.distanciaKm+' km' : '');
+      const fecha = o.fechaCarrera ? new Date(o.fechaCarrera+'T12:00:00').toLocaleDateString('es-CO',{day:'numeric',month:'short'}) : '';
+      meta = [dist, fecha].filter(Boolean).join(' · ');
+    } else {
+      tipo = 'Forma'; meta = META_LABEL[o.metaForma] || o.metaForma || '';
+    }
+    const hoyStr = new Date().toISOString().slice(0,10);
+    const sesHoy = (window._sesiones||[]).find(x => x.fecha === hoyStr);
+    let hoyHtml;
+    if(sesHoy && sesHoy.prescripcion){
+      const p = sesHoy.prescripcion;
+      if(p.familia === 'descanso'){
+        hoyHtml = `<div class="pf-hoy" style="cursor:default;background:var(--surface)"><span class="pf-hoy-lbl">Hoy</span><span class="pf-hoy-val" style="color:var(--muted)">Descanso</span></div>`;
+      } else {
+        const nombre = (FAM_LABEL[p.familia]||p.familia);
+        hoyHtml = `<div class="pf-hoy" onclick="openSesion('${hoyStr}')"><span class="pf-hoy-lbl">Hoy</span><span class="pf-hoy-val">${nombre} ${p.duracionMin}\u2032</span><span class="pf-hoy-arr">\u2192</span></div>`;
+      }
+    } else {
+      hoyHtml = `<div class="pf-hoy" style="cursor:default;background:var(--surface)"><span class="pf-hoy-lbl">Hoy</span><span class="pf-hoy-val" style="color:var(--muted)">\u2014</span></div>`;
+    }
+    franja.innerHTML = `<div class="pf-obj"><span class="pf-dot"></span><div class="pf-obj-txt"><div class="pf-obj-tipo">${tipo}</div><div class="pf-obj-meta">${meta}</div></div></div>${hoyHtml}`;
+    franja.classList.add('show');
+  }catch(e){ franja.classList.remove('show'); }
 }
 
 window.openSesion = async (fecha)=>{
@@ -2838,6 +2905,7 @@ window.aplazarTest = async ()=>{
 function renderPlan(data){
   window._planData = data;
   window._sesiones = data.sesiones || [];
+  if(typeof renderFranjaPlan==='function') renderFranjaPlan();
 
   const momTxt = (data.momento && typeof data.momento === 'object')
     ? (data.momento.etiqueta || data.momento.momento || '')
