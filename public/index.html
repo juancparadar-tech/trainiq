@@ -2967,7 +2967,7 @@ function renderPlan(data){
               </div>
               <div class="day-detail">${s.estado==='ejecutada' && s.analisis
                 ? s.analisis.explicacion.split('.')[0]+'.'
-                : (d.estructura?.ejecucion||'')}</div>
+                                : (d.guiaRitmo?.objetivoAtleta || d.estructura?.ejecucion || '')}</div>
             </div>
             <div class="day-dur">${d.duracionMin}′${(()=>{const k=kmEstimados(d); return k?`<br><span class="day-km">${k} km</span>`:'';})()}<br><span style="color:var(--faint);font-weight:600">${d.zona}</span></div>
             <div class="day-chevron">›</div>
