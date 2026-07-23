@@ -309,10 +309,16 @@ const RECOMENDACION: Record<AccionReadiness, string> = {
 export function calcularReadiness(tsb: number, ctl: number): ReadinessResult {
   const estado = fatigueState(tsb);
   const base = BASE_POR_ESTADO[estado];
-  const mult = capacityModifier(ctl);
+  // El multiplicador de CTL YA NO entra en el readiness (coach, jul 2026):
+  // "Readiness responde ¿qué tan preparado estoy HOY para asimilar
+  //  entrenamiento?, no ¿qué tan bueno soy corriendo?". Un principiante
+  //  recuperado debe tener readiness alto aunque solo pueda correr 30 min.
+  // El CTL pasa a limitar el ESTIMULO MAXIMO prescribible (capacidad),
+  // no la disponibilidad. Ver maxEstimuloMult.
+  const mult = capacityModifier(ctl);   // se conserva como limite de estimulo
 
-  // Readiness = base × modificador, acotado a [0, 100]
-  const readiness = Math.max(0, Math.min(100, Math.round(base * mult)));
+  // Readiness = solo estado de fatiga, acotado a [0, 100]
+  const readiness = Math.max(0, Math.min(100, Math.round(base)));
 
   const accion = accionPorReadiness(readiness);
   const escalas = ESCALAS_POR_ACCION[accion];
