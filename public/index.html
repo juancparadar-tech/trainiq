@@ -632,6 +632,7 @@ p.sub{font-size:14px;color:var(--muted);margin-bottom:24px}
 .etp-porque-arr{font-size:11px}
 .etp-detalle{margin-top:12px;padding-top:12px;border-top:1px solid var(--line)}
 .etp-det-lbl{font-size:11px;font-weight:700;text-transform:uppercase;letter-spacing:.6px;color:var(--muted);margin-bottom:6px}
+.week-narr{padding:12px 14px;font-size:13px;line-height:1.45;color:var(--muted);border-bottom:1px solid var(--line);background:var(--surface2)}
 </style>
 </head>
 <body>
@@ -1780,6 +1781,8 @@ async function renderFranjaPlan(){
       franja.classList.add('show'); return;
     }
     const o = snap.data().objetivo;
+    // Guardar la meta para la narrativa de la semana
+    window._planConfigMeta = (o.tipo === 'forma') ? (o.metaForma || null) : null;
     let tipo, meta;
     if(o.tipo === 'carrera'){
       tipo = 'Carrera';
@@ -2929,6 +2932,31 @@ window.aplazarTest = async ()=>{
   }catch(e){ box.style.display='none'; }
 };
 
+// ===== Narrativa de la semana (textos del coach, jul 2026) =====
+// El coach: "no hablaria de semanas, hablaria de adaptaciones".
+function narrativaSemana(idx, esDescarga, metaForma){
+  if(esDescarga){
+    return 'Reducimos la carga para facilitar la recuperación y consolidar las adaptaciones obtenidas durante las semanas anteriores.';
+  }
+  // Semanas 2 y 3: el texto se especializa segun el objetivo del atleta.
+  const porObjetivo = {
+    base_aerobica:   'Aumentamos ligeramente el volumen aeróbico manteniendo una intensidad que favorezca la construcción de base.',
+    umbral_velocidad:'Aumentamos el tiempo acumulado cerca del umbral para mejorar la capacidad de sostener ritmos exigentes.',
+    subir_volumen:   'Incrementamos progresivamente el tiempo total de carrera respetando tu capacidad actual de recuperación.',
+    retorno_paron:   'Retomamos de forma progresiva, priorizando la consistencia sobre la intensidad.',
+  };
+  if(idx === 0){
+    return 'Esta semana iniciamos un nuevo estímulo. Buscamos generar adaptación sin acumular fatiga innecesaria.';
+  }
+  if(idx === 1){
+    return porObjetivo[metaForma] || 'Aumentamos ligeramente la dosis del estímulo para consolidar las adaptaciones iniciadas la semana anterior.';
+  }
+  if(idx === 2){
+    return 'Esta es la semana de mayor estímulo del ciclo. El objetivo es alcanzar la máxima adaptación que tu estado actual permite.';
+  }
+  return porObjetivo[metaForma] || '';
+}
+
 function renderPlan(data){
   window._planData = data;
   window._sesiones = data.sesiones || [];
@@ -2976,6 +3004,7 @@ function renderPlan(data){
         <span class="week-badge ${sem.esDescarga?'descarga':''}">${sem.esDescarga?'Descarga':'Carga'}</span>
       </div>
       <div class="week-days" style="display:${i===0?'block':'none'}">
+        ${(()=>{const n=narrativaSemana(i, sem.esDescarga, (window._planConfigMeta||null)); return n?`<div class="week-narr">${n}</div>`:'';})()}
         ${activas.map(s=>{
           const d = s.prescripcion;
           const hoyF = esHoyISO(s.fecha);
