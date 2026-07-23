@@ -243,3 +243,100 @@ export function calcularPrescripcion(
     instruccionGuia: instruccionAccion(familia, prec.nivel, rangoPace !== null),
   };
 }
+
+/**
+ * ============================================================================
+ * ESTRATEGIA DE PRESCRIPCIÓN — escalera de 4 niveles (coach, jul 2026)
+ * ============================================================================
+ * REGLA ARQUITECTÓNICA que el coach firmó:
+ *
+ *   "Cuando el modelo detecta una posible infraestimación del ETP con baja
+ *    Prediction Quality, NUNCA modifica el ETP mediante factores heurísticos
+ *    ni sustituye la estimación por una fuente externa. En su lugar:
+ *      1. Mantiene el ETP actual hasta que exista nueva evidencia fisiológica.
+ *      2. Cambia la ESTRATEGIA de prescripción: reduce el peso del pace y
+ *         aumenta el de RPE y FC.
+ *      3. Ensancha el rango esperado según la Prediction Quality.
+ *      4. Incrementa la prioridad de obtener evidencia nueva.
+ *      5. Usa fuentes externas (Garmin, COROS) solo como evidencia adicional,
+ *         nunca como reemplazo directo del modelo."
+ *
+ * "El motor cambia su estrategia, no su fisiología."
+ *
+ * Esta función UNIFICA la degradación que antes vivía duplicada en dos sitios
+ * con cortes distintos (modoPorConfianza en capacidad.ts usaba 0.70/0.50/0.30;
+ * prescripcion.ts usaba 0.60/0.30). Dos módulos decidiendo lo mismo con
+ * criterios distintos es la clase de inconsistencia que el coach señala como
+ * fuente de paradojas.
+ */
+export type NivelEstrategia = 1 | 2 | 3 | 4;
+
+export interface EstrategiaPrescripcion {
+  nivel: NivelEstrategia;
+  /** Compatibilidad con textoEjecucion (capacidad.ts). */
+  modo: "ritmo" | "ritmo_con_fc" | "fc_rpe" | "solo_fc_rpe";
+  mostrarRitmo: boolean;
+  ritmoPrincipal: boolean;
+  mostrarFC: boolean;
+  fcEsLimite: boolean;
+  mostrarRPE: boolean;
+  nota: string;
+  /** Nivel 4: el motor debe buscar evidencia nueva de forma activa. */
+  priorizarRecalibracion: boolean;
+}
+
+/**
+ * @param confidence   Prediction Quality [0,1]
+ * @param sesgoDetectado true si incertidumbre.ts emitió bandera de infraestimación
+ */
+export function estrategiaPrescripcion(
+  confidence: number | null,
+  sesgoDetectado = false,
+): EstrategiaPrescripcion {
+  const C = confidence ?? 1.0;
+
+  // NIVEL 1 — PQ > 60%: el pace es la referencia principal.
+  if (C > 0.60) {
+    return {
+      nivel: 1, modo: "ritmo",
+      mostrarRitmo: true, ritmoPrincipal: true,
+      mostrarFC: true, fcEsLimite: false, mostrarRPE: false,
+      nota: "",
+      priorizarRecalibracion: false,
+    };
+  }
+
+  // NIVEL 2 — PQ 30-60%: pace + RPE juntos.
+  if (C >= 0.30) {
+    return {
+      nivel: 2, modo: "ritmo_con_fc",
+      mostrarRitmo: true, ritmoPrincipal: true,
+      mostrarFC: true, fcEsLimite: true, mostrarRPE: true,
+      nota: "Sigue el ritmo como guía, pero deja que el esfuerzo percibido tenga la última palabra.",
+      priorizarRecalibracion: false,
+    };
+  }
+
+  // NIVEL 4 — PQ < 30% Y sesgo detectado: el ritmo puede estar desplazado.
+  // El estímulo se gobierna por respuesta fisiológica, no por un número
+  // que el motor sabe que probablemente está mal.
+  if (sesgoDetectado) {
+    return {
+      nivel: 4, modo: "solo_fc_rpe",
+      mostrarRitmo: true, ritmoPrincipal: false,
+      mostrarFC: true, fcEsLimite: false, mostrarRPE: true,
+      nota: "Hoy guíate por tu frecuencia cardíaca y tu esfuerzo. El ritmo es solo orientativo: " +
+            "la evidencia disponible sugiere que tu umbral real podría ser más rápido de lo estimado.",
+      priorizarRecalibracion: true,
+    };
+  }
+
+  // NIVEL 3 — PQ < 30% sin sesgo: RPE + FC, pace informativo.
+  return {
+    nivel: 3, modo: "fc_rpe",
+    mostrarRitmo: true, ritmoPrincipal: false,
+    mostrarFC: true, fcEsLimite: false, mostrarRPE: true,
+    nota: "Guíate por tu frecuencia cardíaca y tu esfuerzo percibido. El ritmo es una referencia.",
+    priorizarRecalibracion: false,
+  };
+}

@@ -317,13 +317,26 @@ export const computeState = onCall({ secrets }, async (req) => {
     const ctlPico = Math.max(...pmc.map((p) => p.ctl));
     const fcmax = fcmaxObs > 120 ? fcmaxObs : 190;
     const cfg = await leerConfigMigrada(uid);
+    // Nivel 4 (coach): leer del plan guardado si hay bandera de INFRAESTIMACION.
+    // El motor no corrige el ETP; cambia la estrategia de prescripcion.
+    const sesgoInfraComputeState = (((plan as any)?.incertidumbre?.banderas ?? []) as any[]).some(
+      (b: any) => b?.tipo === "intensidad_insuficiente" && b?.direccion === "infraestima",
+    );
 
     if (cfg && !validarPlanConfig(cfg)) {
       const genSemanas = (base: number, n: number): SemanaGenerada[] => {
         const out: SemanaGenerada[] = [];
         for (let k = 0; k < n; k++) {
+          // BUG CORREGIDO (jul 2026): esta ruta (computeState -> mantenerVentana)
+          // NO pasaba evidenceConfidence, asi que el motor generaba las sesiones
+          // como si tuviera confianza TOTAL en el ETP (pace como referencia
+          // principal, sin degradacion). Es la ruta mas frecuente (abrir la app
+          // o "Actualizar plan"), asi que la mayoria de sesiones se prescribian
+          // sin la degradacion que el coach especifico.
           const bloque = generarBloque({ ctlActual, ctlPico, fcmax, config: cfg, numSemanas: 1,
-            umbralSegPorKm: etpNuevo, tsb: today.tsb });
+            umbralSegPorKm: etpNuevo, tsb: today.tsb,
+            evidenceConfidence: plan.evidenceConfidence ?? null,
+            sesgoInfraestimacion: sesgoInfraComputeState });
           out.push({ semanaIdx: k, dias: bloque[0].dias as any });
         }
         return out;
@@ -463,10 +476,16 @@ export const generatePlan = onCall({ secrets }, async (req) => {
   // es un problema de configuración del atleta. Se comunica como tal.
   let plan;
   try {
+    // Nivel 4 (coach): si incertidumbre detecto posible INFRAESTIMACION del ETP,
+    // el motor no corrige el ETP — cambia la estrategia de prescripcion.
+    const sesgoInfra = ((etp.incertidumbre as any)?.banderas ?? []).some(
+      (b: any) => b?.tipo === "intensidad_insuficiente" && b?.direccion === "infraestima",
+    );
     plan = generarBloque({ ctlActual, ctlPico, fcmax, config: cfg, numSemanas: 4,
       umbralSegPorKm, tsb,
       volumenMinimoLargoMin: volumenMinimoLargo,
-      evidenceConfidence: etp.evidenceConfidence });
+      evidenceConfidence: etp.evidenceConfidence,
+      sesgoInfraestimacion: sesgoInfra });
   } catch (e) {
     if (e instanceof ConfigInvalidaError) {
       throw new HttpsError("failed-precondition",

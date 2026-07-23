@@ -10,7 +10,7 @@ import { EscalasPrescripcion, ESCALAS_POR_ACCION, calcularReadiness, LIMITE_TEMP
 import { modoPorConfianza, RPE_POR_FAMILIA } from "../capacidad";
 import { Objetivo, validarObjetivo } from "../objetivo";
 import { seleccionarCalidad, maxDurosDeObjetivo } from "../adaptaciones";
-import { calcularPrescripcion, Prescripcion } from "../prescripcion";
+import { calcularPrescripcion, Prescripcion, estrategiaPrescripcion } from "../prescripcion";
 
 export type Familia = "facil" | "largo" | "tempo" | "intervalos" | "cuestas" | "descanso";
 export type DiaSemana = "MO" | "TU" | "WE" | "TH" | "FR" | "SA" | "SU";
@@ -400,9 +400,18 @@ function textoEjecucion(
   familia: string, cabecera: string, zr: ZonasRitmo | null, zonas: Zonas,
   zIni: "Z1"|"Z2"|"Z3"|"Z4"|"Z5", zFin: "Z1"|"Z2"|"Z3"|"Z4"|"Z5",
   confidence: number | null,
+  sesgoInfraestimacion = false,
 ): string {
-  const p = modoPorConfianza(confidence ?? 1.0);
-  const fcTxt = `${ppm(zonas[zIni])} a ${ppm(zonas[zFin])}`;
+  // UNIFICADO (coach jul 2026): una sola escalera de estrategia, no dos
+  // sistemas con cortes distintos. El Nivel 4 (PQ<30% + sesgo detectado)
+  // degrada el pace a orientativo y gobierna por FC/RPE.
+  const p = estrategiaPrescripcion(confidence, sesgoInfraestimacion);
+  // BUG CORREGIDO (jul 2026): ppm() devuelve un RANGO ("135-147 ppm"), no un
+  // valor. Concatenar dos rangos producia "135-147 ppm a 149-155 ppm", ambiguo
+  // para el atleta. En Nivel 3-4 la FC es la GUIA PRINCIPAL, asi que la
+  // ambiguedad rompe la prescripcion. Correcto: un solo rango continuo desde
+  // el minimo de la zona inicial hasta el maximo de la zona final.
+  const fcTxt = `${zonas[zIni][0]}-${zonas[zFin][1]} ppm`;
   const ritmoTxt = zr ? `${zr[zIni]}-${zr[zFin]}/km` : "";
   const rpe = RPE_POR_FAMILIA[familia];
 
@@ -575,9 +584,11 @@ function construirEntreno(
   umbral: number | null, escalas: EscalasPrescripcion,
   volumenMinimoLargoMin: number | null = null,
   evidenceConfidence: number | null = null,
+  sesgoInfraestimacion = false,
 ): Omit<EntrenoDia, "dia"> {
   const sesion = construirEntrenoBase(
-    familia, minSesion, zonas, zr, umbral, escalas, volumenMinimoLargoMin, evidenceConfidence,
+    familia, minSesion, zonas, zr, umbral, escalas, volumenMinimoLargoMin,
+    evidenceConfidence, sesgoInfraestimacion,
   );
   if (sesion.familia !== "descanso") {
     const minTrabajo = minutosDeTrabajoSesion(sesion);
@@ -593,6 +604,7 @@ function construirEntrenoBase(
   umbral: number | null, escalas: EscalasPrescripcion,
   volumenMinimoLargoMin: number | null = null,
   evidenceConfidence: number | null = null,
+  sesgoInfraestimacion = false,
 ): Omit<EntrenoDia, "dia"> {
   const pace = (z: keyof ZonasRitmo) => zr ? ` a ${zr[z]}/km` : "";
   const { calMin, enfMin, dispTrabajo } = escala(minSesion);
@@ -650,7 +662,7 @@ function construirEntrenoBase(
       return { familia, titulo: "TrainIQ - Tempo / Umbral",
         duracionMin: durTotal(bl) ?? (calMin + reps * (8 + recMin) + enfMin), zona: "Z3-Z4",
         estructura: { calentamiento: `${calMin} min progresivo hasta Z2`,
-          ejecucion: textoEjecucion("tempo", `${reps} x 8 min`, zr, zonas, "Z3", "Z4", evidenceConfidence)
+          ejecucion: textoEjecucion("tempo", `${reps} x 8 min`, zr, zonas, "Z3", "Z4", evidenceConfidence, sesgoInfraestimacion)
             + `, rec ${recMin} min suave`,
           enfriamiento: `${enfMin} min Z1` },
         bloques: bl,
@@ -663,7 +675,7 @@ function construirEntrenoBase(
       return { familia, titulo: "TrainIQ - Intervalos VO2",
         duracionMin: durTotal(bl) ?? Math.round(calMin + reps * (3 + recMin) + enfMin), zona: "Z5",
         estructura: { calentamiento: `${calMin} min con 3 rectas progresivas`,
-          ejecucion: textoEjecucion("intervalos", `${reps} x 3 min`, zr, zonas, "Z4", "Z5", evidenceConfidence)
+          ejecucion: textoEjecucion("intervalos", `${reps} x 3 min`, zr, zonas, "Z4", "Z5", evidenceConfidence, sesgoInfraestimacion)
             + `, rec ${recMin} min trote`,
           enfriamiento: `${enfMin} min Z1` },
         bloques: bl,
@@ -696,9 +708,15 @@ export function generarSemana(params: {
   volumenMinimoLargoMin?: number | null;
   /** Confianza en el ETP: decide si se prescribe por ritmo, FC o RPE. */
   evidenceConfidence?: number | null;
+  /**
+   * ¿incertidumbre.ts detectó una posible INFRAESTIMACIÓN del ETP?
+   * Regla del coach: el motor NO corrige el ETP por esto; cambia la ESTRATEGIA
+   * de prescripción (Nivel 4: RPE+FC, pace orientativo, priorizar recalibración).
+   */
+  sesgoInfraestimacion?: boolean;
 }): SemanaPlan {
   const { ctlActual, ctlPico, fcmax, config, semanaIdx, umbralSegPorKm, tsb,
-          volumenMinimoLargoMin, evidenceConfidence } = params;
+          volumenMinimoLargoMin, evidenceConfidence, sesgoInfraestimacion } = params;
   const mom = momentoEntrenamiento(ctlActual, ctlPico);
   const cap = capacidadDesdePico(ctlPico);
   const zonas = zonasDesdeFCmax(fcmax);
@@ -725,7 +743,8 @@ export function generarSemana(params: {
     if (!fam) return { dia: d, familia: "descanso", titulo: "Descanso", duracionMin: 0, zona: "-", estructura: {}, tssEstimado: 0 };
     return { dia: d, ...construirEntreno(fam, minSesion, zonas, zr,
       (umbralSegPorKm && umbralSegPorKm > 0) ? umbralSegPorKm : null, escalas,
-      volumenMinimoLargoMin ?? null, evidenceConfidence ?? null) };
+      volumenMinimoLargoMin ?? null, evidenceConfidence ?? null,
+      sesgoInfraestimacion ?? false) };
   });
 
   return { semanaIdx, momento: mom, etiqueta: mom.etiqueta,
@@ -741,6 +760,8 @@ export function generarBloque(params: {
   volumenMinimoLargoMin?: number | null;
   /** Confianza en el ETP: decide ritmo vs FC vs RPE. */
   evidenceConfidence?: number | null;
+  /** ¿Se detectó posible infraestimación del ETP? (Nivel 4 del coach) */
+  sesgoInfraestimacion?: boolean;
 }): SemanaPlan[] {
   const out: SemanaPlan[] = [];
   for (let s = 0; s < params.numSemanas; s++) {
