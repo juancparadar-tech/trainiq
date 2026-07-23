@@ -378,6 +378,9 @@ export const computeState = onCall({ secrets }, async (req) => {
           readiness: rd.readiness,
           ctl: today.ctl,
           historial: inferirHistorial(actividades),
+          // Punto 4 de la regla del coach: con sesgo direccional detectado,
+          // el motor prioriza obtener evidencia nueva.
+          sesgoInfraestimacion: sesgoInfraComputeState,
         }, hoy);
         if (propuesta) {
           await db.doc(`users/${uid}/plan/current`).set(

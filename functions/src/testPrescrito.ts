@@ -140,6 +140,13 @@ export interface ContextoDecision {
   diasSinEvidenciaAlta: number | null;
   /** Días desde el último test prescrito. null = nunca hizo uno. */
   diasDesdeUltimoTest: number | null;
+  /**
+   * ¿incertidumbre.ts detectó posible INFRAESTIMACIÓN del ETP?
+   * Punto 4 de la regla del coach: con sesgo direccional detectado, el motor
+   * "incrementa la prioridad de obtener evidencia nueva". No cambia los
+   * guardrails de seguridad — cambia qué bloquea y cómo se comunica.
+   */
+  sesgoInfraestimacion?: boolean;
 }
 
 // ============================================================================
@@ -172,7 +179,11 @@ export function decidirTest(ctx: ContextoDecision): DecisionTest {
   }
 
   // 2. ¿Hay evidencia reciente de alta intensidad? Entonces tampoco.
-  if (ctx.diasSinEvidenciaAlta !== null && ctx.diasSinEvidenciaAlta < DIAS_SIN_EVIDENCIA) {
+  // Con sesgo de infraestimación detectado, la "evidencia reciente" es
+  // precisamente la que produce el sesgo (esfuerzos submáximos). No debe
+  // bloquear la recalibración: no informa sobre el umbral real.
+  if (!ctx.sesgoInfraestimacion &&
+      ctx.diasSinEvidenciaAlta !== null && ctx.diasSinEvidenciaAlta < DIAS_SIN_EVIDENCIA) {
     return {
       agendar: false, duracionMin: duracion, motivoNo: "evidencia_reciente",
       explicacion: `Corriste un esfuerzo de alta intensidad hace ${ctx.diasSinEvidenciaAlta} días. ` +
@@ -197,7 +208,9 @@ export function decidirTest(ctx: ContextoDecision): DecisionTest {
     return {
       agendar: false, duracionMin: duracion, motivoNo: "readiness_insuficiente",
       explicacion: "Tu base aeróbica todavía es muy baja para un esfuerzo máximo. " +
-        "Construye unas semanas de rodaje antes de medir tu capacidad.",
+        "Construye unas semanas de rodaje antes de medir tu capacidad. " +
+        "Mientras tanto, un tempo bien ejecutado (ritmo sostenido, frecuencia cardíaca en rango) " +
+        "también aporta evidencia y afina la estimación sin exponerte a un esfuerzo máximo.",
       confianzaProyectada: ctx.evidenceConfidence,
     };
   }
@@ -215,8 +228,12 @@ export function decidirTest(ctx: ContextoDecision): DecisionTest {
   // Las tres condiciones se cumplen: agendar.
   return {
     agendar: true, duracionMin: duracion, motivoNo: null,
-    explicacion: "Necesitamos recalibrar tu capacidad para mejorar la precisión de tus entrenamientos. " +
-      `Un test de ${duracion} minutos daría al motor evidencia fresca y de alta intensidad.`,
+    explicacion: ctx.sesgoInfraestimacion
+      ? "Tu ritmo umbral probablemente esté subestimado: la evidencia disponible viene de " +
+        "esfuerzos suaves, y eso hace que tus entrenamientos de calidad queden por debajo del " +
+        `estímulo que necesitas. Un test de ${duracion} minutos lo resolvería.`
+      : "Podemos afinar tu ritmo para que tus entrenos sean aún más precisos. " +
+        `Un test de ${duracion} minutos daría al motor evidencia fresca y de alta intensidad.`,
     confianzaProyectada: CONFIANZA_PROYECTADA_TEST,
   };
 }

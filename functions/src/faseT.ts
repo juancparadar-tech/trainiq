@@ -322,7 +322,8 @@ export interface PropuestaTest {
 export async function evaluarTest(
   uid: string,
   sesiones: Sesion[],
-  ctx: { evidenceConfidence: number; readiness: number; ctl: number; historial: HistorialAtleta },
+  ctx: { evidenceConfidence: number; readiness: number; ctl: number; historial: HistorialAtleta;
+         sesgoInfraestimacion?: boolean },
   hoy: string,
 ): Promise<PropuestaTest | null> {
   const [sinEvidencia, desdeTest] = await Promise.all([
@@ -337,6 +338,7 @@ export async function evaluarTest(
     historial: ctx.historial,
     diasSinEvidenciaAlta: sinEvidencia,
     diasDesdeUltimoTest: desdeTest,
+    sesgoInfraestimacion: ctx.sesgoInfraestimacion ?? false,
   });
 
   if (!decision.agendar) return null;
