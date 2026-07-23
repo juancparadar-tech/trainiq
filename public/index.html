@@ -625,6 +625,13 @@ p.sub{font-size:14px;color:var(--muted);margin-bottom:24px}
 .pf-hoy-arr{font-size:14px;color:var(--accent-ink)}
 .pf-config{font-size:13px;font-weight:700;color:var(--accent-ink);cursor:pointer}
 
+.etp-prec{display:flex;align-items:center;gap:8px;margin:10px 0 4px}
+.etp-prec-stars{color:var(--accent-ink);font-size:15px;letter-spacing:2px}
+.etp-prec-lbl{font-size:13px;font-weight:600;color:var(--muted)}
+.etp-porque{margin-top:14px;font-size:13px;font-weight:700;color:var(--accent-ink);cursor:pointer;user-select:none;display:inline-flex;align-items:center;gap:5px}
+.etp-porque-arr{font-size:11px}
+.etp-detalle{margin-top:12px;padding-top:12px;border-top:1px solid var(--line)}
+.etp-det-lbl{font-size:11px;font-weight:700;text-transform:uppercase;letter-spacing:.6px;color:var(--muted);margin-bottom:6px}
 </style>
 </head>
 <body>
@@ -2569,6 +2576,18 @@ function renderETP(plan){
       </div>`;
   }
 
+  function estrellasDeConf(c){
+    if(c === null) return { n:0, txt:'', lbl:'' };
+    let n, lbl;
+    if(c >= 0.80)      { n=5; lbl='Muy preciso'; }
+    else if(c >= 0.60) { n=4; lbl='Preciso'; }
+    else if(c >= 0.40) { n=3; lbl='Precisión media'; }
+    else if(c >= 0.20) { n=2; lbl='Aprendiendo'; }
+    else               { n=1; lbl='Evidencia limitada'; }
+    return { n, txt:'★'.repeat(n)+'☆'.repeat(5-n), lbl };
+  }
+  const est = estrellasDeConf(conf);
+
   box.innerHTML = `
     <div class="etp-card">
       <div class="etp-top">
@@ -2582,20 +2601,28 @@ function renderETP(plan){
       <div class="etp-sub">El ritmo que puedes sostener antes de acumular lactato. De aquí salen todos los ritmos de tu plan.</div>
 
       ${conf !== null ? `
-      <div style="font-size:11px;font-weight:700;color:var(--muted);text-transform:uppercase;letter-spacing:.6px;margin-bottom:6px">
-                ${conf >= 0.60 ? 'Precisión del ritmo' : 'El modelo sigue aprendiendo de ti'}${r ? ` · ${r.nivel}` : ''}
-      </div>
-      <div class="conf-row">
-        <div class="conf-bar"><div class="conf-fill" style="width:${cPct}%;background:${cColor}"></div></div>
-        <div class="conf-num" style="color:${cColor}">${cPct}%</div>
+      <div class="etp-prec">
+        <span class="etp-prec-stars">${est.txt}</span>
+        <span class="etp-prec-lbl">${est.lbl}</span>
       </div>` : ''}
 
-      ${inc?.explicacion ? `<div class="etp-razon">${inc.explicacion}</div>`
-        : (plan.etpRazon ? `<div class="etp-razon">${plan.etpRazon}</div>` : '')}
-
-      ${renderBanderas(inc)}
       ${mejora}
-      <div class="etp-ledger-link" onclick="verLedger()">Ver por qué ha cambiado →</div>
+
+      <div class="etp-porque" onclick="const d=this.nextElementSibling; const a=d.style.display==='block'; d.style.display=a?'none':'block'; this.querySelector('.etp-porque-arr').textContent=a?'▾':'▴';">
+        ¿Por qué? <span class="etp-porque-arr">▾</span>
+      </div>
+      <div class="etp-detalle" style="display:none">
+        ${conf !== null ? `
+        <div class="etp-det-lbl">${conf >= 0.60 ? 'Precisión del ritmo' : 'El modelo sigue aprendiendo de ti'}${r ? ` · ${r.nivel}` : ''}</div>
+        <div class="conf-row">
+          <div class="conf-bar"><div class="conf-fill" style="width:${cPct}%;background:${cColor}"></div></div>
+          <div class="conf-num" style="color:${cColor}">${cPct}%</div>
+        </div>` : ''}
+        ${inc?.explicacion ? `<div class="etp-razon">${inc.explicacion}</div>`
+          : (plan.etpRazon ? `<div class="etp-razon">${plan.etpRazon}</div>` : '')}
+        ${renderBanderas(inc)}
+        <div class="etp-ledger-link" onclick="verLedger()">Ver por qué ha cambiado →</div>
+      </div>
     </div>`;
   box.style.display='block';
 }
