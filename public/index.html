@@ -2440,7 +2440,7 @@ function colorReadiness(v){
   if(v >= 70) return 'var(--accent)';
   if(v >= 55) return 'var(--warn)';
   if(v >= 40) return '#e07a3a';
-  return '#c0392b';
+  return 'var(--muted)'; // neutro: baja confianza es aprendizaje, no error
 }
 
 /** Escala visual de las 3 metricas: [segmentos_encendidos, etiqueta]. */
@@ -2556,7 +2556,7 @@ function renderETP(plan){
   if(conf !== null && conf < 0.60){
     mejora = `
       <div class="etp-mejora">
-        <b>Necesitamos recalibrar tu capacidad</b> para mejorar la precisión de tus entrenamientos.
+        <b>Podemos afinar tu ritmo</b> para que tus entrenos sean aún más precisos. Un test de 30 min lo lograría.
         <div class="etp-proy">
           <span>Precisión ahora: ${cPct}%</span>
           <span class="flecha">→</span>
@@ -2583,7 +2583,7 @@ function renderETP(plan){
 
       ${conf !== null ? `
       <div style="font-size:11px;font-weight:700;color:var(--muted);text-transform:uppercase;letter-spacing:.6px;margin-bottom:6px">
-        Confianza de la estimación${r ? ` · ${r.nivel}` : ''}
+                ${conf >= 0.60 ? 'Precisión del ritmo' : 'El modelo sigue aprendiendo de ti'}${r ? ` · ${r.nivel}` : ''}
       </div>
       <div class="conf-row">
         <div class="conf-bar"><div class="conf-fill" style="width:${cPct}%;background:${cColor}"></div></div>
