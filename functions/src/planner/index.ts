@@ -142,7 +142,15 @@ function fmtPace(segPorKm: number): string {
  * Se calcula sobre el entorno de entrenamiento del atleta (ciudad/altitud habitual).
  */
 export function zonasRitmoDesdeUmbral(umbralSegPorKm: number): ZonasRitmo {
-  const f = { Z1: 1.27, Z2: 1.18, Z3: 1.08, Z4: 1.00, Z5: 0.94 };
+  // Z3 pasó de 1.08 a 1.03 (jul 2026). CAUSA: el tempo se prescribe en Z3-Z4,
+  // y con Z3=1.08 el rango quedaba 8% MÁS LENTO que el ETP en su extremo bajo
+  // (ETP 5:47 -> tempo 6:15-5:47, centro ~6:01 = 14 s/km bajo el umbral).
+  // Fisiológicamente eso ya no es umbral: el trabajo de umbral (MLSS) se hace
+  // entre ~95-102% de la velocidad umbral, no 8% por debajo. Con Z3=1.03 el
+  // rango queda 5:47-5:58, coherente con el criterio IR 0.98-1.00 que el coach
+  // validó en prescripcion.ts. Reportado por dos atletas independientes
+  // (Juan y Angie): "los ritmos prescritos son lentos".
+  const f = { Z1: 1.27, Z2: 1.18, Z3: 1.03, Z4: 1.00, Z5: 0.94 };
   return {
     Z1: fmtPace(umbralSegPorKm * f.Z1),
     Z2: fmtPace(umbralSegPorKm * f.Z2),
@@ -415,7 +423,15 @@ function textoEjecucion(
 function zonasRitmoAjustadas(
   umbralSegPorKm: number, escalas: EscalasPrescripcion,
 ): ZonasRitmo {
-  const f = { Z1: 1.27, Z2: 1.18, Z3: 1.08, Z4: 1.00, Z5: 0.94 };
+  // Z3 pasó de 1.08 a 1.03 (jul 2026). CAUSA: el tempo se prescribe en Z3-Z4,
+  // y con Z3=1.08 el rango quedaba 8% MÁS LENTO que el ETP en su extremo bajo
+  // (ETP 5:47 -> tempo 6:15-5:47, centro ~6:01 = 14 s/km bajo el umbral).
+  // Fisiológicamente eso ya no es umbral: el trabajo de umbral (MLSS) se hace
+  // entre ~95-102% de la velocidad umbral, no 8% por debajo. Con Z3=1.03 el
+  // rango queda 5:47-5:58, coherente con el criterio IR 0.98-1.00 que el coach
+  // validó en prescripcion.ts. Reportado por dos atletas independientes
+  // (Juan y Angie): "los ritmos prescritos son lentos".
+  const f = { Z1: 1.27, Z2: 1.18, Z3: 1.03, Z4: 1.00, Z5: 0.94 };
   const aj = (z: keyof typeof f) => {
     const base = umbralSegPorKm * f[z];
     // Solo las zonas de calidad (Z3-Z5) ceden ritmo. Z1/Z2 las gobierna la FC.
