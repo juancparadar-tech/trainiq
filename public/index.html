@@ -477,7 +477,7 @@ p.sub{font-size:14px;color:var(--muted);margin-bottom:24px}
 
 
 /* --- Propuesta de test --- */
-.test-card{background:var(--ink);color:#fff;border-radius:var(--r-lg);padding:18px;margin-bottom:16px;
+.test-card{background:var(--ink);color:#fff;border-radius:var(--r-lg,18px);padding:18px;margin-bottom:16px;
   position:relative;overflow:hidden}
 .test-card::after{content:'';position:absolute;top:-40px;right:-40px;width:150px;height:150px;
   background:radial-gradient(circle,var(--accent) 0%,transparent 70%);opacity:.14;pointer-events:none}
@@ -633,7 +633,7 @@ p.sub{font-size:14px;color:var(--muted);margin-bottom:24px}
 .etp-detalle{margin-top:12px;padding-top:12px;border-top:1px solid var(--line)}
 .etp-det-lbl{font-size:11px;font-weight:700;text-transform:uppercase;letter-spacing:.6px;color:var(--muted);margin-bottom:6px}
 .week-narr{padding:12px 14px;font-size:13px;line-height:1.45;color:var(--muted);border-bottom:1px solid var(--line);background:var(--surface2)}
-:root[data-theme="dark"] .test-card{background:var(--surface2);color:var(--text);border:1px solid var(--line)}
+:root[data-theme="dark"] .test-card{background:var(--surface2);color:var(--text);border:1px solid var(--line);border-radius:18px}
 :root[data-theme="dark"] .test-card .test-title{color:var(--accent-ink)}
 :root[data-theme="dark"] .test-card .test-body{color:var(--muted)}
 </style>
