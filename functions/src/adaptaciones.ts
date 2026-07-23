@@ -90,18 +90,18 @@ export function perfilDeObjetivo(obj: Objetivo | null | undefined): PerfilObjeti
       // Coach: 90-95% Z2 + strides + tempo muy corto ocasional. Nunca VO2/intervalos.
       return {
         prioridad: "base",
-        calidadPermitida: ["tempo"], // solo tempo suave y ocasional
+        calidadPermitida: ["cuestas"], // strides/fuerza suave, NO tempo (coach: Z2 + strides)
         maxDurosSemana: 1,
-        nota: "Base aeróbica: casi todo Z2, calidad mínima (tempo suave ocasional).",
+        nota: "Base aeróbica: casi todo Z2, estímulo neuromuscular suave (cuestas como proxy de strides).",
       };
 
     case "retorno_paron":
       // Coach: progresión por criterios, no calendario. En esta fase, conservador.
       return {
         prioridad: "base",
-        calidadPermitida: ["tempo"],
+        calidadPermitida: ["cuestas"],
         maxDurosSemana: 1,
-        nota: "Retomar: progresión conservadora, calidad limitada.",
+        nota: "Retomar: conservador, estímulo neuromuscular suave (cuestas), sin tempo.",
       };
 
     case "subir_volumen":
