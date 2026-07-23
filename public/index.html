@@ -633,6 +633,9 @@ p.sub{font-size:14px;color:var(--muted);margin-bottom:24px}
 .etp-detalle{margin-top:12px;padding-top:12px;border-top:1px solid var(--line)}
 .etp-det-lbl{font-size:11px;font-weight:700;text-transform:uppercase;letter-spacing:.6px;color:var(--muted);margin-bottom:6px}
 .week-narr{padding:12px 14px;font-size:13px;line-height:1.45;color:var(--muted);border-bottom:1px solid var(--line);background:var(--surface2)}
+:root[data-theme="dark"] .test-card{background:var(--surface2);color:var(--text);border:1px solid var(--line)}
+:root[data-theme="dark"] .test-card .test-title{color:var(--accent-ink)}
+:root[data-theme="dark"] .test-card .test-body{color:var(--muted)}
 </style>
 </head>
 <body>
@@ -2875,7 +2878,7 @@ function renderPropuestaTest(plan){
   box.innerHTML = `
     <div class="test-card">
       <div class="test-tag">Recalibración</div>
-      <div class="test-title">Necesitamos medir tu capacidad</div>
+      <div class="test-title">Podemos afinar tu ritmo</div>
       <div class="test-body">${d.explicacion}</div>
 
       <div class="test-proy">
