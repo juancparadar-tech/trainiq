@@ -82,6 +82,12 @@ body.has-tabbar .card{padding-bottom:calc(120px + env(safe-area-inset-bottom))}
   display:flex;align-items:center;justify-content:center}
 :root[data-theme="dark"] .logo .mark{background:#171a16}
 .logo em{font-style:normal;color:var(--ink)}
+.logo .logo-word{font-family:'Space Grotesk',sans-serif;white-space:nowrap}
+/* Splash mientras Firebase restaura la sesión desde IndexedDB */
+.boot-wrap{display:flex;flex-direction:column;align-items:center;justify-content:center;gap:16px;padding:56px 0 64px}
+.boot-spin{width:30px;height:30px;border-radius:50%;border:3px solid var(--line);border-top-color:var(--accent-ink);animation:bootspin .8s linear infinite}
+@keyframes bootspin{to{transform:rotate(360deg)}}
+.boot-txt{font-size:13.5px;color:var(--muted);font-weight:600}
 .tagline{font-size:13.5px;color:var(--muted);margin-bottom:32px;font-weight:500}
 
 /* --- Indicador de progreso --- */
@@ -680,7 +686,7 @@ p.sub{font-size:14px;color:var(--muted);margin-bottom:24px}
   <header class="appbar">
     <div class="appbar-left">
       <button class="backbtn" id="backbtn" onclick="navTo('state')" aria-label="Volver a mi estado" style="display:none"><svg width="18" height="18" viewBox="0 0 24 24" fill="none"><path d="M15 5l-7 7 7 7" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"/></svg></button>
-      <div class="logo"><span class="mark"><svg width="20" height="20" viewBox="0 0 72 72" fill="none" aria-hidden="true"><polyline points="14,52 34,22 44,38 52,28 60,52" stroke="#B8FF2E" stroke-width="7" stroke-linecap="round" stroke-linejoin="round"/></svg></span>Train<em>IQ</em></div>
+      <div class="logo"><span class="mark"><svg width="20" height="20" viewBox="0 0 72 72" fill="none" aria-hidden="true"><polyline points="14,52 34,22 44,38 52,28 60,52" stroke="#B8FF2E" stroke-width="7" stroke-linecap="round" stroke-linejoin="round"/></svg></span><span class="logo-word">Train<em>IQ</em></span></div>
     </div>
     <div class="appbar-right">
       <div class="user-mini" id="user-mini" style="display:none">
@@ -692,8 +698,16 @@ p.sub{font-size:14px;color:var(--muted);margin-bottom:24px}
   <div class="plan-franja" id="plan-franja"></div>
   <div class="tagline" id="tagline">Tu copiloto fisiológico · datos reales</div>
 
+  <!-- PASO 0: RESTAURANDO SESIÓN (evita el flash de login al abrir) -->
+  <div class="step active" id="step-boot">
+    <div class="boot-wrap">
+      <div class="boot-spin" aria-hidden="true"></div>
+      <div class="boot-txt">Restaurando tu sesión…</div>
+    </div>
+  </div>
+
   <!-- PASO 1: LOGIN -->
-  <div class="step active" id="step-login">
+  <div class="step" id="step-login">
     <h2>Inicia sesión</h2>
     <p class="sub">Tu copiloto fisiológico: lee tus carreras y te dice qué entrenar hoy.</p>
     <ul class="login-points">
@@ -1896,12 +1910,34 @@ function ceRender(){
   const d = ceEstado.datos || {};
   card.innerHTML = ceEstado.plantilla==='a' ? ceCardA(d) : ceCardB(d);
   const wrap = document.getElementById('ce-stagewrap');
-  const sc = wrap.clientWidth / 1080;
+  // Escalamos por ancho, pero también acotamos por la altura disponible para
+  // que los botones de acción queden siempre visibles sin scroll en móvil.
+  // Medimos el panel (no el wrap) porque al wrap le fijamos un ancho abajo.
+  const chrome = 210; // barra + tabs + acciones + hint
+  const wDisp = (wrap.parentElement ? wrap.parentElement.clientWidth : wrap.clientWidth) || 1080;
+  const hDisp = Math.max(240, window.innerHeight - chrome);
+  const sc = Math.min(wDisp / 1080, hDisp / 1920);
   card.style.transform = 'scale('+sc+')';
   wrap.style.height = (1920*sc)+'px';
+  wrap.style.width  = (1080*sc)+'px';
+  wrap.style.margin = '0 auto';
 }
+window.addEventListener('resize', function(){
+  if(document.getElementById('ce-overlay').classList.contains('open')) ceRender();
+});
 window.abrirCompartir = function(datos){
   ceEstado.datos = datos; ceEstado.foto = null; ceEstado.plantilla = 'a';
+  // En iOS/Safari no hay descarga directa: se abre la hoja nativa para
+  // "Guardar en Fotos". Ajustamos la etiqueta para que no confunda.
+  try{
+    const btn = document.getElementById('ce-download');
+    const f = new File([new Blob()], 'x.png', { type:'image/png' });
+    const puedeCompartir = !!(navigator.canShare && navigator.canShare({ files:[f] }));
+    ceEstado.compartir = puedeCompartir;
+    if(btn){ btn.dataset.label = puedeCompartir ? 'Guardar imagen' : 'Descargar imagen'; btn.textContent = btn.dataset.label; }
+    const hint = document.querySelector('.ce-hint');
+    if(hint) hint.textContent = puedeCompartir ? '1080×1920 · guárdala en Fotos y súbela a tu historia' : '1080×1920 · listo para tu historia';
+  }catch(e){}
   document.querySelectorAll('.ce-tab').forEach(function(t){ t.classList.toggle('on', t.dataset.plantilla==='a'); });
   document.getElementById('ce-overlay').classList.add('open');
   ceRender();
@@ -1921,18 +1957,37 @@ window.ceSetFoto = function(file){
 window.ceDescargar = async function(){
   const btn = document.getElementById('ce-download');
   const card = document.getElementById('ce-card');
-  if(typeof htmlToImage==='undefined'){ btn.textContent='Falta la librería'; setTimeout(function(){btn.textContent='Descargar imagen';},2000); return; }
+  if(typeof htmlToImage==='undefined'){ btn.textContent='Falta la librería'; setTimeout(function(){btn.textContent=(btn.dataset.label||'Descargar imagen');},2000); return; }
   const w = btn.offsetWidth; btn.style.width = w+'px';
   btn.textContent='Generando…'; btn.disabled=true;
   const prev = card.style.transform;
   card.style.transform='scale(1)';
   try{
-    const url = await htmlToImage.toPng(card,{width:1080,height:1920,pixelRatio:1,cacheBust:true});
-    const a=document.createElement('a'); a.download='trainiq-entreno.png'; a.href=url; a.click();
-    btn.textContent='✓ Descargada';
-  }catch(err){ btn.textContent='No se pudo generar'; }
+    // Safari iOS ignora el atributo `download` en data/blob URLs y además el
+    // clic ocurre tras un await (fuera del gesto del usuario). Por eso usamos
+    // la hoja de compartir nativa, que permite "Guardar en Fotos".
+    const blob = await htmlToImage.toBlob(card,{width:1080,height:1920,pixelRatio:1,cacheBust:true});
+    if(!blob) throw new Error('sin blob');
+    const file = new File([blob], 'trainiq-entreno.png', { type:'image/png' });
+    card.style.transform=prev;
+
+    if(navigator.canShare && navigator.canShare({ files:[file] })){
+      await navigator.share({ files:[file] });
+      btn.textContent='✓ Listo';
+    } else {
+      const url = URL.createObjectURL(blob);
+      const a = document.createElement('a');
+      a.download='trainiq-entreno.png'; a.href=url;
+      document.body.appendChild(a); a.click(); a.remove();
+      setTimeout(function(){ URL.revokeObjectURL(url); }, 10000);
+      btn.textContent = ceEstado.compartir ? '✓ Guardada' : '✓ Descargada';
+    }
+  }catch(err){
+    card.style.transform=prev;
+    btn.textContent = (err && err.name==='AbortError') ? (btn.dataset.label||'Descargar imagen') : 'No se pudo generar';
+  }
   card.style.transform=prev;
-  setTimeout(function(){ btn.textContent='Descargar imagen'; btn.style.width=''; },1800);
+  setTimeout(function(){ btn.textContent = (btn.dataset.label || 'Descargar imagen'); btn.style.width=''; },1800);
   btn.disabled=false;
 };
 /* Mapea una sesion ejecutada al formato de la card */
@@ -3281,7 +3336,17 @@ getRedirectResult(auth).catch((e) => {
   }
 });
 
+/**
+ * Red de seguridad: si Firebase no resuelve (offline, storage bloqueado),
+ * no dejamos al atleta atrapado en el splash de "Restaurando tu sesión".
+ */
+let authResuelto = false;
+setTimeout(function(){
+  if(!authResuelto && document.getElementById('step-boot').classList.contains('active')) show('login');
+}, 6000);
+
 onAuthStateChanged(auth, async (user) => {
+  authResuelto = true;
   currentUser = user;
   if(!user){
     document.getElementById('user-mini').style.display='none';
