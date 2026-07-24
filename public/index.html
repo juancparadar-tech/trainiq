@@ -2,7 +2,7 @@
 <html lang="es">
 <head>
 <meta charset="UTF-8"/>
-<meta name="viewport" content="width=device-width, initial-scale=1.0"/>
+<meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover"/>
 <title>TrainIQ</title>
 <script>(function(){try{var s=localStorage.getItem('tiq-theme');var d=window.matchMedia&&matchMedia('(prefers-color-scheme:dark)').matches;document.documentElement.setAttribute('data-theme',s||(d?'dark':'light'));}catch(e){}})();</script>
 <link rel="preconnect" href="https://fonts.googleapis.com">
@@ -19,6 +19,11 @@
 <link rel="apple-touch-icon" href="/icons/apple-touch-icon.png?v=2"/>
 <link rel="manifest" href="/site.webmanifest?v=2"/>
 <meta name="theme-color" content="#0B0C0E"/>
+<!-- iOS: sin esto, "Añadir a inicio" abre con la barra de Safari y no como app -->
+<meta name="apple-mobile-web-app-capable" content="yes"/>
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent"/>
+<meta name="apple-mobile-web-app-title" content="TrainIQ"/>
+<meta name="mobile-web-app-capable" content="yes"/>
 <style>
 *,*::before,*::after{box-sizing:border-box;margin:0;padding:0}
 :root{
@@ -45,8 +50,10 @@
   --warn:#e0a83a;--warn-dim:rgba(224,168,58,.14);
 }
 body{font-family:'Instrument Sans',system-ui,-apple-system,sans-serif;background:var(--bg);color:var(--text);
-  min-height:100vh;display:flex;align-items:safe center;justify-content:safe center;padding:24px 24px 104px;line-height:1.5;
-  transition:background var(--tr),color var(--tr);-webkit-font-smoothing:antialiased}
+  min-height:100vh;display:flex;align-items:safe center;justify-content:safe center;line-height:1.5;
+  padding:calc(24px + env(safe-area-inset-top)) calc(24px + env(safe-area-inset-right)) calc(24px + env(safe-area-inset-bottom)) calc(24px + env(safe-area-inset-left));
+  transition:background var(--tr),color var(--tr);-webkit-font-smoothing:antialiased;
+  -webkit-text-size-adjust:100%;overscroll-behavior-y:none}
 .logo,h2,.metric-val,.sh-title,.goal-title,.verdict-cat,.sh-stat-val,.momento-lbl,.week-title{font-family:'Space Grotesk',sans-serif}
 :focus-visible{outline:2px solid var(--accent);outline-offset:2px;border-radius:4px}
 .card{background:var(--surface);border:1px solid var(--line);border-radius:var(--r);max-width:460px;width:100%;
@@ -656,6 +663,7 @@ p.sub{font-size:14px;color:var(--muted);margin-bottom:24px}
 .ce-stagewrap{width:100%;overflow:hidden;border-radius:22px;box-shadow:0 24px 60px -20px rgba(0,0,0,.6);position:relative;background:#0B0C0E}
 .ce-card{width:1080px;height:1920px;transform-origin:top left;position:relative;font-family:'Instrument Sans',system-ui,sans-serif;color:#fff;background:#0B0C0E;overflow:hidden}
 .ce-photo{position:absolute;inset:0;width:100%;height:100%;object-fit:cover;background:#141614}
+.ce-photo-empty{background:radial-gradient(1100px 900px at 78% 12%,rgba(184,255,46,.20),transparent 60%),radial-gradient(900px 800px at 12% 70%,rgba(184,255,46,.09),transparent 62%),linear-gradient(165deg,#1c2018 0%,#12140f 46%,#0B0C0E 100%)}
 .ce-actions{display:flex;gap:10px}
 .ce-btn{flex:1;min-height:50px;border:none;border-radius:13px;font-family:inherit;font-size:15px;font-weight:700;cursor:pointer;transition:opacity .16s ease-out,background .16s ease-out}
 .ce-btn:disabled{opacity:.55;cursor:default}
@@ -709,7 +717,7 @@ p.sub{font-size:14px;color:var(--muted);margin-bottom:24px}
   <!-- PASO 1: LOGIN -->
   <div class="step" id="step-login">
     <h2>Inicia sesión</h2>
-    <p class="sub">Tu copiloto fisiológico: lee tus carreras y te dice qué entrenar hoy.</p>
+    <p class="sub">Conecta Strava y deja que el motor haga el resto.</p>
     <ul class="login-points">
       <li><svg class="lp-ic" viewBox="0 0 24 24" fill="none"><path d="M20 6L9 17l-5-5" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"/></svg><span>Lee tu historial de <b>Strava</b> y calcula tu carga, fatiga y forma reales.</span></li>
       <li><svg class="lp-ic" viewBox="0 0 24 24" fill="none"><path d="M20 6L9 17l-5-5" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"/></svg><span>Arma tu <b>plan semanal</b> según lo que puedes dar cada día.</span></li>
@@ -1872,7 +1880,9 @@ const CE_LOGO = '<svg width="46" height="46" viewBox="0 0 72 72" fill="none"><po
 function ceEsc(t){ return String(t==null?'':t).replace(/[&<>"]/g, function(c){ return {'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]; }); }
 function ceFoto(){
   if(ceEstado.foto) return '<img class="ce-photo" src="'+ceEstado.foto+'" alt=""/>';
-  return '<div class="ce-photo"></div><div class="ce-empty"><svg viewBox="0 0 24 24" fill="none"><rect x="3" y="5" width="18" height="14" rx="2" stroke="currentColor" stroke-width="1.5"/><circle cx="8.5" cy="10" r="1.8" stroke="currentColor" stroke-width="1.5"/><path d="M4 17l5-5 4 4 3-3 4 4" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"/></svg><span>Toca "Cambiar foto"</span></div>';
+  // Sin foto la historia salía casi toda negra. Un degradado de marca hace que
+  // la imagen exportada se vea intencional aunque el atleta no suba foto.
+  return '<div class="ce-photo ce-photo-empty"></div><div class="ce-empty"><svg viewBox="0 0 24 24" fill="none"><rect x="3" y="5" width="18" height="14" rx="2" stroke="currentColor" stroke-width="1.5"/><circle cx="8.5" cy="10" r="1.8" stroke="currentColor" stroke-width="1.5"/><path d="M4 17l5-5 4 4 3-3 4 4" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"/></svg><span>Toca "Cambiar foto"</span></div>';
 }
 function ceStatGlass(k,v){
   return '<div style="flex:1;background:rgba(20,22,20,.72);border:1px solid rgba(255,255,255,.18);border-radius:20px;padding:28px 32px"><div style="font-family:\'Space Mono\',monospace;font-size:22px;color:rgba(255,255,255,.66);text-transform:uppercase;letter-spacing:.06em;margin-bottom:12px">'+ceEsc(k)+'</div><div class="ce-num" style="font-size:64px;letter-spacing:-2px">'+ceEsc(v)+'</div></div>';
@@ -1886,7 +1896,7 @@ function ceCardA(d){
   + '<div style="position:absolute;top:64px;left:64px;right:64px;display:flex;justify-content:space-between;align-items:center"><div class="ce-logo"><i>'+CE_LOGO+'</i><span>Train<em>IQ</em></span></div><div class="ce-date">'+ceEsc(d.fechaCorta)+'</div></div>'
   + '<div style="position:absolute;left:64px;right:64px;bottom:96px">'
   + '<div class="ce-chip" style="margin-bottom:32px"><i></i>'+ceEsc(d.tipo)+'</div>'
-  + '<div class="ce-title" style="font-size:96px;letter-spacing:-3px;margin-bottom:48px">'+ceEsc(d.titulo)+'</div>'
+  + (d.titulo ? '<div class="ce-title" style="font-size:96px;letter-spacing:-3px;margin-bottom:48px">'+ceEsc(d.titulo)+'</div>' : '')
   + '<div style="display:flex;align-items:baseline;gap:24px;margin-bottom:48px"><div class="ce-num" style="font-size:168px;letter-spacing:-7px;line-height:.8">'+ceEsc(d.pace)+'</div><div style="font-family:\'Space Mono\',monospace;font-weight:700;color:rgba(255,255,255,.72)"><div style="font-size:32px;line-height:1.1">/km</div><div style="font-size:22px;color:rgba(255,255,255,.6);letter-spacing:.04em;text-transform:uppercase;margin-top:6px">ritmo medio</div></div></div>'
   + '<div style="display:flex;gap:16px">'+ceStatGlass('Duración', d.duracion)+ceStatGlass('Distancia', d.distancia)+'</div></div>';
 }
@@ -1898,7 +1908,7 @@ function ceCardB(d){
   return '<div style="position:relative;height:940px">'+ceFoto()+'<div class="ce-scrim ce-scrim-b"></div><div style="position:absolute;top:64px;left:64px;right:64px;display:flex;justify-content:space-between;align-items:center"><div class="ce-logo" style="font-size:48px"><i style="width:70px;height:70px;border-radius:18px">'+CE_LOGO+'</i><span>Train<em>IQ</em></span></div><div class="ce-date" style="font-size:24px">'+ceEsc(d.fechaCorta)+'</div></div></div>'
   + '<div style="padding:0 64px 64px;display:flex;flex-direction:column;height:980px">'
   + '<div class="ce-chip" style="align-self:flex-start;font-size:22px;padding:10px 20px;margin-bottom:24px"><i></i>'+ceEsc(d.tipo)+'</div>'
-  + '<div class="ce-title" style="font-size:78px;letter-spacing:-2.5px;margin-bottom:48px">'+ceEsc(d.titulo)+'</div>'
+  + (d.titulo ? '<div class="ce-title" style="font-size:78px;letter-spacing:-2.5px;margin-bottom:48px">'+ceEsc(d.titulo)+'</div>' : '')
   + '<div style="display:flex;gap:2px;background:#26291F;border-radius:20px;overflow:hidden;margin-bottom:48px">'+ceStatCell('Duración',d.duracion)+ceStatCell('Distancia',d.distancia)+ceStatCell('Ritmo',d.pace,CE_ACCENT)+'</div>'
   + '<div style="font-family:\'Space Mono\',monospace;font-size:22px;color:#6e746c;text-transform:uppercase;letter-spacing:.08em;margin-bottom:24px">Bloques</div>'
   + '<div style="display:flex;flex-direction:column;gap:24px">'+bloques+'</div>'
@@ -1926,6 +1936,13 @@ window.addEventListener('resize', function(){
   if(document.getElementById('ce-overlay').classList.contains('open')) ceRender();
 });
 window.abrirCompartir = function(datos){
+  // Saneamos: el ritmo ya suele venir como "6:24/km" y la plantilla añade su
+  // propia etiqueta "/km", así que quitamos el sufijo para no duplicarlo.
+  // Y si el título es igual al tipo de sesión, no repetimos el mismo texto.
+  datos = Object.assign({}, datos);
+  if(datos.pace) datos.pace = String(datos.pace).replace(/\s*\/\s*km\s*$/i,'').trim();
+  const norm = function(s){ return String(s||'').trim().toLowerCase(); };
+  if(norm(datos.titulo) === norm(datos.tipo)) datos.titulo = '';
   ceEstado.datos = datos; ceEstado.foto = null; ceEstado.plantilla = 'a';
   // En iOS/Safari no hay descarga directa: se abre la hoja nativa para
   // "Guardar en Fotos". Ajustamos la etiqueta para que no confunda.
