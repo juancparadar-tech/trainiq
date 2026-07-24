@@ -636,6 +636,42 @@ p.sub{font-size:14px;color:var(--muted);margin-bottom:24px}
 :root[data-theme="dark"] .test-card{background:var(--surface2);color:var(--text);border:1px solid var(--line);border-radius:18px}
 :root[data-theme="dark"] .test-card .test-title{color:var(--accent-ink)}
 :root[data-theme="dark"] .test-card .test-body{color:var(--muted)}
+/* ===== Compartir entreno ===== */
+.ce-overlay{position:fixed;inset:0;background:rgba(6,7,8,.72);backdrop-filter:blur(6px);z-index:200;display:none;align-items:flex-start;justify-content:center;overflow-y:auto;padding:24px 16px calc(40px + env(safe-area-inset-bottom))}
+.ce-overlay.open{display:flex}
+.ce-panel{width:100%;max-width:460px;display:flex;flex-direction:column;gap:16px}
+.ce-bar{display:flex;align-items:center;justify-content:space-between;gap:12px;color:#fff}
+.ce-bar h3{font-family:'Space Grotesk',sans-serif;font-size:19px;font-weight:700;letter-spacing:-.4px;margin:0}
+.ce-x{width:38px;height:38px;border-radius:10px;border:1px solid rgba(255,255,255,.18);background:rgba(255,255,255,.06);color:#fff;font-size:18px;cursor:pointer;flex-shrink:0;transition:background .16s ease-out}
+.ce-x:hover{background:rgba(255,255,255,.12)}
+.ce-tabs{display:flex;gap:6px;background:rgba(255,255,255,.08);border-radius:12px;padding:5px}
+.ce-tab{flex:1;border:none;background:transparent;color:rgba(255,255,255,.65);font-family:inherit;font-size:13px;font-weight:700;padding:9px;border-radius:8px;cursor:pointer;transition:background .16s ease-out,color .16s ease-out}
+.ce-tab.on{background:#B8FF2E;color:#0B0C0E}
+.ce-stagewrap{width:100%;overflow:hidden;border-radius:22px;box-shadow:0 24px 60px -20px rgba(0,0,0,.6);position:relative;background:#0B0C0E}
+.ce-card{width:1080px;height:1920px;transform-origin:top left;position:relative;font-family:'Instrument Sans',system-ui,sans-serif;color:#fff;background:#0B0C0E;overflow:hidden}
+.ce-photo{position:absolute;inset:0;width:100%;height:100%;object-fit:cover;background:#141614}
+.ce-actions{display:flex;gap:10px}
+.ce-btn{flex:1;min-height:50px;border:none;border-radius:13px;font-family:inherit;font-size:15px;font-weight:700;cursor:pointer;transition:opacity .16s ease-out,background .16s ease-out}
+.ce-btn:disabled{opacity:.55;cursor:default}
+.ce-btn-primary{background:#B8FF2E;color:#0B0C0E}
+.ce-btn-ghost{background:rgba(255,255,255,.08);color:#fff;border:1px solid rgba(255,255,255,.18)}
+.ce-hint{color:rgba(255,255,255,.6);font-size:12px;text-align:center}
+.ce-empty{position:absolute;inset:0;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:24px;color:rgba(255,255,255,.42);text-align:center;pointer-events:none}
+.ce-empty svg{width:120px;height:120px;opacity:.45}
+.ce-empty span{font-family:'Space Mono',monospace;font-size:32px;letter-spacing:.04em}
+.ce-scrim{position:absolute;inset:0;pointer-events:none}
+.ce-scrim-a{background:linear-gradient(180deg,rgba(11,12,14,.62) 0%,rgba(11,12,14,.12) 24%,rgba(11,12,14,.10) 38%,rgba(11,12,14,.88) 78%,rgba(11,12,14,.97) 100%)}
+.ce-scrim-b{background:linear-gradient(180deg,rgba(11,12,14,.55),rgba(11,12,14,.08) 32%,rgba(11,12,14,.55) 78%,#0B0C0E 100%)}
+.ce-logo{display:flex;align-items:center;gap:18px;font-family:'Space Grotesk',sans-serif;font-size:54px;font-weight:700;letter-spacing:-1.8px}
+.ce-logo i{width:78px;height:78px;border-radius:20px;background:rgba(255,255,255,.16);display:flex;align-items:center;justify-content:center}
+.ce-logo em{color:#B8FF2E;font-style:normal}
+.ce-date{font-family:'Space Mono',monospace;font-size:26px;font-weight:700;letter-spacing:.06em;color:rgba(255,255,255,.88)}
+.ce-chip{display:inline-flex;align-items:center;gap:12px;background:#B8FF2E;color:#0B0C0E;padding:12px 24px;border-radius:12px;font-family:'Space Mono',monospace;font-size:24px;font-weight:700;letter-spacing:.06em;text-transform:uppercase}
+.ce-chip i{width:14px;height:14px;border-radius:50%;background:#0B0C0E;opacity:.75;flex-shrink:0}
+.ce-title{font-family:'Space Grotesk',sans-serif;font-weight:700;line-height:1.02;display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden}
+.ce-num{font-family:'Space Grotesk',sans-serif;font-weight:700;font-variant-numeric:tabular-nums}
+.sh-share{width:100%;min-height:46px;margin-top:14px;border:1px solid var(--line);background:var(--surface2);color:var(--ink);border-radius:12px;font-family:inherit;font-size:14px;font-weight:700;cursor:pointer;display:flex;align-items:center;justify-content:center;gap:8px;transition:background .16s ease-out}
+.sh-share:hover{background:var(--line2)}
 </style>
 </head>
 <body>
@@ -1814,6 +1850,128 @@ async function renderFranjaPlan(){
   }catch(e){ franja.classList.remove('show'); }
 }
 
+/* ===== Compartir entreno ===== */
+const CE_FAM_COLOR = { facil:'#3ecf8e', largo:'#B8FF2E', tempo:'#e0a83a', intervalos:'#e05c4c', cuestas:'#c98bdb', test:'#B8FF2E' };
+const CE_ACCENT = '#B8FF2E';
+let ceEstado = { plantilla:'a', foto:null, datos:null };
+const CE_LOGO = '<svg width="46" height="46" viewBox="0 0 72 72" fill="none"><polyline points="14,52 34,22 44,38 52,28 60,52" stroke="#B8FF2E" stroke-width="7" stroke-linecap="round" stroke-linejoin="round"/></svg>';
+function ceEsc(t){ return String(t==null?'':t).replace(/[&<>"]/g, function(c){ return {'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]; }); }
+function ceFoto(){
+  if(ceEstado.foto) return '<img class="ce-photo" src="'+ceEstado.foto+'" alt=""/>';
+  return '<div class="ce-photo"></div><div class="ce-empty"><svg viewBox="0 0 24 24" fill="none"><rect x="3" y="5" width="18" height="14" rx="2" stroke="currentColor" stroke-width="1.5"/><circle cx="8.5" cy="10" r="1.8" stroke="currentColor" stroke-width="1.5"/><path d="M4 17l5-5 4 4 3-3 4 4" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"/></svg><span>Toca "Cambiar foto"</span></div>';
+}
+function ceStatGlass(k,v){
+  return '<div style="flex:1;background:rgba(20,22,20,.72);border:1px solid rgba(255,255,255,.18);border-radius:20px;padding:28px 32px"><div style="font-family:\'Space Mono\',monospace;font-size:22px;color:rgba(255,255,255,.66);text-transform:uppercase;letter-spacing:.06em;margin-bottom:12px">'+ceEsc(k)+'</div><div class="ce-num" style="font-size:64px;letter-spacing:-2px">'+ceEsc(v)+'</div></div>';
+}
+function ceStatCell(k,v,color){
+  return '<div style="flex:1;background:#141614;padding:32px 28px"><div style="font-family:\'Space Mono\',monospace;font-size:20px;color:#a1a1a8;text-transform:uppercase;letter-spacing:.05em;margin-bottom:14px">'+ceEsc(k)+'</div><div class="ce-num" style="font-size:64px;letter-spacing:-2px'+(color?';color:'+color:'')+'">'+ceEsc(v)+'</div></div>';
+}
+function ceCardA(d){
+  return ceFoto()
+  + '<div class="ce-scrim ce-scrim-a"></div>'
+  + '<div style="position:absolute;top:64px;left:64px;right:64px;display:flex;justify-content:space-between;align-items:center"><div class="ce-logo"><i>'+CE_LOGO+'</i><span>Train<em>IQ</em></span></div><div class="ce-date">'+ceEsc(d.fechaCorta)+'</div></div>'
+  + '<div style="position:absolute;left:64px;right:64px;bottom:96px">'
+  + '<div class="ce-chip" style="margin-bottom:32px"><i></i>'+ceEsc(d.tipo)+'</div>'
+  + '<div class="ce-title" style="font-size:96px;letter-spacing:-3px;margin-bottom:48px">'+ceEsc(d.titulo)+'</div>'
+  + '<div style="display:flex;align-items:baseline;gap:24px;margin-bottom:48px"><div class="ce-num" style="font-size:168px;letter-spacing:-7px;line-height:.8">'+ceEsc(d.pace)+'</div><div style="font-family:\'Space Mono\',monospace;font-weight:700;color:rgba(255,255,255,.72)"><div style="font-size:32px;line-height:1.1">/km</div><div style="font-size:22px;color:rgba(255,255,255,.6);letter-spacing:.04em;text-transform:uppercase;margin-top:6px">ritmo medio</div></div></div>'
+  + '<div style="display:flex;gap:16px">'+ceStatGlass('Duración', d.duracion)+ceStatGlass('Distancia', d.distancia)+'</div></div>';
+}
+function ceCardB(d){
+  const color = d.color || CE_ACCENT;
+  const bloques = (d.bloques||[]).slice(0,4).map(function(b){
+    return '<div style="display:flex;align-items:flex-start;gap:24px"><span style="width:14px;height:14px;border-radius:50%;background:'+color+';flex-shrink:0;margin-top:14px"></span><div style="flex:1;min-width:0"><div style="font-family:\'Space Grotesk\',sans-serif;font-size:36px;font-weight:700;letter-spacing:-1px">'+ceEsc(b.nombre)+'</div>'+(b.detalle?'<div style="font-size:28px;color:#a1a1a8;line-height:1.35;margin-top:6px">'+ceEsc(b.detalle)+'</div>':'')+'</div><div class="ce-num" style="font-size:36px;color:#f4f5f2;white-space:nowrap">'+ceEsc(b.dur||'')+'</div></div>';
+  }).join('');
+  return '<div style="position:relative;height:940px">'+ceFoto()+'<div class="ce-scrim ce-scrim-b"></div><div style="position:absolute;top:64px;left:64px;right:64px;display:flex;justify-content:space-between;align-items:center"><div class="ce-logo" style="font-size:48px"><i style="width:70px;height:70px;border-radius:18px">'+CE_LOGO+'</i><span>Train<em>IQ</em></span></div><div class="ce-date" style="font-size:24px">'+ceEsc(d.fechaCorta)+'</div></div></div>'
+  + '<div style="padding:0 64px 64px;display:flex;flex-direction:column;height:980px">'
+  + '<div class="ce-chip" style="align-self:flex-start;font-size:22px;padding:10px 20px;margin-bottom:24px"><i></i>'+ceEsc(d.tipo)+'</div>'
+  + '<div class="ce-title" style="font-size:78px;letter-spacing:-2.5px;margin-bottom:48px">'+ceEsc(d.titulo)+'</div>'
+  + '<div style="display:flex;gap:2px;background:#26291F;border-radius:20px;overflow:hidden;margin-bottom:48px">'+ceStatCell('Duración',d.duracion)+ceStatCell('Distancia',d.distancia)+ceStatCell('Ritmo',d.pace,CE_ACCENT)+'</div>'
+  + '<div style="font-family:\'Space Mono\',monospace;font-size:22px;color:#6e746c;text-transform:uppercase;letter-spacing:.08em;margin-bottom:24px">Bloques</div>'
+  + '<div style="display:flex;flex-direction:column;gap:24px">'+bloques+'</div>'
+  + '<div style="margin-top:auto;padding-top:32px;border-top:1px solid #26291F;display:flex;justify-content:flex-end;font-family:\'Space Mono\',monospace;font-size:22px;color:#6e746c"><span>trainiq.app</span></div></div>';
+}
+function ceRender(){
+  const card = document.getElementById('ce-card');
+  if(!card) return;
+  const d = ceEstado.datos || {};
+  card.innerHTML = ceEstado.plantilla==='a' ? ceCardA(d) : ceCardB(d);
+  const wrap = document.getElementById('ce-stagewrap');
+  const sc = wrap.clientWidth / 1080;
+  card.style.transform = 'scale('+sc+')';
+  wrap.style.height = (1920*sc)+'px';
+}
+window.abrirCompartir = function(datos){
+  ceEstado.datos = datos; ceEstado.foto = null; ceEstado.plantilla = 'a';
+  document.querySelectorAll('.ce-tab').forEach(function(t){ t.classList.toggle('on', t.dataset.plantilla==='a'); });
+  document.getElementById('ce-overlay').classList.add('open');
+  ceRender();
+};
+window.cerrarCompartir = function(){ document.getElementById('ce-overlay').classList.remove('open'); };
+window.cePlantilla = function(p){
+  ceEstado.plantilla = p;
+  document.querySelectorAll('.ce-tab').forEach(function(t){ t.classList.toggle('on', t.dataset.plantilla===p); });
+  ceRender();
+};
+window.ceSetFoto = function(file){
+  if(!file) return;
+  const r = new FileReader();
+  r.onload = function(e){ ceEstado.foto = e.target.result; ceRender(); };
+  r.readAsDataURL(file);
+};
+window.ceDescargar = async function(){
+  const btn = document.getElementById('ce-download');
+  const card = document.getElementById('ce-card');
+  if(typeof htmlToImage==='undefined'){ btn.textContent='Falta la librería'; setTimeout(function(){btn.textContent='Descargar imagen';},2000); return; }
+  const w = btn.offsetWidth; btn.style.width = w+'px';
+  btn.textContent='Generando…'; btn.disabled=true;
+  const prev = card.style.transform;
+  card.style.transform='scale(1)';
+  try{
+    const url = await htmlToImage.toPng(card,{width:1080,height:1920,pixelRatio:1,cacheBust:true});
+    const a=document.createElement('a'); a.download='trainiq-entreno.png'; a.href=url; a.click();
+    btn.textContent='✓ Descargada';
+  }catch(err){ btn.textContent='No se pudo generar'; }
+  card.style.transform=prev;
+  setTimeout(function(){ btn.textContent='Descargar imagen'; btn.style.width=''; },1800);
+  btn.disabled=false;
+};
+/* Mapea una sesion ejecutada al formato de la card */
+window.compartirSesion = function(fecha){
+  const s = (window._sesiones||[]).find(function(x){ return x.fecha===fecha; });
+  if(!s || !s.ejecucion) return;
+  const d = s.prescripcion || {};
+  const e = s.ejecucion;
+  const fd = new Date(fecha+'T12:00:00');
+  const MES = ['ENE','FEB','MAR','ABR','MAY','JUN','JUL','AGO','SEP','OCT','NOV','DIC'];
+  // Bloques desde los pasos estructurados; fallback a la estructura en prosa
+  let bloques = [];
+  if(d.bloques && d.bloques.length){
+    d.bloques.forEach(function(b){
+      const p = (b.pasos||[])[0]; if(!p) return;
+      const total = (b.reps||1) * (b.pasos||[]).reduce(function(a,x){ return a+(x.durMin||0); },0);
+      const NOM = { calentamiento:'Calentamiento', rampa:'Calentamiento', trabajo:'Trabajo', recuperacion:'Recuperación', enfriamiento:'Enfriamiento' };
+      const nombre = NOM[p.tipo] || p.tipo;
+      const det = (b.reps>1 ? b.reps+'× '+Math.round(p.durMin)+' min' : '');
+      bloques.push({ nombre:nombre, detalle:det, dur:Math.round(total)+'′' });
+    });
+  } else {
+    const est = d.estructura||{};
+    if(est.calentamiento) bloques.push({ nombre:'Calentamiento', detalle:est.calentamiento });
+    if(est.ejecucion)     bloques.push({ nombre:'Ejecución',     detalle:est.ejecucion });
+    if(est.enfriamiento)  bloques.push({ nombre:'Enfriamiento',  detalle:est.enfriamiento });
+  }
+  window.abrirCompartir({
+    tipo: (FAM_LABEL[d.familia]||d.familia||'Entreno'),
+    titulo: (d.titulo||'Entreno').replace('TrainIQ - ',''),
+    pace: fmtPaceSeg(e.paceMedioSegKm),
+    duracion: Math.round(e.movingTimeS/60)+'′',
+    distancia: (e.distanciaM/1000).toFixed(1).replace('.',',')+' km',
+    fechaCorta: fd.getDate()+' '+MES[fd.getMonth()],
+    color: CE_FAM_COLOR[d.familia] || CE_ACCENT,
+    bloques: bloques,
+  });
+};
+
 window.openSesion = async (fecha)=>{
   const s = (window._sesiones||[]).find(x => x.fecha === fecha);
   if(!s) return;
@@ -1858,6 +2016,10 @@ window.openSesion = async (fecha)=>{
         <div class="sh-stat"><div class="sh-stat-val">${fmtPaceSeg(e.paceMedioSegKm)}</div><div class="sh-stat-lbl">Ritmo</div></div>
       </div>
       <div id="graf-ejecutado"></div>
+      <button class="sh-share" onclick="compartirSesion('${s.fecha}')">
+        <svg width="16" height="16" viewBox="0 0 24 24" fill="none"><path d="M12 3v13M12 3l-4 4M12 3l4 4" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/><path d="M4 15v4a2 2 0 002 2h12a2 2 0 002-2v-4" stroke="currentColor" stroke-width="2" stroke-linecap="round"/></svg>
+        Compartir entreno
+      </button>
     `;
 
     if(a){
@@ -3154,5 +3316,27 @@ onAuthStateChanged(auth, async (user) => {
   }
 });
 </script>
+<div class="ce-overlay" id="ce-overlay">
+  <div class="ce-panel">
+    <div class="ce-bar">
+      <h3>Compartir entreno</h3>
+      <button class="ce-x" onclick="cerrarCompartir()" aria-label="Cerrar">✕</button>
+    </div>
+    <div class="ce-tabs" role="tablist">
+      <button class="ce-tab on" role="tab" aria-selected="true" data-plantilla="a" onclick="cePlantilla('a')">Foto completa</button>
+      <button class="ce-tab" role="tab" aria-selected="false" data-plantilla="b" onclick="cePlantilla('b')">Panel de datos</button>
+    </div>
+    <div class="ce-stagewrap" id="ce-stagewrap">
+      <div class="ce-card" id="ce-card"></div>
+    </div>
+    <div class="ce-actions">
+      <button class="ce-btn ce-btn-ghost" onclick="document.getElementById('ce-file').click()">Cambiar foto</button>
+      <button class="ce-btn ce-btn-primary" id="ce-download" onclick="ceDescargar()">Descargar imagen</button>
+    </div>
+    <div class="ce-hint">1080×1920 · listo para tu historia</div>
+    <input type="file" id="ce-file" accept="image/*" style="display:none" onchange="ceSetFoto(this.files[0])"/>
+  </div>
+</div>
+<script src="https://cdn.jsdelivr.net/npm/html-to-image@1.11.11/dist/html-to-image.js"></script>
 </body>
 </html>

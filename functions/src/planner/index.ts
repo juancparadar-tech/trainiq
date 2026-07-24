@@ -35,6 +35,16 @@ export interface Paso {
   // ritmo en seg/km: min = más lento (número mayor), max = más rápido (número menor)
   paceMinSegKm?: number;
   paceMaxSegKm?: number;
+  /**
+   * ADAPTIVE CONTROLLER (Skill 6): qué gobierna este paso en el reloj.
+   * "pace" (default) | "hr" -> el compilador exporta Z_ HR en vez de pace.
+   * En Nivel 3-4 de la escalera del coach (PQ baja o sesgo detectado) el ritmo
+   * no es confiable: el estimulo se gobierna por respuesta fisiologica.
+   * Aditivo: si no viene, el compilador usa pace como hasta ahora.
+   */
+  controlador?: "pace" | "hr";
+  /** Zona de FC objetivo cuando controlador === "hr" (ej. "Z3"). */
+  zonaHR?: "Z1" | "Z2" | "Z3" | "Z4" | "Z5";
 }
 export interface BloquePasos {
   reps: number;     // 1 = sin repetición; >1 = bloque repetido (Nx)
@@ -464,6 +474,13 @@ const repsCuest = (d: number) => Math.max(6, Math.min(12, Math.floor(d / 2.5)));
 function bloquesPara(
   familia: Familia, minSesion: number, dur: number, umbral: number | null,
   escalas: EscalasPrescripcion,
+  /**
+   * ADAPTIVE CONTROLLER (Skill 6): true cuando la escalera del coach esta en
+   * Nivel 3-4 (PQ<30% o sesgo de infraestimacion). El ritmo no es referencia
+   * confiable: el trabajo se gobierna por FC. Recuperacion sigue en pace
+   * (la FC tarda en bajar; el ritmo suave es mas practico como referencia).
+   */
+  trabajoPorHR = false,
 ): BloquePasos[] | undefined {
   if (!umbral || umbral <= 0) return undefined; // sin umbral, export usará HR (fallback en formatter)
   const P = (z: keyof typeof PACE_F) => paceSeg(umbral, z);
@@ -512,7 +529,8 @@ function bloquesPara(
         { reps, pasos: [
           { tipo: "trabajo", durMin: 8,
             paceMinSegKm: paceAjustado(P("Z3"), escalas),
-            paceMaxSegKm: paceAjustado(P("Z4"), escalas) },
+            paceMaxSegKm: paceAjustado(P("Z4"), escalas),
+            ...(trabajoPorHR ? { controlador: "hr" as const, zonaHR: "Z4" as const } : {}) },
           rec(recAjustada(2, escalas)),
         ]},
         { reps: 1, pasos: [enf(enfMin)] },
@@ -526,7 +544,8 @@ function bloquesPara(
         { reps, pasos: [
           { tipo: "trabajo", durMin: 3,
             paceMinSegKm: paceAjustado(P("Z4"), escalas),
-            paceMaxSegKm: paceAjustado(P("Z5"), escalas) },
+            paceMaxSegKm: paceAjustado(P("Z5"), escalas),
+            ...(trabajoPorHR ? { controlador: "hr" as const, zonaHR: "Z5" as const } : {}) },
           rec(recAjustada(2.5, escalas)),
         ]},
         { reps: 1, pasos: [enf(enfMin)] },

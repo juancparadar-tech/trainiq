@@ -60,6 +60,15 @@ function stepLine(p: Paso, familia: Familia): string {
   const lap = esperaLap(familia, p.tipo) ? "Press lap " : "";
   const min = p.paceMinSegKm, max = p.paceMaxSegKm;
 
+  // ADAPTIVE CONTROLLER (Skill 6): si el motor decidio que este paso se gobierna
+  // por FC (Nivel 3-4: PQ baja o sesgo de infraestimacion detectado), el ritmo
+  // no es una referencia confiable. Sintaxis validada en el reloj: "Z3 HR".
+  if (p.controlador === "hr") {
+    const z = p.zonaHR
+      || (p.tipo === "trabajo" ? "Z4" : p.tipo === "recuperacion" ? "Z1" : "Z2");
+    return `- ${lap}${dur} ${kw} ${z} HR`;
+  }
+
   if (min && max && min !== max) {
     // rango: lento(min, seg mayor)-rápido(max, seg menor) → "6:47-6:17"
     return `- ${lap}${dur} ${kw} ${fmtPaceSeg(min)}-${fmtPaceSeg(max)} Pace`;
