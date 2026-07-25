@@ -676,7 +676,8 @@ function construirEntrenoBase(
     case "tempo": {
       const reps = repsAjustadas(repsTempo(dispTrabajo), escalas);
       const recMin = recAjustada(2, escalas);
-      const bl = bloquesPara("tempo", minSesion, minSesion, umbral, escalas);
+      const nivelEstrat = estrategiaPrescripcion(evidenceConfidence, sesgoInfraestimacion).nivel;
+      const bl = bloquesPara("tempo", minSesion, minSesion, umbral, escalas, nivelEstrat >= 3);
       const zrTxt = zr ? ` a ${zr.Z3}-${zr.Z4}/km` : "";
       return { familia, titulo: "TrainIQ - Tempo / Umbral",
         duracionMin: durTotal(bl) ?? (calMin + reps * (8 + recMin) + enfMin), zona: "Z3-Z4",
@@ -690,7 +691,8 @@ function construirEntrenoBase(
     case "intervalos": {
       const reps = repsAjustadas(repsInter(dispTrabajo), escalas);
       const recMin = recAjustada(2.5, escalas);
-      const bl = bloquesPara("intervalos", minSesion, minSesion, umbral, escalas);
+      const nivelEstratI = estrategiaPrescripcion(evidenceConfidence, sesgoInfraestimacion).nivel;
+      const bl = bloquesPara("intervalos", minSesion, minSesion, umbral, escalas, nivelEstratI >= 3);
       return { familia, titulo: "TrainIQ - Intervalos VO2",
         duracionMin: durTotal(bl) ?? Math.round(calMin + reps * (3 + recMin) + enfMin), zona: "Z5",
         estructura: { calentamiento: `${calMin} min con 3 rectas progresivas`,
