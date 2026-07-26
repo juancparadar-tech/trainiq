@@ -632,7 +632,7 @@ function construirEntrenoBase(
   if (escalas.soloRodajeSuave && familia !== "facil" && familia !== "largo") {
     const durRodaje = Math.max(Math.round(minSesion * escalas.volumen), 20);
     const bl = bloquesPara(familia, minSesion, durRodaje, umbral, escalas);
-    return { familia, titulo: "TrainIQ - Rodaje de Recuperación", duracionMin: durTotal(bl) ?? durRodaje, zona: "Z2",
+    return { familia, titulo: "Threshold - Rodaje de Recuperación", duracionMin: durTotal(bl) ?? durRodaje, zona: "Z2",
       estructura: { calentamiento: "5 min muy suave",
         ejecucion: `${Math.max(durRodaje-10,12)} min en Z2 (${ppm(zonas.Z2)}) — hoy toca recuperar, no desarrollar`,
         enfriamiento: "5 min caminando" },
@@ -644,7 +644,7 @@ function construirEntrenoBase(
     case "facil": {
       const central = Math.max(Math.round((minSesion - 10) * escalas.volumen), 15);
       const bl = bloquesPara("facil", minSesion, minSesion, umbral, escalas);
-      return { familia, titulo: "TrainIQ - Rodaje Fácil", duracionMin: durTotal(bl) ?? (central + 10), zona: "Z2",
+      return { familia, titulo: "Threshold - Rodaje Fácil", duracionMin: durTotal(bl) ?? (central + 10), zona: "Z2",
         estructura: { calentamiento: "5 min Z1 muy suave",
           ejecucion: `${central} min en Z2 (${ppm(zonas.Z2)})${pace("Z2")}`,
           enfriamiento: "5 min caminando" },
@@ -663,10 +663,12 @@ function construirEntrenoBase(
       // siguiente sea de 32 minutos cuando el atleta acaba de hacer 17 km.»
       // Excepción: si el readiness manda recuperación, el descanso gobierna.
       if (volumenMinimoLargoMin && !escalas.soloRodajeSuave) {
+        // El piso ya viene ajustado por factorVol desde generarSemana (baja en
+        // semana de descarga). Aquí solo se aplica como límite inferior.
         dur = Math.max(dur, Math.min(volumenMinimoLargoMin, TIRADA_LARGA_MAX_MIN));
       }
       const bl = bloquesPara("largo", minSesion, dur, umbral, escalas);
-      return { familia, titulo: "TrainIQ - Tirada Larga", duracionMin: durTotal(bl) ?? dur, zona: "Z2",
+      return { familia, titulo: "Threshold - Tirada Larga", duracionMin: durTotal(bl) ?? dur, zona: "Z2",
         estructura: { calentamiento: "10 min Z1-Z2",
           ejecucion: `${Math.max(dur-15,12)} min en Z2 (${ppm(zonas.Z2)})${pace("Z2")} ritmo conversacional`,
           enfriamiento: "5 min suave" },
@@ -679,7 +681,7 @@ function construirEntrenoBase(
       const nivelEstrat = estrategiaPrescripcion(evidenceConfidence, sesgoInfraestimacion).nivel;
       const bl = bloquesPara("tempo", minSesion, minSesion, umbral, escalas, nivelEstrat >= 3);
       const zrTxt = zr ? ` a ${zr.Z3}-${zr.Z4}/km` : "";
-      return { familia, titulo: "TrainIQ - Tempo / Umbral",
+      return { familia, titulo: "Threshold - Tempo / Umbral",
         duracionMin: durTotal(bl) ?? (calMin + reps * (8 + recMin) + enfMin), zona: "Z3-Z4",
         estructura: { calentamiento: `${calMin} min progresivo hasta Z2`,
           ejecucion: textoEjecucion("tempo", `${reps} x 8 min`, zr, zonas, "Z3", "Z4", evidenceConfidence, sesgoInfraestimacion)
@@ -693,7 +695,7 @@ function construirEntrenoBase(
       const recMin = recAjustada(2.5, escalas);
       const nivelEstratI = estrategiaPrescripcion(evidenceConfidence, sesgoInfraestimacion).nivel;
       const bl = bloquesPara("intervalos", minSesion, minSesion, umbral, escalas, nivelEstratI >= 3);
-      return { familia, titulo: "TrainIQ - Intervalos VO2",
+      return { familia, titulo: "Threshold - Intervalos VO2",
         duracionMin: durTotal(bl) ?? Math.round(calMin + reps * (3 + recMin) + enfMin), zona: "Z5",
         estructura: { calentamiento: `${calMin} min con 3 rectas progresivas`,
           ejecucion: textoEjecucion("intervalos", `${reps} x 3 min`, zr, zonas, "Z4", "Z5", evidenceConfidence, sesgoInfraestimacion)
@@ -706,7 +708,7 @@ function construirEntrenoBase(
       const reps = repsAjustadas(repsCuest(dispTrabajo), escalas);
       const recMin = recAjustada(1.5, escalas);
       const bl = bloquesPara("cuestas", minSesion, minSesion, umbral, escalas);
-      return { familia, titulo: "TrainIQ - Cuestas",
+      return { familia, titulo: "Threshold - Cuestas",
         duracionMin: durTotal(bl) ?? Math.round(calMin + reps * (1 + recMin) + enfMin), zona: "Z4-Z5",
         estructura: { calentamiento: `${calMin} min llano Z1-Z2`,
           ejecucion: `${reps} x 1 min cuesta arriba fuerte (${ppm(zonas.Z4)}+)`
@@ -764,8 +766,12 @@ export function generarSemana(params: {
     if (!fam) return { dia: d, familia: "descanso", titulo: "Descanso", duracionMin: 0, zona: "-", estructura: {}, tssEstimado: 0 };
     return { dia: d, ...construirEntreno(fam, minSesion, zonas, zr,
       (umbralSegPorKm && umbralSegPorKm > 0) ? umbralSegPorKm : null, escalas,
-      volumenMinimoLargoMin ?? null, evidenceConfidence ?? null,
-      sesgoInfraestimacion ?? false) };
+      // El piso de capacidad demostrada escala con la curva de volumen: en
+      // semana de descarga (factorVol 0.65) el piso baja igual que el resto,
+      // para que la tirada larga de descarga SÍ se reduzca. Sin esto, el piso
+      // fijo anulaba la descarga (la tirada quedaba clavada en el máximo).
+      (volumenMinimoLargoMin != null ? Math.round(volumenMinimoLargoMin * factorVol) : null),
+      evidenceConfidence ?? null, sesgoInfraestimacion ?? false) };
   });
 
   return { semanaIdx, momento: mom, etiqueta: mom.etiqueta,

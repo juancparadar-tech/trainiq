@@ -435,7 +435,7 @@ const fmtPace = (s: number) => `${Math.floor(s / 60)}:${String(Math.round(s % 60
 function explicarSinStream(
   s: Sesion, durPlan: number, durReal: number, distKm: number, grado: GradoCumplimiento,
 ): string {
-  const nombre = s.prescripcion.titulo.replace("TrainIQ - ", "");
+  const nombre = s.prescripcion.titulo.replace("Threshold - ", "");
   if (grado === "completo") return `Completaste tu ${nombre}: ${durReal} min y ${distKm} km.`;
   if (grado === "excedido") return `Hiciste más de lo previsto en tu ${nombre}: ${durReal} min frente a los ${durPlan} planeados.`;
   if (grado === "parcial")  return `Te quedaste corto en tu ${nombre}: ${durReal} de los ${durPlan} min previstos.`;
@@ -446,7 +446,7 @@ function explicarConStream(
   s: Sesion, c: Clasificacion, durPlan: number, durReal: number,
   distKm: number, desviacion: number | null, grado: GradoCumplimiento,
 ): string {
-  const nombre = s.prescripcion.titulo.replace("TrainIQ - ", "");
+  const nombre = s.prescripcion.titulo.replace("Threshold - ", "");
   const partes: string[] = [];
 
   // Qué hiciste

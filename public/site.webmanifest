@@ -1,29 +1,17 @@
 {
-  "name": "TrainIQ",
-  "short_name": "TrainIQ",
-  "description": "Tu copiloto fisiológico. Datos reales, entrenos inteligentes.",
+  "name": "TrainThreshold",
+  "short_name": "Threshold",
+  "description": "Tu copiloto fisiológico: lee tus carreras y te dice qué entrenar hoy.",
   "start_url": "/",
+  "scope": "/",
   "display": "standalone",
+  "orientation": "portrait",
   "background_color": "#0B0C0E",
   "theme_color": "#0B0C0E",
+  "lang": "es",
   "icons": [
-    {
-      "src": "/icons/icon-192.png",
-      "sizes": "192x192",
-      "type": "image/png",
-      "purpose": "any"
-    },
-    {
-      "src": "/icons/icon-512.png",
-      "sizes": "512x512",
-      "type": "image/png",
-      "purpose": "any"
-    },
-    {
-      "src": "/icons/maskable-512.png",
-      "sizes": "512x512",
-      "type": "image/png",
-      "purpose": "maskable"
-    }
+    { "src": "/icons/icon-192.png", "sizes": "192x192", "type": "image/png", "purpose": "any" },
+    { "src": "/icons/icon-512.png", "sizes": "512x512", "type": "image/png", "purpose": "any" },
+    { "src": "/icons/icon-512-maskable.png", "sizes": "512x512", "type": "image/png", "purpose": "maskable" }
   ]
 }

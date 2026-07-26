@@ -75,7 +75,7 @@ export function compararEntreno(
   if (!ejec) {
     return {
       grado: "no_ejecutado",
-      titulo: plan.titulo.replace("TrainIQ - ", ""),
+      titulo: plan.titulo.replace("Threshold - ", ""),
       explicacion: "No encontramos una carrera ese día. Si lo hiciste en otro momento o en otro dispositivo, no se registró en Strava.",
       metricas: base,
     };
@@ -125,7 +125,7 @@ export function compararEntreno(
     explicacion = `Hiciste la intensidad correcta, pero la distancia fue ${Math.abs(Math.round(distDiffPct))}% ${mas} de lo planeado. ${notaIntensidad}`;
   }
 
-  return { grado, titulo: plan.titulo.replace("TrainIQ - ", ""), explicacion, metricas: base };
+  return { grado, titulo: plan.titulo.replace("Threshold - ", ""), explicacion, metricas: base };
 }
 
 /** Estima la distancia objetivo del plan desde su duración y familia. */

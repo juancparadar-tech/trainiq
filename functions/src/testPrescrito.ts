@@ -283,7 +283,7 @@ export function construirTest(durMin: number, etpSegKm: number | null): Prescrip
   const total = 15 + durMin + 10;
   return {
     familia: "test",
-    titulo: `TrainIQ - Test de ${durMin} min`,
+    titulo: `Threshold - Test de ${durMin} min`,
     duracionMin: total,
     zona: "Máximo sostenible",
     estructura: {

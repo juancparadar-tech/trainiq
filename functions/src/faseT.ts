@@ -350,7 +350,7 @@ export async function evaluarTest(
   return {
     decision,
     fechaSustituir: fecha,
-    sesionSustituida: sesion ? sesion.prescripcion.titulo.replace("TrainIQ - ", "") : null,
+    sesionSustituida: sesion ? sesion.prescripcion.titulo.replace("Threshold - ", "") : null,
     propuestaEn: Date.now(),
   };
 }

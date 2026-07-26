@@ -3,7 +3,7 @@
 <head>
 <meta charset="UTF-8"/>
 <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover"/>
-<title>TrainIQ</title>
+<title>Threshold</title>
 <script>(function(){try{var s=localStorage.getItem('tiq-theme');var d=window.matchMedia&&matchMedia('(prefers-color-scheme:dark)').matches;document.documentElement.setAttribute('data-theme',s||(d?'dark':'light'));}catch(e){}})();</script>
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
@@ -22,7 +22,7 @@
 <!-- iOS: sin esto, "Añadir a inicio" abre con la barra de Safari y no como app -->
 <meta name="apple-mobile-web-app-capable" content="yes"/>
 <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent"/>
-<meta name="apple-mobile-web-app-title" content="TrainIQ"/>
+<meta name="apple-mobile-web-app-title" content="Threshold"/>
 <meta name="mobile-web-app-capable" content="yes"/>
 <style>
 *,*::before,*::after{box-sizing:border-box;margin:0;padding:0}
@@ -36,6 +36,18 @@
   --on-accent:#0B0C0E;               /* texto negro sobre volt */
   --good:#1f9d63;--good-dim:rgba(31,157,99,.12);
   --warn:#c9820a;--warn-dim:rgba(201,130,10,.12);
+  --danger:#c0392b;--danger-dim:rgba(192,57,43,.12);
+  /* Familias de sesión: estaban escritas a mano en el CSS. Ahora son tokens. */
+  --fam-facil:#1f9d63;--fam-largo:#4d7c0f;--fam-tempo:#c9820a;
+  --fam-intervalos:#c0392b;--fam-cuestas:#8e44ad;--fam-test:#1f9d63;--fam-descanso:#9AA0A6;
+  /* Pasos del entreno: escala de intensidad frío -> cálido.
+     El calentamiento y el enfriamiento eran el MISMO verde (no se distinguían)
+     y la recuperación usaba el volt, robando el color de marca al paso más suave. */
+  --paso-calentamiento:#0f8f7d;   /* frío: el cuerpo arranca */
+  --paso-rampa:#3f8f27;           /* puente hacia el trabajo */
+  --paso-trabajo:#c9820a;         /* cálido: el esfuerzo real */
+  --paso-recuperacion:#8a9096;    /* neutro: se retira, es descanso */
+  --paso-enfriamiento:#2f6fae;    /* frío distinto: baja pulsaciones */
   --r:20px;--r-ctrl:13px;--r-pill:999px;--r-sm:8px;--r-md:12px;--r-lg:18px;--tr:.18s ease;
 }
 :root[data-theme="dark"]{
@@ -48,6 +60,14 @@
   --on-accent:#0B0C0E;
   --good:#3ecf8e;--good-dim:rgba(62,207,142,.14);
   --warn:#e0a83a;--warn-dim:rgba(224,168,58,.14);
+  --danger:#e05c4c;--danger-dim:rgba(224,92,76,.14);
+  --fam-facil:#3ecf8e;--fam-largo:#B8FF2E;--fam-tempo:#e0a83a;
+  --fam-intervalos:#e05c4c;--fam-cuestas:#a86ec9;--fam-test:#3ecf8e;--fam-descanso:#6e746c;
+  --paso-calentamiento:#35c4a8;
+  --paso-rampa:#7fd45a;
+  --paso-trabajo:#e0a83a;
+  --paso-recuperacion:#7a8189;
+  --paso-enfriamiento:#5b9ede;
 }
 body{font-family:'Instrument Sans',system-ui,-apple-system,sans-serif;background:var(--bg);color:var(--text);
   min-height:100vh;display:flex;align-items:safe center;justify-content:safe center;line-height:1.5;
@@ -112,9 +132,31 @@ body.has-tabbar .card{padding-bottom:calc(120px + env(safe-area-inset-bottom))}
 .step{display:none}.step.active{display:block;animation:fade .3s ease-out}
 /* --- Login: más presencia de marca (scoped, no afecta pantallas internas) --- */
 #step-login{padding-top:6px}
-#step-login .login-hero{width:64px;height:64px;border-radius:18px;background:var(--ink);
-  display:flex;align-items:center;justify-content:center;margin-bottom:20px}
-:root[data-theme="dark"] #step-login .login-hero{background:#171a16;border:1px solid var(--line)}
+/* Héroe de running. La foto va en /img/hero-run.jpg; si aún no existe, el
+   degradado de marca queda debajo y la pantalla sigue viéndose intencional. */
+#step-login .login-hero{
+  height:170px;border-radius:16px;margin:2px 0 24px;position:relative;overflow:hidden;
+  background-image:url('/img/hero-run.jpg'),
+    radial-gradient(120% 90% at 78% 6%, rgba(184,255,46,.30), transparent 58%),
+    radial-gradient(90% 80% at 8% 92%, rgba(184,255,46,.10), transparent 62%),
+    linear-gradient(160deg,#1c2018 0%,#12140f 48%,#0B0C0E 100%);
+  background-size:cover;background-position:center 32%;background-repeat:no-repeat;
+  background-color:#0B0C0E;
+}
+#step-login .login-hero::after{
+  content:'';position:absolute;inset:0;
+  background:linear-gradient(180deg,rgba(11,12,14,.10) 0%,rgba(11,12,14,0) 42%,rgba(11,12,14,.72) 100%);
+}
+#step-login .login-hero .lh-txt{
+  position:absolute;left:16px;right:16px;bottom:14px;z-index:1;
+  font-family:'Space Grotesk',sans-serif;font-size:19px;font-weight:700;
+  letter-spacing:-.5px;color:#fff;line-height:1.2;text-wrap:pretty;
+}
+#step-login .login-hero .lh-kicker{
+  position:absolute;left:16px;top:14px;z-index:1;
+  font-family:'Space Mono',monospace;font-size:9.5px;font-weight:700;
+  letter-spacing:.14em;text-transform:uppercase;color:#B8FF2E;
+}
 #step-login h2{font-size:26px;letter-spacing:-.8px}
 #step-login p.sub{margin-bottom:22px}
 #step-login .login-points{list-style:none;margin:0 0 24px;padding:0;display:flex;flex-direction:column;gap:11px}
@@ -201,13 +243,18 @@ p.sub{font-size:14px;color:var(--muted);margin-bottom:24px}
 .day-row{display:flex;gap:10px;padding:10px;border-radius:10px;align-items:flex-start}
 .day-row:not(:last-child){border-bottom:1px solid var(--line)}
 .day-tag{font-size:10px;font-weight:800;width:34px;flex-shrink:0;color:var(--muted);padding-top:2px}
-.day-body{flex:1}
+.day-body{flex:1;min-width:0}
 .day-name{font-size:13px;font-weight:700;margin-bottom:2px}
 .day-name .fam{display:inline-block;width:8px;height:8px;border-radius:50%;margin-right:6px;vertical-align:middle}
-.fam-facil{background:var(--good)} .fam-largo{background:var(--accent-ink)}
-.fam-tempo{background:var(--warn)} .fam-intervalos{background:#c0392b} .fam-cuestas{background:#8e44ad}
+.fam-facil{background:var(--fam-facil)} .fam-largo{background:var(--fam-largo)}
+.fam-tempo{background:var(--fam-tempo)} .fam-intervalos{background:var(--fam-intervalos)} .fam-cuestas{background:var(--fam-cuestas)}
+/* Faltaba el color del test: su punto no se pintaba en el plan. */
+.fam-test{background:var(--fam-test)} .fam-descanso{background:var(--fam-descanso)}
 .day-detail{font-size:11px;color:var(--muted);line-height:1.4}
-.day-dur{font-size:11px;font-weight:700;color:var(--text);white-space:nowrap}
+.day-dur{font-size:11px;font-weight:700;color:var(--text);text-align:right;flex-shrink:0;max-width:88px}
+/* La zona del test ("Máximo sostenible") es larga: con nowrap ensanchaba esta
+   columna y estrujaba el texto de la sesión. Ahora envuelve. */
+.day-dur .day-zona{color:var(--faint);font-weight:600;display:block;white-space:normal;line-height:1.25;margin-top:1px}
 .momento-pill{background:var(--accent-dim);color:var(--accent-ink);border-radius:12px;padding:14px;margin-bottom:20px;text-align:center}
 .momento-lbl{font-size:16px;font-weight:700;margin-bottom:3px;color:var(--text)}
 .momento-note{font-size:12px;color:var(--muted);line-height:1.4}
@@ -694,7 +741,7 @@ p.sub{font-size:14px;color:var(--muted);margin-bottom:24px}
   <header class="appbar">
     <div class="appbar-left">
       <button class="backbtn" id="backbtn" onclick="navTo('state')" aria-label="Volver a mi estado" style="display:none"><svg width="18" height="18" viewBox="0 0 24 24" fill="none"><path d="M15 5l-7 7 7 7" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"/></svg></button>
-      <div class="logo"><span class="mark"><svg width="20" height="20" viewBox="0 0 72 72" fill="none" aria-hidden="true"><polyline points="14,52 34,22 44,38 52,28 60,52" stroke="#B8FF2E" stroke-width="7" stroke-linecap="round" stroke-linejoin="round"/></svg></span><span class="logo-word">Train<em>IQ</em></span></div>
+      <div class="logo" id="logo" title="Threshold"><span class="mark"><svg width="20" height="20" viewBox="0 0 72 72" fill="none" aria-hidden="true"><path d="M12 45A24 24 0 0 1 60 45" stroke="rgba(255,255,255,.20)" stroke-width="9" stroke-linecap="round"/><path id="logo-arc" d="M12 45A24 24 0 0 1 60 45" stroke="#B8FF2E" stroke-width="9" stroke-linecap="round" stroke-dasharray="75.4" stroke-dashoffset="30.2" style="transition:stroke-dashoffset .7s cubic-bezier(.4,0,.2,1),stroke .35s ease"/><circle cx="36" cy="45" r="5" fill="#B8FF2E"/></svg></span><span class="logo-word">Threshold</span></div>
     </div>
     <div class="appbar-right">
       <div class="user-mini" id="user-mini" style="display:none">
@@ -716,6 +763,10 @@ p.sub{font-size:14px;color:var(--muted);margin-bottom:24px}
 
   <!-- PASO 1: LOGIN -->
   <div class="step" id="step-login">
+    <div class="login-hero" role="img" aria-label="Corredor entrenando en carretera">
+      <span class="lh-kicker">Corre con criterio</span>
+      <span class="lh-txt">Tu fisiología decide el entreno de hoy</span>
+    </div>
     <h2>Inicia sesión</h2>
     <p class="sub">Conecta Strava y deja que el motor haga el resto.</p>
     <ul class="login-points">
@@ -909,13 +960,13 @@ p.sub{font-size:14px;color:var(--muted);margin-bottom:24px}
           <div class="conn-name">Strava</div>
           <span class="conn-pill off" id="pill-strava">No conectado</span>
         </div>
-        <div class="conn-desc">De aquí lee TrainIQ tus carreras para calcular tu carga, fatiga, forma y tu umbral.</div>
+        <div class="conn-desc">De aquí lee Threshold tus carreras para calcular tu carga, fatiga, forma y tu umbral.</div>
         <div id="strava-guide">
-          <div class="gwhy">TrainIQ solo <b>lee</b> tus actividades: nunca publica ni modifica nada en tu Strava.</div>
+          <div class="gwhy">Threshold solo <b>lee</b> tus actividades: nunca publica ni modifica nada en tu Strava.</div>
           <div class="gsteps">
-            <div class="gstep"><div class="grail"><div class="gdot">1</div><div class="gline"></div></div><div class="gt">Pulsa «Conectar con Strava»</div><div class="gd">Te llevamos a la página oficial de Strava para autorizar.</div></div>
+            <div class="gstep"><div class="grail"><div class="gdot">1</div><div class="gline"></div></div><div class="gt">Pulsa «Conectar con Strava»</div><div class="gd">Se abre la página oficial de Strava para autorizar.</div></div>
             <div class="gstep"><div class="grail"><div class="gdot">2</div><div class="gline"></div></div><div class="gt">Inicia sesión y autoriza</div><div class="gd">Deja marcado el permiso <code>Ver tus actividades</code> y pulsa <b>Autorizar</b>.</div></div>
-            <div class="gstep"><div class="grail"><div class="gdot">3</div><div class="gline"></div></div><div class="gt">Vuelves solo a TrainIQ</div><div class="gd">Calculamos tu estado con tu historial. La primera vez tarda unos segundos.</div></div>
+            <div class="gstep"><div class="grail"><div class="gdot">3</div><div class="gline"></div></div><div class="gt">Vuelves solo a Threshold</div><div class="gd">Tu estado se calcula con tu historial. La primera vez tarda unos segundos.</div></div>
           </div>
         </div>
         <button class="btn btn-accent btn-sm" id="btn-conn-strava" onclick="connectStrava()">Conectar con Strava</button>
@@ -927,7 +978,7 @@ p.sub{font-size:14px;color:var(--muted);margin-bottom:24px}
           <div class="conn-name">Intervals.icu</div>
           <span class="conn-pill off" id="pill-intervals">No conectado</span>
         </div>
-        <div class="conn-desc">Por aquí TrainIQ envía tus entrenos estructurados al reloj (Garmin, Coros, Wahoo).</div>
+        <div class="conn-desc">Por aquí Threshold envía tus entrenos estructurados al reloj (Garmin, Coros, Wahoo).</div>
 
         <div id="intervals-form">
           <div class="conn-help">
@@ -972,7 +1023,7 @@ p.sub{font-size:14px;color:var(--muted);margin-bottom:24px}
 
 <div class="step" id="step-compare">
     <h2>Tu progreso</h2>
-    <p class="sub">Comparé lo que planeé con lo que realmente corriste en Strava.</p>
+    <p class="sub">Lo planeado frente a lo que realmente corriste en Strava.</p>
     <div id="cmp-loading" style="text-align:center;padding:24px;display:none">
       <span class="spin"></span>
       <p style="font-size:13px;color:var(--muted);margin-top:12px">Comparando con tus carreras…</p>
@@ -1015,7 +1066,7 @@ p.sub{font-size:14px;color:var(--muted);margin-bottom:24px}
 
   <div id="msg-box"></div>
   <div class="foot">
-    TrainIQ lee tus actividades de Strava para calcular tu carga, fatiga y forma.<br>
+    Threshold lee tus actividades de Strava para calcular tu carga, fatiga y forma.<br>
     Tus datos son privados y puedes desconectarlos cuando quieras.
   </div>
 
@@ -1049,23 +1100,19 @@ import { getFirestore, doc, setDoc, getDoc, collection, query, where, orderBy, g
   from "https://www.gstatic.com/firebasejs/10.12.0/firebase-firestore.js";
 
 const firebaseConfig = {
-  apiKey: "AIzaSyDAXTS02s0hiTo-svMtM8nU9r8Q39irjks",
-  // MISMO DOMINIO QUE LA APP. Este es el arreglo del login en iOS.
-  //
-  // Con "trainiqia.firebaseapp.com", Safari ve dos dominios distintos
-  // (trainiqia.web.app vs trainiqia.firebaseapp.com), los trata como cross-site
-  // y PARTICIONA el sessionStorage. Consecuencias:
-  //   - signInWithRedirect pierde su estado al volver -> "missing initial state"
-  //   - signInWithPopup se bloquea -> auth/popup-blocked
-  //
-  // Ambos síntomas venían de aquí. Firebase Hosting sirve /__/auth/* en el mismo
-  // dominio, así que esto funciona sin configurar nada más.
-  authDomain: "trainiqia.web.app",
-  projectId: "trainiqia",
-  appId: "1:57897421106:web:3f729d2047db2684656f2b"
+  apiKey: "AIzaSyAK5UHM8Jo2s-galOMZQ5HUF_5_qLUVbIM",
+  // MISMO DOMINIO QUE LA APP (hosting .web.app, NO firebaseapp.com).
+  // Evita que Safari trate el dominio de auth como cross-site y particione
+  // el sessionStorage (bug de login en iOS). Firebase Hosting sirve
+  // /__/auth/* en el mismo dominio, asi que funciona sin config extra.
+  authDomain: "runthreshold.web.app",
+  projectId: "runthreshold",
+  storageBucket: "runthreshold.firebasestorage.app",
+  messagingSenderId: "276744063508",
+  appId: "1:276744063508:web:f8dc9694510810de673501"
 };
 const STRAVA_CLIENT_ID = "261316";
-const CALLBACK = "https://us-central1-trainiqia.cloudfunctions.net/stravaCallback";
+const CALLBACK = "https://us-central1-runthreshold.cloudfunctions.net/stravaCallback";
 
 const app = initializeApp(firebaseConfig);
 const auth = getAuth(app);
@@ -1632,13 +1679,15 @@ function expandirBloques(bloques){
   return { pasos: out, total: t };
 }
 
-/** Color de cada tipo de paso (coherente con las familias de la app). */
+/** Color de cada tipo de paso: escala de intensidad, no colores sueltos.
+ *  Antes calentamiento/rampa/enfriamiento eran el mismo verde (indistinguibles
+ *  en el perfil) y recuperación usaba el volt de marca siendo el paso más suave. */
 const PASO_COLOR = {
-  calentamiento: 'var(--good)',
-  rampa:         'var(--good)',
-  trabajo:       'var(--warn)',
-  recuperacion:  'var(--accent)',
-  enfriamiento:  'var(--good)',
+  calentamiento: 'var(--paso-calentamiento)',
+  rampa:         'var(--paso-rampa)',
+  trabajo:       'var(--paso-trabajo)',
+  recuperacion:  'var(--paso-recuperacion)',
+  enfriamiento:  'var(--paso-enfriamiento)',
 };
 
 /** Formatea seg/km a "m:ss" (para las etiquetas del eje). */
@@ -1876,7 +1925,7 @@ async function renderFranjaPlan(){
 const CE_FAM_COLOR = { facil:'#3ecf8e', largo:'#B8FF2E', tempo:'#e0a83a', intervalos:'#e05c4c', cuestas:'#c98bdb', test:'#B8FF2E' };
 const CE_ACCENT = '#B8FF2E';
 let ceEstado = { plantilla:'a', foto:null, datos:null };
-const CE_LOGO = '<svg width="46" height="46" viewBox="0 0 72 72" fill="none"><polyline points="14,52 34,22 44,38 52,28 60,52" stroke="#B8FF2E" stroke-width="7" stroke-linecap="round" stroke-linejoin="round"/></svg>';
+const CE_LOGO = '<svg width="46" height="46" viewBox="0 0 72 72" fill="none"><path d="M12 45A24 24 0 0 1 60 45" stroke="rgba(255,255,255,.20)" stroke-width="9" stroke-linecap="round"/><path d="M12 45A24 24 0 0 1 43.4 22.2" stroke="#B8FF2E" stroke-width="9" stroke-linecap="round"/><circle cx="36" cy="45" r="5" fill="#B8FF2E"/></svg>';
 function ceEsc(t){ return String(t==null?'':t).replace(/[&<>"]/g, function(c){ return {'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]; }); }
 function ceFoto(){
   if(ceEstado.foto) return '<img class="ce-photo" src="'+ceEstado.foto+'" alt=""/>';
@@ -1893,7 +1942,7 @@ function ceStatCell(k,v,color){
 function ceCardA(d){
   return ceFoto()
   + '<div class="ce-scrim ce-scrim-a"></div>'
-  + '<div style="position:absolute;top:64px;left:64px;right:64px;display:flex;justify-content:space-between;align-items:center"><div class="ce-logo"><i>'+CE_LOGO+'</i><span>Train<em>IQ</em></span></div><div class="ce-date">'+ceEsc(d.fechaCorta)+'</div></div>'
+  + '<div style="position:absolute;top:64px;left:64px;right:64px;display:flex;justify-content:space-between;align-items:center"><div class="ce-logo"><i>'+CE_LOGO+'</i><span>Threshold</span></div><div class="ce-date">'+ceEsc(d.fechaCorta)+'</div></div>'
   + '<div style="position:absolute;left:64px;right:64px;bottom:96px">'
   + '<div class="ce-chip" style="margin-bottom:32px"><i></i>'+ceEsc(d.tipo)+'</div>'
   + (d.titulo ? '<div class="ce-title" style="font-size:96px;letter-spacing:-3px;margin-bottom:48px">'+ceEsc(d.titulo)+'</div>' : '')
@@ -1905,14 +1954,14 @@ function ceCardB(d){
   const bloques = (d.bloques||[]).slice(0,4).map(function(b){
     return '<div style="display:flex;align-items:flex-start;gap:24px"><span style="width:14px;height:14px;border-radius:50%;background:'+color+';flex-shrink:0;margin-top:14px"></span><div style="flex:1;min-width:0"><div style="font-family:\'Space Grotesk\',sans-serif;font-size:36px;font-weight:700;letter-spacing:-1px">'+ceEsc(b.nombre)+'</div>'+(b.detalle?'<div style="font-size:28px;color:#a1a1a8;line-height:1.35;margin-top:6px">'+ceEsc(b.detalle)+'</div>':'')+'</div><div class="ce-num" style="font-size:36px;color:#f4f5f2;white-space:nowrap">'+ceEsc(b.dur||'')+'</div></div>';
   }).join('');
-  return '<div style="position:relative;height:940px">'+ceFoto()+'<div class="ce-scrim ce-scrim-b"></div><div style="position:absolute;top:64px;left:64px;right:64px;display:flex;justify-content:space-between;align-items:center"><div class="ce-logo" style="font-size:48px"><i style="width:70px;height:70px;border-radius:18px">'+CE_LOGO+'</i><span>Train<em>IQ</em></span></div><div class="ce-date" style="font-size:24px">'+ceEsc(d.fechaCorta)+'</div></div></div>'
+  return '<div style="position:relative;height:940px">'+ceFoto()+'<div class="ce-scrim ce-scrim-b"></div><div style="position:absolute;top:64px;left:64px;right:64px;display:flex;justify-content:space-between;align-items:center"><div class="ce-logo" style="font-size:48px"><i style="width:70px;height:70px;border-radius:18px">'+CE_LOGO+'</i><span>Threshold</span></div><div class="ce-date" style="font-size:24px">'+ceEsc(d.fechaCorta)+'</div></div></div>'
   + '<div style="padding:0 64px 64px;display:flex;flex-direction:column;height:980px">'
   + '<div class="ce-chip" style="align-self:flex-start;font-size:22px;padding:10px 20px;margin-bottom:24px"><i></i>'+ceEsc(d.tipo)+'</div>'
   + (d.titulo ? '<div class="ce-title" style="font-size:78px;letter-spacing:-2.5px;margin-bottom:48px">'+ceEsc(d.titulo)+'</div>' : '')
   + '<div style="display:flex;gap:2px;background:#26291F;border-radius:20px;overflow:hidden;margin-bottom:48px">'+ceStatCell('Duración',d.duracion)+ceStatCell('Distancia',d.distancia)+ceStatCell('Ritmo',d.pace,CE_ACCENT)+'</div>'
   + '<div style="font-family:\'Space Mono\',monospace;font-size:22px;color:#6e746c;text-transform:uppercase;letter-spacing:.08em;margin-bottom:24px">Bloques</div>'
   + '<div style="display:flex;flex-direction:column;gap:24px">'+bloques+'</div>'
-  + '<div style="margin-top:auto;padding-top:32px;border-top:1px solid #26291F;display:flex;justify-content:flex-end;font-family:\'Space Mono\',monospace;font-size:22px;color:#6e746c"><span>trainiq.app</span></div></div>';
+  + '<div style="margin-top:auto;padding-top:32px;border-top:1px solid #26291F;display:flex;justify-content:flex-end;font-family:\'Space Mono\',monospace;font-size:22px;color:#6e746c"><span>trainthreshold.app</span></div></div>';
 }
 function ceRender(){
   const card = document.getElementById('ce-card');
@@ -1985,7 +2034,7 @@ window.ceDescargar = async function(){
     // la hoja de compartir nativa, que permite "Guardar en Fotos".
     const blob = await htmlToImage.toBlob(card,{width:1080,height:1920,pixelRatio:1,cacheBust:true});
     if(!blob) throw new Error('sin blob');
-    const file = new File([blob], 'trainiq-entreno.png', { type:'image/png' });
+    const file = new File([blob], 'threshold-entreno.png', { type:'image/png' });
     card.style.transform=prev;
 
     if(navigator.canShare && navigator.canShare({ files:[file] })){
@@ -1994,7 +2043,7 @@ window.ceDescargar = async function(){
     } else {
       const url = URL.createObjectURL(blob);
       const a = document.createElement('a');
-      a.download='trainiq-entreno.png'; a.href=url;
+      a.download='threshold-entreno.png'; a.href=url;
       document.body.appendChild(a); a.click(); a.remove();
       setTimeout(function(){ URL.revokeObjectURL(url); }, 10000);
       btn.textContent = ceEstado.compartir ? '✓ Guardada' : '✓ Descargada';
@@ -2034,7 +2083,7 @@ window.compartirSesion = function(fecha){
   }
   window.abrirCompartir({
     tipo: (FAM_LABEL[d.familia]||d.familia||'Entreno'),
-    titulo: (d.titulo||'Entreno').replace('TrainIQ - ',''),
+    titulo: limpiaTitulo(d.titulo||'Entreno'),
     pace: fmtPaceSeg(e.paceMedioSegKm),
     duracion: Math.round(e.movingTimeS/60)+'′',
     distancia: (e.distanciaM/1000).toFixed(1).replace('.',',')+' km',
@@ -2058,7 +2107,7 @@ window.openSesion = async (fecha)=>{
   // --- Cabecera + prescripción ---
   let html = `
     <div class="sh-fam"><span class="fam fam-${d.familia}"></span>${(FAM_LABEL[d.familia]||d.familia).toUpperCase()}</div>
-    <div class="sh-title">${(d.titulo||'').replace('TrainIQ - ','')}</div>
+    <div class="sh-title">${limpiaTitulo(d.titulo)}</div>
     ${meta.icono ? `<div class="sh-estado" style="color:${meta.color}">${meta.icono} ${meta.lbl}</div>` : ''}
 
     <div class="sh-stats">
@@ -2322,7 +2371,7 @@ function renderHoySesion(){
   if(!s || !s.prescripcion){ box.style.display='none'; return; }
   const d=s.prescripcion;
   const fam=d.familia||'facil';
-  const titulo=(d.titulo||FAM_LABEL[fam]||'Sesión').replace('TrainIQ - ','');
+  const titulo=limpiaTitulo(d.titulo)||FAM_LABEL[fam]||'Sesión';
   const detalle=d.estructura?.ejecucion||'';
   const km=kmEstimados(d);
   const ejecutada=s.estado==='ejecutada';
@@ -2495,7 +2544,7 @@ window.loadComparison = async ()=>{
       let html = `
         <div class="cmp-head">
           <div>
-            <div class="cmp-title">${(d.titulo||'').replace('TrainIQ - ','')}</div>
+            <div class="cmp-title">${limpiaTitulo(d.titulo)}</div>
             <div class="cmp-date">${fechaLarga(s.fecha)}</div>
           </div>
           <span class="cmp-grado" style="color:${color}">${etiqueta}</span>
@@ -2585,6 +2634,10 @@ function fechaLarga(iso){
 
 
 // ---- Plan ----
+/* El backend prefija los títulos con el nombre de marca. Aceptamos el viejo y
+   el nuevo para que el rebrand no rompa nada durante la transición. */
+function limpiaTitulo(t){ return String(t||'').replace(/^\s*(TrainIQ|TrainThreshold|Threshold)\s*-\s*/i,''); }
+
 const FAM_LABEL = {
   test:'Test de calibración', facil:"Rodaje fácil", largo:"Tirada larga", tempo:"Tempo / Umbral",
   intervalos:"Intervalos VO2", cuestas:"Cuestas", descanso:"Descanso" };
@@ -2690,6 +2743,29 @@ function colorReadiness(v){
   return 'var(--muted)'; // neutro: baja confianza es aprendizaje, no error
 }
 
+/**
+ * EL LOGO ES EL MEDIDOR.
+ * El arco del dial no es decoración: muestra la disponibilidad real del atleta,
+ * con el mismo color que la tarjeta de estado. Sin dato, vuelve al 60% en volt
+ * (el estado de marca).
+ */
+const LOGO_ARCO = Math.PI * 24;   // longitud del semicírculo r=24
+function setLogoMedidor(v){
+  const arco = document.getElementById('logo-arc');
+  const logo = document.getElementById('logo');
+  if(!arco) return;
+  if(typeof v !== 'number' || isNaN(v)){
+    arco.setAttribute('stroke-dashoffset', (LOGO_ARCO * 0.4).toFixed(1));
+    arco.style.stroke = 'var(--accent)';
+    if(logo) logo.title = 'Threshold';
+    return;
+  }
+  const p = Math.max(0, Math.min(100, v)) / 100;
+  arco.setAttribute('stroke-dashoffset', (LOGO_ARCO * (1 - p)).toFixed(1));
+  arco.style.stroke = colorReadiness(v);
+  if(logo) logo.title = 'Disponibilidad para entrenar: ' + Math.round(v) + '/100';
+}
+
 /** Escala visual de las 3 metricas: [segmentos_encendidos, etiqueta]. */
 function nivelBase(ctl){ if(ctl<20)return[1,'Baja']; if(ctl<40)return[2,'Moderada']; if(ctl<70)return[3,'Sólida']; return[3,'Muy alta']; }
 function nivelFatiga(atl){ if(atl<30)return[1,'Baja']; if(atl<60)return[2,'Media']; return[3,'Alta']; }
@@ -2723,7 +2799,10 @@ function renderReadiness(plan){
   const card = document.getElementById('readiness-card');
   if(!card) return;
   const v = plan.readiness;
-  if(typeof v !== 'number'){ card.style.display='none'; return; }
+  if(typeof v !== 'number'){ card.style.display='none'; setLogoMedidor(null); return; }
+
+  // El logo ES el medidor: su arco muestra la disponibilidad real.
+  setLogoMedidor(v);
 
   const color = colorReadiness(v);
   const nota = plan.readinessRecomendacion || '';
@@ -3105,6 +3184,16 @@ function renderPropuestaTest(plan){
   const p = plan.testPropuesto;
   if(!p || !p.decision || !p.decision.agendar){ box.style.display='none'; return; }
 
+  // El motor seguía proponiendo el test aunque YA hubiera uno agendado en el
+  // plan (el backend no apaga `agendar` al programarlo). Guarda en el front:
+  // si existe un test pendiente de hoy en adelante, no volvemos a proponerlo.
+  const hoyISO = new Date().toISOString().slice(0,10);
+  const yaAgendado = (window._sesiones||[]).some(function(s){
+    const fam = s && s.prescripcion && s.prescripcion.familia;
+    return fam === 'test' && s.estado !== 'ejecutada' && s.fecha >= hoyISO;
+  });
+  if(yaAgendado){ box.style.display='none'; return; }
+
   const d = p.decision;
   const conf = Math.round((plan.evidenceConfidence||0)*100);
   const proy = Math.round((d.confianzaProyectada||0.85)*100);
@@ -3173,20 +3262,20 @@ window.aplazarTest = async ()=>{
 // El coach: "no hablaria de semanas, hablaria de adaptaciones".
 function narrativaSemana(idx, esDescarga, metaForma){
   if(esDescarga){
-    return 'Reducimos la carga para facilitar la recuperación y consolidar las adaptaciones obtenidas durante las semanas anteriores.';
+    return 'La carga baja para facilitar la recuperación y consolidar las adaptaciones obtenidas durante las semanas anteriores.';
   }
   // Semanas 2 y 3: el texto se especializa segun el objetivo del atleta.
   const porObjetivo = {
-    base_aerobica:   'Aumentamos ligeramente el volumen aeróbico manteniendo una intensidad que favorezca la construcción de base.',
-    umbral_velocidad:'Aumentamos el tiempo acumulado cerca del umbral para mejorar la capacidad de sostener ritmos exigentes.',
-    subir_volumen:   'Incrementamos progresivamente el tiempo total de carrera respetando tu capacidad actual de recuperación.',
-    retorno_paron:   'Retomamos de forma progresiva, priorizando la consistencia sobre la intensidad.',
+    base_aerobica:   'El volumen aeróbico sube ligeramente, con una intensidad que favorece la construcción de base.',
+    umbral_velocidad:'Sube el tiempo acumulado cerca del umbral, para mejorar tu capacidad de sostener ritmos exigentes.',
+    subir_volumen:   'El tiempo total de carrera crece de forma progresiva, respetando tu capacidad actual de recuperación.',
+    retorno_paron:   'La vuelta es progresiva: primero la consistencia, después la intensidad.',
   };
   if(idx === 0){
-    return 'Esta semana iniciamos un nuevo estímulo. Buscamos generar adaptación sin acumular fatiga innecesaria.';
+    return 'Empieza un nuevo estímulo. La idea es generar adaptación sin acumular fatiga innecesaria.';
   }
   if(idx === 1){
-    return porObjetivo[metaForma] || 'Aumentamos ligeramente la dosis del estímulo para consolidar las adaptaciones iniciadas la semana anterior.';
+    return porObjetivo[metaForma] || 'La dosis del estímulo sube un poco para consolidar las adaptaciones de la semana anterior.';
   }
   if(idx === 2){
     return 'Esta es la semana de mayor estímulo del ciclo. El objetivo es alcanzar la máxima adaptación que tu estado actual permite.';
@@ -3262,7 +3351,7 @@ function renderPlan(data){
                 ? s.analisis.explicacion.split('.')[0]+'.'
                                 : (d.guiaRitmo?.objetivoAtleta || d.estructura?.ejecucion || '')}</div>
             </div>
-            <div class="day-dur">${d.duracionMin}′${(()=>{const k=kmEstimados(d); return k?`<br><span class="day-km">${k} km</span>`:'';})()}<br><span style="color:var(--faint);font-weight:600">${d.zona}</span></div>
+            <div class="day-dur">${d.duracionMin}′${(()=>{const k=kmEstimados(d); return k?`<br><span class="day-km">${k} km</span>`:'';})()}<span class="day-zona">${d.zona}</span></div>
             <div class="day-chevron">›</div>
           </div>`;}).join('')}
       </div>`;
@@ -3367,6 +3456,7 @@ onAuthStateChanged(auth, async (user) => {
   currentUser = user;
   if(!user){
     document.getElementById('user-mini').style.display='none';
+    setLogoMedidor(null);
     show('login');
     return;
   }
