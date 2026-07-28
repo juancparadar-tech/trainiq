@@ -1,0 +1,8 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 306 72" width="306" height="72">
+  <rect width="306" height="72" rx="16" fill="#0B0C0E"></rect>
+  <rect x="0" y="0" width="72" height="72" rx="16" fill="#171a16"></rect>
+  <path d="M12 48A24 24 0 0 1 60 48" fill="none" stroke="rgba(255,255,255,0.20)" stroke-width="9" stroke-linecap="round"></path>
+  <path d="M12 48A24 24 0 0 1 60 48" fill="none" stroke="#B8FF2E" stroke-width="9" stroke-linecap="round" stroke-dasharray="75.40" stroke-dashoffset="21.11"></path>
+  <circle cx="36" cy="48" r="5" fill="#B8FF2E"></circle>
+  <text x="90" y="49" font-family="Space Grotesk, Inter, sans-serif" font-size="34" font-weight="700" letter-spacing="-1.4" fill="#f4f5f2">Threshold</text>
+</svg>

@@ -9,7 +9,8 @@ import { encrypt, decrypt } from "./lib/crypto";
 import { exchangeCode, ensureFresh, listActivities, activityMeanAltitude, activityHrStream, activityHrVelStream, StravaTokens } from "./strava/client";
 import { normalizeStravaActivity, StravaActivity } from "./ingest";
 import { interpretTSB, isoDay } from "./engine";
-import { pmcDesdeIntervals } from "./intervalsPmc";
+import { pmcDesdeIntervals, umbralCarreraIntervals } from "./intervalsPmc";
+import { votoDivergenciaExterna } from "./incertidumbre";
 import { migrarObjetivo, validarObjetivo } from "./objetivo";
 import { generarBloque, PlanConfig, EntrenoDia, zonasDesdeFCmax,
   validarPlanConfig, ConfigInvalidaError } from "./planner";
@@ -68,7 +69,7 @@ export const stravaCallback = onRequest({ secrets, cors: true }, async (req, res
       enc: encrypt(JSON.stringify(tokens)),
       connectedAt: Date.now(),
     });
-    res.redirect("https://trainiqia.web.app/?strava=ok");
+    res.redirect("https://runthreshold.web.app/?strava=ok");
   } catch (e) {
     res.status(500).send(`Error conectando Strava: ${(e as Error).message}`);
   }
@@ -147,7 +148,7 @@ async function traerYCalcular(uid: string) {
   }
   const iCred = JSON.parse(decrypt(iSnap.data()!.enc as string)) as { apiKey: string; athleteId: string };
   const pmc = await pmcDesdeIntervals(iCred, 200);
-  return { pmc, acts, fcmaxObs, ultima, tokens, raw };
+  return { pmc, acts, fcmaxObs, ultima, tokens, raw, iCred };
 }
 
 
@@ -170,6 +171,7 @@ async function calcularETPDelAtleta(
   raw: StravaActivity[],
   acts: { sport: string; distanceM: number; movingTimeS: number; day: string }[],
   fcmaxObs: number,
+  iCred?: { apiKey: string; athleteId: string } | null,
 ): Promise<ThresholdEstimate> {
   const fcMax = fcmaxObs > 120 ? fcmaxObs : null;   // sin FCmáx fiable -> null (no inventar)
   const hoyMs = Date.now();
@@ -196,7 +198,27 @@ async function calcularETPDelAtleta(
     if (st) conStream.push({ id: c.id, day: c.day, stream: st });
   }
 
-  return calcularETP(conStream, fcMax, hoyMs);
+  const est = calcularETP(conStream, fcMax, hoyMs);
+
+  // PUNTO 5 — BIAS VOTE de Intervals. Si Intervals reporta un umbral de carrera
+  // que diverge del ETP, emite un voto direccional que se suma a las banderas.
+  // NUNCA modifica el ETP (regla del coach): solo alimenta la estrategia y la
+  // prioridad de recalibracion. El voto es opcional: si Intervals falla, el ETP
+  // se devuelve igual.
+  if (iCred && est.etpSegPorKm && est.incertidumbre) {
+    try {
+      const intervalsSegKm = await umbralCarreraIntervals(iCred);
+      if (intervalsSegKm) {
+        const voto = votoDivergenciaExterna(
+          est.etpSegPorKm, intervalsSegKm, "intervals_threshold",
+          est.evidenceConfidence,
+        );
+        if (voto) est.incertidumbre.banderas.push(voto);
+      }
+    } catch (e) { /* el voto es opcional: no debe romper el calculo del ETP */ }
+  }
+
+  return est;
 }
 
 /** 2) Ingesta + estado. */
@@ -234,7 +256,7 @@ export const computeState = onCall({ secrets }, async (req) => {
   const uid = req.auth?.uid;
   if (!uid) throw new HttpsError("unauthenticated", "Requiere sesión");
 
-  const { pmc, acts, ultima, fcmaxObs, tokens, raw } = await traerYCalcular(uid);
+  const { pmc, acts, ultima, fcmaxObs, tokens, raw, iCred } = await traerYCalcular(uid);
   const today = pmc[pmc.length - 1];
   const interp = interpretTSB(today.tsb);
   const hoy = isoDayT(new Date());
@@ -288,7 +310,7 @@ export const computeState = onCall({ secrets }, async (req) => {
       etpNuevo = proc.ajusteInmediatoETP;
       etpCambio = "Una carrera o test actualizó tu ritmo umbral.";
     } else if (tocaSemanal) {
-      const etpRes = await calcularETPDelAtleta(tokens.access_token, raw, acts, fcmaxObs);
+      const etpRes = await calcularETPDelAtleta(tokens.access_token, raw, acts, fcmaxObs, iCred);
       if (etpRes.etpSegPorKm) {
         const anterior = plan.etpSegPorKm;
         etpNuevo = etpRes.etpSegPorKm;
@@ -319,8 +341,12 @@ export const computeState = onCall({ secrets }, async (req) => {
     const cfg = await leerConfigMigrada(uid);
     // Nivel 4 (coach): leer del plan guardado si hay bandera de INFRAESTIMACION.
     // El motor no corrige el ETP; cambia la estrategia de prescripcion.
+    // Punto 5 (coach): CUALQUIER bandera direccional de infraestimacion activa la
+    // estrategia — el voto externo de Intervals/Garmin puede generarla por si solo,
+    // no solo reforzar la interna por FC. "Las sospechas generan votos."
     const sesgoInfraComputeState = (((plan as any)?.incertidumbre?.banderas ?? []) as any[]).some(
-      (b: any) => b?.tipo === "intensidad_insuficiente" && b?.direccion === "infraestima",
+      (b: any) => b?.direccion === "infraestima" &&
+        (b?.tipo === "intensidad_insuficiente" || b?.tipo === "divergencia_externa"),
     );
 
     if (cfg && !validarPlanConfig(cfg)) {
@@ -436,7 +462,7 @@ export const generatePlan = onCall({ secrets }, async (req) => {
   }
 
   // Estado + pico histórico + FCmáx desde datos reales
-  const { pmc, acts, fcmaxObs, tokens, raw } = await traerYCalcular(uid);
+  const { pmc, acts, fcmaxObs, tokens, raw, iCred } = await traerYCalcular(uid);
   const today = pmc[pmc.length - 1];
   const ctlActual = today.ctl;
   const ctlPico = Math.max(...pmc.map((p) => p.ctl)); // pico del histórico
@@ -444,7 +470,7 @@ export const generatePlan = onCall({ secrets }, async (req) => {
 
   // ===== CAPACIDAD: el ETP (Estimated Threshold Pace) =====
   // Estimado desde Critical Speed. NO baja porque el atleta esté desentrenado.
-  const etp = await calcularETPDelAtleta(tokens.access_token, raw, acts, fcmaxObs);
+  const etp = await calcularETPDelAtleta(tokens.access_token, raw, acts, fcmaxObs, iCred);
   const umbralSegPorKm = etp.etpSegPorKm;   // el planner sigue usando este nombre
 
   // ===== DISPONIBILIDAD: el Readiness =====
@@ -482,7 +508,8 @@ export const generatePlan = onCall({ secrets }, async (req) => {
     // Nivel 4 (coach): si incertidumbre detecto posible INFRAESTIMACION del ETP,
     // el motor no corrige el ETP — cambia la estrategia de prescripcion.
     const sesgoInfra = ((etp.incertidumbre as any)?.banderas ?? []).some(
-      (b: any) => b?.tipo === "intensidad_insuficiente" && b?.direccion === "infraestima",
+      (b: any) => b?.direccion === "infraestima" &&
+        (b?.tipo === "intensidad_insuficiente" || b?.tipo === "divergencia_externa"),
     );
     plan = generarBloque({ ctlActual, ctlPico, fcmax, config: cfg, numSemanas: 4,
       umbralSegPorKm, tsb,
@@ -950,3 +977,4 @@ export const leerEtpLedger = onCall({ secrets }, async (req) => {
   const entradas = await ledger.leerLedger(uid);
   return { entradas };
 });
+export { avisoNocturno } from "./avisoNocturno";

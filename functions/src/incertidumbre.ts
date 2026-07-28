@@ -117,7 +117,8 @@ export type TipoBandera =
   | "intensidad_insuficiente"    // FC máxima observada < 85% FCmáx
   | "sin_esfuerzo_largo"         // ningún esfuerzo > 20 min
   | "baja_independencia"         // todo viene de la misma actividad
-  | "evidencia_antigua";         // la evidencia dominante tiene > 60 días
+  | "evidencia_antigua"          // la evidencia dominante tiene > 60 días
+  | "divergencia_externa";       // una fuente externa (Intervals/Garmin) diverge del ETP
 
 export interface Bandera {
   tipo: TipoBandera;
@@ -125,6 +126,13 @@ export interface Bandera {
   mensaje: string;
   /** Hacia dónde sesga la estimación, si se sabe. */
   direccion: "infraestima" | "sobreestima" | "desconocida";
+  // --- Campos opcionales, solo para votos de fuentes externas (punto 5) ---
+  /** Qué fuente emitió el voto. */
+  fuente?: "intervals_threshold" | "garmin_lt" | "race";
+  /** Fuerza del voto (0-1) = peso_fuente x f(delta). Spec del coach: voto ponderado, no binario. */
+  fuerza?: number;
+  /** Divergencia observada respecto al ETP, en s/km (con signo: + = ETP mas lento = infraestima). */
+  deltaSegKm?: number;
 }
 
 export const UMBRAL_FC_MAXIMA = 0.85;
@@ -244,5 +252,100 @@ export function evaluarIncertidumbre(
   return {
     rango, banderas, riesgoSesgo,
     explicacion: partes.join(" "),
+  };
+}
+
+
+// ============================================================================
+// PUNTO 5 — BIAS VOTE de fuentes externas (Intervals / Garmin / carrera)
+//
+// Regla del coach (firmada): "Las sospechas generan votos; la evidencia cambia
+// el modelo." Una fuente externa que diverge del ETP NUNCA modifica el ETP.
+// Solo emite un voto direccional y ponderado que alimenta la Bias Confidence,
+// la prioridad del test y la estrategia de prescripción. El ETP solo cambia
+// cuando el Threshold Engine reúne evidencia fisiológica suficiente.
+// ============================================================================
+
+/**
+ * Divergencia crítica en s/km: cuánto debe diferir una fuente externa del ETP
+ * para que su voto cuente.
+ *
+ * V1 (ACTUAL): heurística temporal fija de 20 s/km. NO es una constante
+ * fisiológica — es un punto de partida razonable y explicable.
+ *
+ * V2 (pendiente de firma del coach): función de la Prediction Quality. La
+ * sensibilidad debe AUMENTAR cuando el modelo dice conocer bien al atleta:
+ *   PQ > 80%  -> 10 s/km
+ *   60-80%    -> 15 s/km
+ *   40-60%    -> 20 s/km
+ *   20-40%    -> 25 s/km
+ *   < 20%     -> 30 s/km
+ * Cuando se implemente, solo cambia el cuerpo de esta función; el resto del
+ * sistema de votos no se toca.
+ */
+export function divergenciaCriticaSegKm(_predictionQuality: number): number {
+  return 20; // V1 heurística temporal
+}
+
+/** Peso de cada fuente externa (w en Vote = w × f(Δ)). Valores provisionales. */
+export const PESO_FUENTE_EXTERNA: Record<string, number> = {
+  intervals_threshold: 0.8,  // Intervals calcula el umbral desde tus actividades
+  garmin_lt: 0.74,           // LT del reloj
+  race: 0.91,                // resultado de carrera: la evidencia más fuerte
+};
+
+/**
+ * Emite un voto de sesgo cuando una fuente externa diverge del ETP más allá
+ * del umbral crítico. Direccional (infra/sobre) y ponderado (0-1).
+ *
+ * @param etpSegKm       umbral actual del motor (s/km)
+ * @param fuenteSegKm    umbral que reporta la fuente externa (s/km)
+ * @param fuente         identificador de la fuente
+ * @param predictionQuality  0-1, para el umbral crítico (V2)
+ * @returns una Bandera "divergencia_externa", o null si no hay voto
+ */
+export function votoDivergenciaExterna(
+  etpSegKm: number,
+  fuenteSegKm: number,
+  fuente: "intervals_threshold" | "garmin_lt" | "race",
+  predictionQuality: number,
+): Bandera | null {
+  if (!etpSegKm || !fuenteSegKm || etpSegKm <= 0 || fuenteSegKm <= 0) return null;
+
+  // Δ con signo: + = ETP más lento que la fuente = el motor INFRAESTIMA.
+  const delta = etpSegKm - fuenteSegKm;
+  const critico = divergenciaCriticaSegKm(predictionQuality);
+  if (Math.abs(delta) < critico) return null; // divergencia dentro de lo esperable
+
+  const direccion: "infraestima" | "sobreestima" =
+    delta > 0 ? "infraestima" : "sobreestima";
+
+  // f(Δ): satura suavemente. En el umbral crítico la fuerza parte de ~0.4 y
+  // crece hasta 1.0 alrededor de +40 s/km por encima del crítico. Así 22 s/km
+  // no pesa igual que 52 s/km (spec del coach).
+  const w = PESO_FUENTE_EXTERNA[fuente] ?? 0.7;
+  const fDelta = Math.min(1, (Math.abs(delta) - critico) / 40 + 0.4);
+  const fuerza = Math.round(w * fDelta * 100) / 100;
+
+  const fmtPace = (s: number) =>
+    `${Math.floor(s / 60)}:${String(Math.round(s % 60)).padStart(2, "0")}`;
+  const nombreFuente = fuente === "intervals_threshold" ? "Intervals"
+                     : fuente === "garmin_lt" ? "tu reloj"
+                     : "tu última carrera";
+
+  const mensaje = direccion === "infraestima"
+    ? `Según ${nombreFuente}, tu umbral podría estar cerca de ${fmtPace(fuenteSegKm)}/km, ` +
+      `más rápido que la estimación actual (${fmtPace(etpSegKm)}/km). Es una señal para ` +
+      "recalibrar con un test, no una corrección automática del modelo."
+    : `Según ${nombreFuente}, tu umbral podría ser más lento que la estimación actual ` +
+      `(${fmtPace(etpSegKm)}/km). Conviene verificarlo con un esfuerzo controlado.`;
+
+  return {
+    tipo: "divergencia_externa",
+    direccion,
+    fuente,
+    fuerza,
+    deltaSegKm: Math.round(delta),
+    mensaje,
   };
 }

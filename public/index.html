@@ -8,16 +8,21 @@
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link href="https://fonts.googleapis.com/css2?family=Space+Grotesk:wght@500;600;700&family=Instrument+Sans:wght@400;500;600&family=Space+Mono:wght@400;700&display=swap" rel="stylesheet"/>
-<!-- ICONOS. Dos cosas importantes:
-     1. El SVG primero: Chrome usa el primer <link rel="icon"> que entienda, y
-        el .ico con sizes="any" ganaba siempre, dejando el SVG sin leer.
-     2. El ?v=2: iOS y Chrome cachean los favicons de forma brutal — ni
+<!-- ICONOS. Tres cosas importantes:
+     1. El SVG primero: Chrome usa el primer <link rel="icon"> que entienda.
+     2. El .ico va AL FINAL y sin sizes="any": con sizes="any" ganaba sobre el
+        SVG y el vectorial no se leía nunca.
+     3. El ?v=3: iOS y Chrome cachean los favicons de forma brutal — ni
         Ctrl+Shift+R los renueva. El query string los obliga a re-descargar.
-        Si el logo vuelve a cambiar, subir a v=3. -->
-<link rel="icon" href="/favicon.svg?v=2" type="image/svg+xml"/>
-<link rel="alternate icon" href="/favicon.ico?v=2" sizes="any"/>
-<link rel="apple-touch-icon" href="/icons/apple-touch-icon.png?v=2"/>
-<link rel="manifest" href="/site.webmanifest?v=2"/>
+        Si el logo vuelve a cambiar, subir a v=4. -->
+<link rel="icon" href="/favicon.svg?v=3" type="image/svg+xml"/>
+<link rel="icon" href="/icons/icon-32.png?v=3" sizes="32x32" type="image/png"/>
+<link rel="icon" href="/icons/icon-16.png?v=3" sizes="16x16" type="image/png"/>
+<link rel="apple-touch-icon" href="/icons/apple-touch-icon.png?v=3"/>
+<link rel="apple-touch-icon" sizes="152x152" href="/icons/apple-touch-icon-152.png?v=3"/>
+<link rel="apple-touch-icon" sizes="167x167" href="/icons/apple-touch-icon-167.png?v=3"/>
+<link rel="manifest" href="/site.webmanifest?v=3"/>
+<link rel="alternate icon" href="/favicon.ico?v=3" type="image/x-icon"/>
 <meta name="theme-color" content="#0B0C0E"/>
 <!-- iOS: sin esto, "Añadir a inicio" abre con la barra de Safari y no como app -->
 <meta name="apple-mobile-web-app-capable" content="yes"/>
@@ -76,8 +81,8 @@ body{font-family:'Instrument Sans',system-ui,-apple-system,sans-serif;background
   -webkit-text-size-adjust:100%;overscroll-behavior-y:none}
 .logo,h2,.metric-val,.sh-title,.goal-title,.verdict-cat,.sh-stat-val,.momento-lbl,.week-title{font-family:'Space Grotesk',sans-serif}
 :focus-visible{outline:2px solid var(--accent);outline-offset:2px;border-radius:4px}
-.card{background:var(--surface);border:1px solid var(--line);border-radius:var(--r);max-width:460px;width:100%;
-  padding:28px 32px 40px;box-shadow:0 1px 3px rgba(0,0,0,.04),0 8px 32px rgba(0,0,0,.04);position:relative;
+.card{background:var(--surface);border:1px solid var(--line);border-radius:var(--r);max-width:480px;width:100%;
+  padding:24px 20px 40px;box-shadow:0 1px 3px rgba(0,0,0,.04),0 8px 32px rgba(0,0,0,.04);position:relative;
   transition:max-width .28s cubic-bezier(.4,0,.2,1)}
 /* El tabbar flota fijo abajo y tapaba el final del contenido. */
 body.has-tabbar .card{padding-bottom:calc(120px + env(safe-area-inset-bottom))}
@@ -100,9 +105,12 @@ body.has-tabbar .card{padding-bottom:calc(120px + env(safe-area-inset-bottom))}
 .user-mini .um-text{overflow:hidden}
 .user-mini .user-name{white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 .user-mini .user-mail{white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+/* 36px era menor que el mínimo táctil de 44. El botón se ve igual: el área
+   extra la da el pseudo-elemento, sin romper la alineación de la barra. */
 .theme-toggle{width:36px;height:36px;border-radius:10px;border:1px solid var(--line);flex-shrink:0;
   background:var(--surface2);color:var(--muted);cursor:pointer;display:flex;align-items:center;justify-content:center;
-  font-size:15px;transition:all var(--tr)}
+  font-size:15px;transition:all var(--tr);position:relative}
+.theme-toggle::after{content:'';position:absolute;top:50%;left:50%;transform:translate(-50%,-50%);width:44px;height:44px}
 .theme-toggle:hover{border-color:var(--line2);color:var(--text)}
 .logo{display:flex;align-items:center;gap:11px;font-size:24px;font-weight:700;letter-spacing:-1.1px}
 .logo .mark{width:34px;height:34px;border-radius:10px;background:var(--ink);color:var(--bg);flex-shrink:0;
@@ -131,38 +139,38 @@ body.has-tabbar .card{padding-bottom:calc(120px + env(safe-area-inset-bottom))}
 
 .step{display:none}.step.active{display:block;animation:fade .3s ease-out}
 /* --- Login: más presencia de marca (scoped, no afecta pantallas internas) --- */
-#step-login{padding-top:6px}
-/* Héroe de running. La foto va en /img/hero-run.jpg; si aún no existe, el
-   degradado de marca queda debajo y la pantalla sigue viéndose intencional. */
-#step-login .login-hero{
-  height:170px;border-radius:16px;margin:2px 0 24px;position:relative;overflow:hidden;
-  background-image:url('/img/hero-run.jpg'),
-    radial-gradient(120% 90% at 78% 6%, rgba(184,255,46,.30), transparent 58%),
-    radial-gradient(90% 80% at 8% 92%, rgba(184,255,46,.10), transparent 62%),
-    linear-gradient(160deg,#1c2018 0%,#12140f 48%,#0B0C0E 100%);
-  background-size:cover;background-position:center 32%;background-repeat:no-repeat;
-  background-color:#0B0C0E;
-}
-#step-login .login-hero::after{
-  content:'';position:absolute;inset:0;
-  background:linear-gradient(180deg,rgba(11,12,14,.10) 0%,rgba(11,12,14,0) 42%,rgba(11,12,14,.72) 100%);
-}
-#step-login .login-hero .lh-txt{
-  position:absolute;left:16px;right:16px;bottom:14px;z-index:1;
-  font-family:'Space Grotesk',sans-serif;font-size:19px;font-weight:700;
-  letter-spacing:-.5px;color:#fff;line-height:1.2;text-wrap:pretty;
-}
-#step-login .login-hero .lh-kicker{
-  position:absolute;left:16px;top:14px;z-index:1;
-  font-family:'Space Mono',monospace;font-size:9.5px;font-weight:700;
-  letter-spacing:.14em;text-transform:uppercase;color:#B8FF2E;
-}
-#step-login h2{font-size:26px;letter-spacing:-.8px}
-#step-login p.sub{margin-bottom:22px}
-#step-login .login-points{list-style:none;margin:0 0 24px;padding:0;display:flex;flex-direction:column;gap:11px}
-#step-login .login-points li{display:flex;align-items:flex-start;gap:10px;font-size:13px;color:var(--muted);line-height:1.45}
+#step-login{padding-top:2px}
+/* Encabezado propio del login (logo grande + marca + tagline) */
+#step-login .brand-head{text-align:center;padding:8px 0 22px}
+/* Placa oscura siempre: en claro era blanca sobre blanco y la pista del arco
+   (blanco al 18%) desaparecía por completo. */
+#step-login .brand-logo{width:64px;height:64px;border-radius:18px;background:#0B0C0E;border:1px solid var(--line);display:inline-flex;align-items:center;justify-content:center;margin-bottom:16px}
+#step-login .brand-name{font-family:'Space Grotesk',sans-serif;font-size:42px;font-weight:700;letter-spacing:-1.5px;line-height:1;margin-bottom:10px}
+#step-login .brand-tag{font-family:'Space Mono',monospace;font-size:11px;font-weight:700;letter-spacing:.12em;text-transform:uppercase;color:var(--muted)}
+#step-login .brand-tag b{color:var(--accent-ink);font-weight:700}
+/* Hero con foto + texto encima. Pegado al cuerpo del login: antes flotaba
+   como una tarjeta suelta con 22px de aire y no se leía como una sola pieza. */
+#step-login .login-hero{position:relative;border-radius:18px 18px 0 0;overflow:hidden;margin:2px 0 0;min-height:330px;display:flex;flex-direction:column;justify-content:space-between;padding:20px;
+  background-image:url('/img/hero-run.png'),linear-gradient(160deg,#1c2018,#0B0C0E);background-size:cover;background-position:center 30%;background-repeat:no-repeat;background-color:#0B0C0E}
+#step-login .login-hero::after{content:'';position:absolute;inset:0;pointer-events:none;background:linear-gradient(180deg,rgba(11,12,14,.55) 0%,rgba(11,12,14,.15) 30%,rgba(11,12,14,.35) 60%,rgba(11,12,14,.92) 100%)}
+#step-login .login-hero .lh-kicker{position:relative;z-index:1;font-family:'Space Mono',monospace;font-size:11px;font-weight:700;letter-spacing:.16em;text-transform:uppercase;color:var(--accent-ink)}
+#step-login .login-hero .lh-kicker::after{content:'';display:block;width:26px;height:2px;background:var(--accent);margin-top:7px;border-radius:1px}
+#step-login .login-hero .lh-txt{position:relative;z-index:1;font-family:'Space Grotesk',sans-serif;font-size:33px;font-weight:700;letter-spacing:-1px;line-height:1.05;color:#fff;text-wrap:balance}
+#step-login .login-hero .lh-txt em{color:var(--accent);font-style:normal}
+/* Copy */
+/* Cuerpo del login: continúa la foto sin costura (sin borde superior). */
+#step-login .login-body{background:var(--surface);border:1px solid var(--line);border-top:none;
+  border-radius:0 0 18px 18px;padding:20px 18px 20px;margin-bottom:22px}
+#step-login .login-kicker{font-family:'Space Mono',monospace;font-size:11px;font-weight:700;letter-spacing:.14em;text-transform:uppercase;color:var(--accent-ink);margin-bottom:12px}
+#step-login .login-lead{font-size:14px;color:var(--muted);line-height:1.55;margin-bottom:24px}
+/* Beneficios con icono en circulo */
+#step-login .login-points{list-style:none;margin:0 0 24px;padding:0;display:flex;flex-direction:column;gap:2px}
+#step-login .login-points li{display:flex;align-items:center;gap:14px;padding:14px 0;border-bottom:1px solid var(--line)}
+#step-login .login-points li:last-child{border-bottom:none}
+#step-login .login-points .lp-ic{width:44px;height:44px;flex-shrink:0;border-radius:50%;background:var(--surface);border:1px solid var(--line);display:flex;align-items:center;justify-content:center;color:var(--accent-ink)}
+#step-login .login-points .lp-ic svg{width:21px;height:21px}
+#step-login .login-points li span:last-child{font-size:13.5px;color:var(--muted);line-height:1.45}
 #step-login .login-points li b{color:var(--text);font-weight:700}
-#step-login .login-points .lp-ic{width:20px;height:20px;flex-shrink:0;color:var(--accent-ink);margin-top:1px}
 #step-login .btn-google{min-height:54px;font-size:15px}
 @keyframes fade{from{opacity:0;transform:translateY(6px)}to{opacity:1;transform:none}}
 h2{font-size:21px;font-weight:700;letter-spacing:-.5px;margin-bottom:8px}
@@ -192,7 +200,9 @@ p.sub{font-size:14px;color:var(--muted);margin-bottom:24px}
 .msg{font-size:13px;padding:12px;border-radius:10px;margin-top:16px;text-align:center;font-weight:500}
 .msg-err{background:var(--warn-dim);color:var(--warn)}
 .msg-ok{background:var(--good-dim);color:var(--good)}
-.foot{font-size:11px;color:var(--faint);text-align:center;margin-top:24px;line-height:1.6}
+/* --faint a 11px daba 3.8:1 sobre la tarjeta, por debajo del mínimo de 4.5.
+   El aviso legal es justo el texto que más gente necesita poder leer. */
+.foot{font-size:11px;color:var(--muted);text-align:center;margin-top:24px;line-height:1.6}
 /* --- Configurador --- */
 .field{margin-bottom:24px}
 .field-label{font-size:13px;font-weight:700;margin-bottom:10px;display:block}
@@ -261,20 +271,39 @@ p.sub{font-size:14px;color:var(--muted);margin-bottom:24px}
 
 
 /* --- Detalle de entreno (bottom sheet) --- */
-.sheet-overlay{position:fixed;inset:0;background:rgba(0,0,0,.45);z-index:50;display:none;
+/* z-index 70: la tabbar está en 60 y flotaba ENCIMA de la hoja, tapando el
+   texto del entreno. Además la escondemos: una píldora flotante sobre un
+   modal no tiene sentido ni se puede tocar. */
+.sheet-overlay{position:fixed;inset:0;background:rgba(0,0,0,.45);z-index:70;display:none;
   align-items:flex-end;justify-content:center;animation:fadeov .2s ease}
 .sheet-overlay.open{display:flex}
+body:has(.sheet-overlay.open) .tabbar{display:none !important}
 @keyframes fadeov{from{opacity:0}to{opacity:1}}
 .sheet{background:var(--surface);border-radius:22px 22px 0 0;width:100%;max-width:460px;
-  max-height:88vh;overflow-y:auto;padding:8px 24px calc(96px + env(safe-area-inset-bottom));animation:slideup .28s cubic-bezier(.16,1,.3,1);position:relative}
+  max-height:88vh;overflow-y:auto;padding:8px 24px calc(40px + env(safe-area-inset-bottom));animation:slideup .28s cubic-bezier(.16,1,.3,1);position:relative}
 @keyframes slideup{from{transform:translateY(100%)}to{transform:translateY(0)}}
 .sheet-handle{width:38px;height:4px;background:var(--line2);border-radius:99px;margin:8px auto 18px}
 .sheet-close{position:absolute;top:14px;right:20px;background:none;border:none;font-size:22px;color:var(--muted);cursor:pointer}
 .sh-fam{display:inline-flex;align-items:center;gap:7px;font-size:12px;font-weight:800;text-transform:uppercase;letter-spacing:.6px;color:var(--accent-ink);margin-bottom:4px}
 .sh-fam .fam{width:9px;height:9px;border-radius:50%}
 .sh-title{font-size:22px;font-weight:700;letter-spacing:-.6px;margin-bottom:14px}
+/* Zonas de ritmo derivadas del ETP del atleta. Es el dato que ninguna otra
+   app da personalizado: qué ritmo es cada zona PARA TI. */
+.zr{border:1px solid var(--line);border-radius:14px;padding:13px;margin-bottom:16px}
+.zr-lbl{font-family:'Space Mono',monospace;font-size:9.5px;font-weight:700;letter-spacing:.1em;text-transform:uppercase;color:var(--muted)}
+.zr-sub{font-size:10.5px;color:var(--faint);margin:3px 0 11px}
+.zr-row{display:flex;align-items:center;gap:9px;padding:6px;border-radius:8px;margin-bottom:2px}
+.zr-row.on{background:var(--accent-dim)}
+.zr-id{font-size:9.5px;font-weight:800;width:25px;flex-shrink:0;text-align:center;padding:2px 0;border-radius:4px}
+.zr-name{font-size:11.5px;width:62px;flex-shrink:0;color:var(--muted)}
+.zr-rango{font-size:11px;font-variant-numeric:tabular-nums;flex:1;min-width:0;color:var(--muted)}
+.zr-row.on .zr-name,.zr-row.on .zr-rango{color:var(--text);font-weight:700}
+.zr-bar{width:48px;height:4px;border-radius:2px;background:var(--line2);flex-shrink:0;overflow:hidden;display:block}
+.zr-bar i{display:block;height:100%;border-radius:2px}
 .sh-stats{display:flex;gap:10px;margin-bottom:20px}
-.sh-stat{flex:1;background:var(--surface2);border-radius:12px;padding:12px;text-align:center}
+.sh-stat{flex:1;background:var(--surface2);border-radius:12px;padding:12px 8px;text-align:center;min-width:0}
+/* "Máximo sostenible" rompía esta cifra en tres líneas y estiraba la fila. */
+.sh-stat-val{overflow-wrap:anywhere;hyphens:auto}
 .sh-stat-val{font-size:18px;font-weight:700;font-variant-numeric:tabular-nums}
 .sh-stat-lbl{font-size:10px;color:var(--muted);text-transform:uppercase;letter-spacing:.5px;margin-top:2px}
 .sh-block{border-left:3px solid var(--line2);padding:2px 0 2px 14px;margin-bottom:16px}
@@ -306,6 +335,42 @@ p.sub{font-size:14px;color:var(--muted);margin-bottom:24px}
 .cmp-zonas{display:flex;height:8px;border-radius:4px;overflow:hidden;margin-top:8px}
 .cmp-z1{background:#94a3b8}.cmp-z2{background:var(--good)}.cmp-z3{background:var(--warn,#f59e0b)}.cmp-z4{background:#ef7c4c}.cmp-z5{background:#c0392b}
 
+/* Interruptor de recordatorios: el estado se ve sin leer, y se puede apagar. */
+.notif-toggle{display:flex;align-items:center;gap:14px;background:var(--surface2);border:1px solid var(--line);border-radius:13px;padding:13px 15px;cursor:pointer;min-height:56px}
+.notif-toggle .nt-txt{flex:1;min-width:0;display:flex;flex-direction:column;gap:2px}
+.notif-toggle .nt-txt b{font-size:14px;font-weight:700}
+.notif-toggle .nt-txt i{font-style:normal;font-size:11.5px;color:var(--muted);line-height:1.35}
+.nt-sw{width:46px;height:28px;border-radius:99px;background:var(--line2);flex-shrink:0;position:relative;transition:background .2s ease}
+.nt-sw i{position:absolute;top:3px;left:3px;width:22px;height:22px;border-radius:50%;background:#fff;transition:transform .2s ease;display:block}
+.notif-toggle.on .nt-sw{background:var(--accent-ink)}
+.notif-toggle.on .nt-sw i{transform:translateX(18px)}
+.notif-toggle.bloqueado{opacity:.6;cursor:default}
+/* Perfil en Ajustes: quién eres y cuánto llevas. Los totales vienen de las
+   actividades que la app ya leyó de Strava, no de un contador aparte. */
+.perfil{background:var(--surface2);border:1px solid var(--line);border-radius:16px;padding:16px;margin-bottom:16px}
+.perfil-top{display:flex;align-items:center;gap:13px}
+.perfil-av{width:52px;height:52px;border-radius:50%;font-size:17px;flex-shrink:0;border:2px solid var(--accent-ink);
+  background:var(--surface);color:var(--accent-ink);display:flex;align-items:center;justify-content:center;
+  font-family:'Space Grotesk',sans-serif;font-weight:700;overflow:hidden}
+.perfil-av img{width:100%;height:100%;object-fit:cover;border-radius:50%}
+.perfil-id{min-width:0;flex:1}
+.perfil-nombre{font-family:'Space Grotesk',sans-serif;font-size:19px;font-weight:700;letter-spacing:-.5px;
+  white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.perfil-sub{font-size:12px;color:var(--muted);margin-top:2px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.perfil-stats{display:flex;gap:10px;margin-top:15px;padding-top:14px;border-top:1px solid var(--line)}
+.perfil-stat{flex:1;min-width:0;text-align:center}
+.perfil-stat b{display:block;font-family:'Space Grotesk',sans-serif;font-size:18px;font-weight:700;letter-spacing:-.6px;line-height:1.15}
+.perfil-stat b small{font-size:11px;color:var(--muted);font-weight:600;letter-spacing:0}
+.perfil-stat i{display:block;font-style:normal;font-size:10px;color:var(--faint);margin-top:3px}
+/* Objetivo */
+.obj{background:var(--surface2);border:1px solid var(--line);border-radius:16px;padding:16px;margin-bottom:16px;cursor:pointer}
+.obj-head{display:flex;justify-content:space-between;align-items:baseline;gap:10px;margin-bottom:10px}
+.obj-lbl{font-family:'Space Mono',monospace;font-size:9.5px;font-weight:700;letter-spacing:.1em;text-transform:uppercase;color:var(--muted)}
+.obj-restante{font-size:12px;font-weight:700;color:var(--accent-ink);white-space:nowrap}
+.obj-nombre{font-family:'Space Grotesk',sans-serif;font-size:17px;font-weight:700;letter-spacing:-.4px}
+.obj-meta{font-size:12px;color:var(--muted);margin-top:3px}
+.obj-bar{height:6px;border-radius:99px;background:var(--line2);overflow:hidden;margin-top:12px}
+.obj-fill{height:100%;border-radius:99px;background:var(--accent-ink)}
 /* --- Conexiones --- */
 .conn-card{border:1px solid var(--line);border-radius:14px;padding:16px;margin-bottom:14px}
 .conn-head{display:flex;justify-content:space-between;align-items:center;margin-bottom:6px}
@@ -423,11 +488,24 @@ p.sub{font-size:14px;color:var(--muted);margin-bottom:24px}
 
 /* --- Grafica del entreno (previsualizacion) --- */
 .wk-chart-wrap{margin:0 0 20px}
-.wk-chart{width:100%;height:96px;display:block;background:var(--surface2);border-radius:10px;padding:0}
-.wk-axis{font-size:7px;fill:var(--faint);font-family:inherit;font-weight:600}
-.wk-axis-x{text-anchor:middle}
-.wk-base{stroke:var(--line2);stroke-width:.6}
-.wk-legend{display:flex;flex-wrap:wrap;gap:10px;margin-top:7px;padding:0 2px}
+/* En HTML, no SVG: el viewBox estirado deformaba los redondeos y el texto. */
+.wk-plot{display:flex;align-items:stretch;gap:8px;background:var(--surface2);
+  border-radius:12px;padding:10px 12px 8px 10px}
+/* El eje Y se dimensiona por su texto (los ritmos varían), así que las marcas
+   de tiempo NO pueden alinearse con un margen fijo: van anidadas junto a las
+   barras y comparten exactamente su ancho. */
+.wk-yaxis{display:flex;flex-direction:column;justify-content:space-between;
+  font-size:9.5px;color:var(--faint);font-weight:600;font-variant-numeric:tabular-nums;
+  flex-shrink:0;text-align:right;padding:1px 0 15px}
+.wk-right{flex:1;min-width:0;display:flex;flex-direction:column}
+.wk-bars{height:86px;display:flex;align-items:flex-end;gap:1px;
+  border-bottom:1px solid var(--line2);overflow:hidden}
+.wk-col{display:flex;align-items:flex-end;justify-content:stretch;height:100%;min-width:0}
+.wk-bar{width:100%;border-radius:4px 4px 0 0;min-height:3px}
+.wk-ticks{position:relative;height:14px;margin-top:4px}
+.wk-tick{position:absolute;top:0;transform:translateX(-50%);font-size:9.5px;
+  color:var(--faint);font-weight:600;font-variant-numeric:tabular-nums;white-space:nowrap}
+.wk-legend{display:flex;flex-wrap:wrap;gap:10px;margin-top:6px;padding:0 2px}
 .wk-leg{display:inline-flex;align-items:center;gap:4px;font-size:10px;color:var(--muted);font-weight:600}
 .wk-leg i{width:8px;height:8px;border-radius:2px;display:inline-block}
 
@@ -600,8 +678,15 @@ p.sub{font-size:14px;color:var(--muted);margin-bottom:24px}
 .pmc-legend i{display:inline-block;width:9px;height:2px;border-radius:2px;margin-right:5px;vertical-align:middle}
 .pmc-legend i.pmc-area{height:8px;border-radius:2px;
   background:linear-gradient(to bottom, rgba(62,207,142,.35), rgba(192,57,43,.35))}
-.pmc-chart{width:100%;height:160px;display:block;background:var(--surface2);border-radius:var(--r-sm)}
-.pmc-axis{display:flex;justify-content:space-between;font-size:9px;color:var(--faint);margin-top:4px}
+/* El eje Y va en HTML: dentro del SVG el texto se estiraba con el viewBox. */
+.pmc-plot{display:flex;align-items:stretch;gap:7px}
+/* margin, no padding: los hijos absolutos se posicionan contra la caja de
+   relleno, así que solo el margen los alinea con el área útil del SVG. */
+.pmc-yaxis{position:relative;width:24px;flex-shrink:0;font-size:9px;margin:8px 0;
+  color:var(--faint);font-weight:600;font-variant-numeric:tabular-nums}
+.pmc-yaxis span{position:absolute;right:0;transform:translateY(50%);line-height:1}
+.pmc-chart{flex:1;min-width:0;height:160px;display:block;background:var(--surface2);border-radius:var(--r-sm)}
+.pmc-axis{display:flex;justify-content:space-between;font-size:9px;color:var(--faint);margin-top:4px;padding-left:31px}
 .pmc-now{display:flex;gap:8px;margin-top:12px}
 .pmc-now-item{flex:1;text-align:center;background:var(--surface2);border-radius:var(--r-sm);padding:9px 4px}
 .pmc-now-val{font-family:'Space Grotesk',sans-serif;font-size:18px;font-weight:800;line-height:1;
@@ -733,6 +818,71 @@ p.sub{font-size:14px;color:var(--muted);margin-bottom:24px}
 .ce-num{font-family:'Space Grotesk',sans-serif;font-weight:700;font-variant-numeric:tabular-nums}
 .sh-share{width:100%;min-height:46px;margin-top:14px;border:1px solid var(--line);background:var(--surface2);color:var(--ink);border-radius:12px;font-family:inherit;font-size:14px;font-weight:700;cursor:pointer;display:flex;align-items:center;justify-content:center;gap:8px;transition:background .16s ease-out}
 .sh-share:hover{background:var(--line2)}
+/* ===== Checklist de onboarding ===== */
+.onb{background:var(--surface);border:1px solid var(--line);border-radius:16px;padding:20px;margin-bottom:16px}
+.onb-head{margin-bottom:16px}
+.onb-title{font-family:'Space Grotesk',sans-serif;font-size:17px;font-weight:700;letter-spacing:-.3px;margin:0 0 4px}
+.onb-sub{font-size:13px;color:var(--muted);line-height:1.45;margin:0}
+.onb-progress{display:flex;gap:5px;margin-top:14px}
+.onb-bar{flex:1;height:4px;border-radius:2px;background:var(--line2,#33362c);transition:background .25s ease-out}
+.onb-bar.done{background:var(--accent)}
+.onb-steps{display:flex;flex-direction:column;gap:8px;margin-top:16px}
+.onb-step{display:flex;align-items:center;gap:13px;padding:13px 14px;border-radius:12px;border:1px solid var(--line);background:var(--bg);transition:border-color .16s ease-out,background .16s ease-out}
+.onb-step.done{border-color:transparent;background:transparent;padding:8px 14px}
+.onb-step.active{border-color:var(--accent);background:var(--accent-dim)}
+.onb-ic{width:26px;height:26px;border-radius:50%;flex-shrink:0;display:flex;align-items:center;justify-content:center;font-size:13px;font-weight:700}
+.onb-ic.pending{background:var(--surface2);color:var(--muted);border:1.5px solid var(--line2,#33362c)}
+.onb-ic.active{background:var(--accent);color:var(--bg)}
+.onb-ic.done{background:var(--good-dim);color:var(--good)}
+.onb-body{flex:1;min-width:0}
+.onb-name{font-size:14px;font-weight:700;line-height:1.3}
+.onb-step.done .onb-name{color:var(--muted);font-weight:600}
+.onb-desc{font-size:12px;color:var(--muted);line-height:1.4;margin-top:2px}
+.onb-step.done .onb-desc{display:none}
+.onb-btn{flex-shrink:0;min-height:36px;padding:0 16px;border:none;border-radius:9px;font-family:inherit;font-size:13px;font-weight:700;cursor:pointer;background:var(--accent);color:var(--bg);transition:opacity .16s ease-out}
+.onb-btn:hover{opacity:.88}
+.onb-btn:focus-visible{outline:2px solid var(--accent);outline-offset:2px}
+
+/* Disponibilidad: el logo a tamaño grande. El arco es la misma geometría del
+   icono de marca, así que el medidor y el logo son literalmente lo mismo. */
+.rd-compact{background:var(--surface2);border:1px solid var(--line);border-radius:18px;padding:20px 18px 22px;margin-bottom:16px;display:flex;flex-direction:column;align-items:center;text-align:center}
+.rd-dial{width:180px;max-width:70%}
+.rd-dial svg{width:100%;display:block;overflow:visible}
+.rd-c-num{font-family:'Space Grotesk',sans-serif;font-size:44px;font-weight:700;letter-spacing:-2px;line-height:1;margin-top:12px;display:flex;align-items:baseline;justify-content:center;gap:4px}
+.rd-c-num span{font-size:13px;color:var(--muted);font-weight:600;letter-spacing:0}
+.rd-c-lbl{font-family:'Space Mono',monospace;font-size:9.5px;letter-spacing:.13em;text-transform:uppercase;color:var(--faint);margin-top:6px}
+.rd-c-verdict{display:inline-flex;align-items:center;gap:7px;background:var(--surface);border-radius:99px;padding:6px 13px;font-size:12.5px;font-weight:700;margin-top:10px}
+.rd-c-note{font-size:12.5px;color:var(--muted);line-height:1.5;margin-top:11px;max-width:320px;text-wrap:pretty}
+/* Colores por metrica (una dimension cada una) */
+.metric.m-green .metric-val{color:var(--accent-ink)}
+.metric.m-green .metric-scale i.on{background:var(--accent-ink)}
+.metric.m-purple .metric-val{color:#a06cd5}
+.metric.m-purple .metric-scale i.on{background:#a06cd5}
+.metric.m-blue .metric-val{color:#4a9eff}
+.metric.m-blue .metric-scale i.on{background:#4a9eff}
+/* Tendencia oculta en Inicio */
+
+/* Resumen semanal. La tira de días ocupa TODO el ancho: antes iba encajonada
+   en un tercio mientras el anillo repetía el mismo dato que "1 / 4". */
+.rs-lbl{font-family:'Space Mono',monospace;font-size:11px;font-weight:700;letter-spacing:.1em;text-transform:uppercase;color:var(--faint);margin:22px 2px 12px}
+.rs-card{background:var(--surface2);border:1px solid var(--line);border-radius:16px;padding:16px;margin-bottom:16px}
+.rs-col{flex:1;min-width:0}
+.rs-l{font-size:10px;color:var(--faint);font-weight:600}
+.rs-v{font-family:'Space Grotesk',sans-serif;font-size:18px;font-weight:700;letter-spacing:-.6px;line-height:1.15;margin-top:2px}
+.rs-v small{font-size:12px;color:var(--faint);font-weight:600;letter-spacing:0}
+.rs-stats{display:flex;gap:10px;margin-bottom:13px}
+.rs-sep{width:1px;background:var(--line)}
+/* Tira de días: un hueco por día lun-dom. Las barras solas se leían como
+   "entrenos anónimos"; con la letra debajo se entiende que son días. */
+.rs-dias{display:flex;align-items:flex-end;gap:6px;margin-bottom:14px}
+.rs-dia{flex:1;display:flex;flex-direction:column;align-items:center;gap:5px}
+.rs-dia i{display:block;width:100%;border-radius:4px}
+.rs-dia b{font-size:9.5px;font-weight:700;line-height:1;color:var(--muted)}
+.rs-dia.descanso b{color:var(--faint)}
+/* Carga acumulada: lo único que de verdad se suma sesión a sesión. */
+.rs-carga-bar{height:6px;border-radius:99px;background:var(--line2);overflow:hidden}
+.rs-carga-fill{height:100%;border-radius:99px;background:var(--accent-ink);transition:width .4s ease}
+#tendencia-card{display:none !important}
 </style>
 </head>
 <body>
@@ -741,7 +891,7 @@ p.sub{font-size:14px;color:var(--muted);margin-bottom:24px}
   <header class="appbar">
     <div class="appbar-left">
       <button class="backbtn" id="backbtn" onclick="navTo('state')" aria-label="Volver a mi estado" style="display:none"><svg width="18" height="18" viewBox="0 0 24 24" fill="none"><path d="M15 5l-7 7 7 7" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"/></svg></button>
-      <div class="logo" id="logo" title="Threshold"><span class="mark"><svg width="20" height="20" viewBox="0 0 72 72" fill="none" aria-hidden="true"><path d="M12 45A24 24 0 0 1 60 45" stroke="rgba(255,255,255,.20)" stroke-width="9" stroke-linecap="round"/><path id="logo-arc" d="M12 45A24 24 0 0 1 60 45" stroke="#B8FF2E" stroke-width="9" stroke-linecap="round" stroke-dasharray="75.4" stroke-dashoffset="30.2" style="transition:stroke-dashoffset .7s cubic-bezier(.4,0,.2,1),stroke .35s ease"/><circle cx="36" cy="45" r="5" fill="#B8FF2E"/></svg></span><span class="logo-word">Threshold</span></div>
+      <div class="logo" id="logo" title="Threshold"><span class="mark"><svg width="20" height="20" viewBox="0 0 72 72" fill="none" aria-hidden="true"><path d="M12 48A24 24 0 0 1 60 48" stroke="rgba(255,255,255,.20)" stroke-width="9" stroke-linecap="round"/><path id="logo-arc" d="M12 48A24 24 0 0 1 60 48" stroke="#B8FF2E" stroke-width="9" stroke-linecap="round" stroke-dasharray="75.4" stroke-dashoffset="30.2" style="transition:stroke-dashoffset .7s cubic-bezier(.4,0,.2,1),stroke .35s ease"/><circle cx="36" cy="48" r="5" fill="#B8FF2E"/></svg></span><span class="logo-word">Threshold</span></div>
     </div>
     <div class="appbar-right">
       <div class="user-mini" id="user-mini" style="display:none">
@@ -763,21 +913,35 @@ p.sub{font-size:14px;color:var(--muted);margin-bottom:24px}
 
   <!-- PASO 1: LOGIN -->
   <div class="step" id="step-login">
-    <div class="login-hero" role="img" aria-label="Corredor entrenando en carretera">
-      <span class="lh-kicker">Corre con criterio</span>
-      <span class="lh-txt">Tu fisiología decide el entreno de hoy</span>
+    <div class="brand-head" style="position:relative">
+      <button class="theme-toggle" onclick="toggleTheme()" title="Cambiar tema" aria-label="Cambiar entre modo claro y oscuro" style="position:absolute;top:0;right:0">◐</button>
+      <div class="brand-logo">
+        <svg width="38" height="38" viewBox="0 0 72 72" fill="none" aria-hidden="true">
+          <path d="M12 48A24 24 0 0 1 60 48" stroke="rgba(255,255,255,.18)" stroke-width="9" stroke-linecap="round"/>
+          <path d="M12 48A24 24 0 0 1 60 48" stroke="#B8FF2E" stroke-width="9" stroke-linecap="round" stroke-dasharray="75.4" stroke-dashoffset="30.2"/>
+          <circle cx="36" cy="48" r="5" fill="#B8FF2E"/>
+        </svg>
+      </div>
+      <div class="brand-name">Threshold</div>
+      <div class="brand-tag"><b>Datos reales</b> · Decisiones inteligentes</div>
     </div>
-    <h2>Inicia sesión</h2>
-    <p class="sub">Conecta Strava y deja que el motor haga el resto.</p>
+    <div class="login-hero" role="img" aria-label="Dos corredores entrenando en carretera">
+      <span class="lh-kicker">Corre con criterio</span>
+      <span class="lh-txt">Cada kilómetro tiene una <em>razón</em>.</span>
+    </div>
+    <div class="login-body">
+    <div class="login-kicker">Entrenamiento basado en evidencia</div>
+    <p class="login-lead">Threshold convierte tus datos en decisiones de entrenamiento para que progreses con confianza, reduzcas el riesgo de lesión y llegues mejor preparado a cada carrera.</p>
     <ul class="login-points">
-      <li><svg class="lp-ic" viewBox="0 0 24 24" fill="none"><path d="M20 6L9 17l-5-5" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"/></svg><span>Lee tu historial de <b>Strava</b> y calcula tu carga, fatiga y forma reales.</span></li>
-      <li><svg class="lp-ic" viewBox="0 0 24 24" fill="none"><path d="M20 6L9 17l-5-5" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"/></svg><span>Arma tu <b>plan semanal</b> según lo que puedes dar cada día.</span></li>
-      <li><svg class="lp-ic" viewBox="0 0 24 24" fill="none"><path d="M20 6L9 17l-5-5" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"/></svg><span>Compara lo <b>planeado vs. lo que corriste</b> y afina tu progreso.</span></li>
+      <li><span class="lp-ic"><svg viewBox="0 0 24 24" fill="none"><path d="M3 17l5-5 3 3 7-8" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/><path d="M21 7v4h-4" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></svg></span><span>Lee tu <b>historial de Strava</b> y calcula tu carga, fatiga y forma reales.</span></li>
+      <li><span class="lp-ic"><svg viewBox="0 0 24 24" fill="none"><rect x="3" y="5" width="18" height="16" rx="2" stroke="currentColor" stroke-width="2"/><path d="M3 9h18M8 3v4M16 3v4" stroke="currentColor" stroke-width="2" stroke-linecap="round"/></svg></span><span>Arma tu <b>plan semanal</b> según lo que puedes dar cada día.</span></li>
+      <li><span class="lp-ic"><svg viewBox="0 0 24 24" fill="none"><circle cx="12" cy="12" r="8" stroke="currentColor" stroke-width="2"/><circle cx="12" cy="12" r="3.4" stroke="currentColor" stroke-width="2"/></svg></span><span>Compara lo <b>planeado vs. lo que corriste</b> y afina tu progreso.</span></li>
     </ul>
     <button class="btn btn-google" id="btn-google" onclick="doLogin()">
       <svg width="18" height="18" viewBox="0 0 48 48"><path fill="#4285F4" d="M45.12 24.5c0-1.56-.14-3.06-.4-4.5H24v8.51h11.84c-.51 2.75-2.06 5.08-4.39 6.64v5.52h7.11c4.16-3.83 6.56-9.47 6.56-16.17z"/><path fill="#34A853" d="M24 46c5.94 0 10.92-1.97 14.56-5.33l-7.11-5.52c-1.97 1.32-4.49 2.1-7.45 2.1-5.73 0-10.58-3.87-12.31-9.07H4.34v5.7C7.96 41.07 15.4 46 24 46z"/><path fill="#FBBC05" d="M11.69 28.18C11.25 26.86 11 25.45 11 24s.25-2.86.69-4.18v-5.7H4.34C2.85 17.09 2 20.45 2 24s.85 6.91 2.34 9.88l7.35-5.7z"/><path fill="#EA4335" d="M24 10.75c3.23 0 6.13 1.11 8.41 3.29l6.31-6.31C34.91 4.18 29.93 2 24 2 15.4 2 7.96 6.93 4.34 14.12l7.35 5.7c1.73-5.2 6.58-9.07 12.31-9.07z"/></svg>
       Continuar con Google
     </button>
+    </div>
   </div>
 
   <!-- PASO 2: CONECTAR STRAVA -->
@@ -798,16 +962,27 @@ p.sub{font-size:14px;color:var(--muted);margin-bottom:24px}
       <p style="font-size:13px;color:var(--muted);margin-top:12px">Trayendo tus actividades y calculando…</p>
     </div>
     <div id="state-result" style="display:none">
+      <!-- Checklist de onboarding: persiste hasta conectar Strava+Intervals+objetivo -->
+      <div id="onb" class="onb" style="display:none">
+        <div class="onb-head">
+          <p class="onb-title">Completa tu configuración</p>
+          <p class="onb-sub">Threshold necesita estas conexiones para leer tus carreras y calcular tu estado.</p>
+          <div class="onb-progress" id="onb-progress"></div>
+        </div>
+        <div class="onb-steps" id="onb-steps"></div>
+      </div>
       <!-- Disponibilidad para entrenar (Readiness) — héroe -->
       <div id="readiness-card" style="display:none"></div>
 
       <!-- Tu sesión de hoy (accionable) -->
       <div id="hoy-sesion-card" style="display:none"></div>
+      <!-- Resumen de la semana (lun-dom): entrenos, tiempo, cumplimiento -->
+      <div id="resumen-semana" style="display:none"></div>
 
       <div class="state-grid">
-        <div class="metric" role="button" tabindex="0" onclick="openMetric('ctl')" onkeydown="if(event.key==='Enter'||event.key===' '){event.preventDefault();openMetric('ctl')}"><div class="metric-label">Base aeróbica <span class="mi">i</span></div><div class="metric-val" id="m-ctl">—</div><div class="metric-scale" id="sc-ctl"></div><div class="metric-lvl" id="lv-ctl"></div></div>
-        <div class="metric" role="button" tabindex="0" onclick="openMetric('atl')" onkeydown="if(event.key==='Enter'||event.key===' '){event.preventDefault();openMetric('atl')}"><div class="metric-label">Fatiga reciente <span class="mi">i</span></div><div class="metric-val" id="m-atl">—</div><div class="metric-scale" id="sc-atl"></div><div class="metric-lvl" id="lv-atl"></div></div>
-        <div class="metric" role="button" tabindex="0" onclick="openMetric('tsb')" onkeydown="if(event.key==='Enter'||event.key===' '){event.preventDefault();openMetric('tsb')}"><div class="metric-label">Recuperación <span class="mi">i</span></div><div class="metric-val" id="m-tsb">—</div><div class="metric-scale" id="sc-tsb"></div><div class="metric-lvl" id="lv-tsb"></div></div>
+        <div class="metric m-green" role="button" tabindex="0" onclick="openMetric('ctl')" onkeydown="if(event.key==='Enter'||event.key===' '){event.preventDefault();openMetric('ctl')}"><div class="metric-label">Base aeróbica <span class="mi">i</span></div><div class="metric-val" id="m-ctl">—</div><div class="metric-scale" id="sc-ctl"></div><div class="metric-lvl" id="lv-ctl"></div></div>
+        <div class="metric m-purple" role="button" tabindex="0" onclick="openMetric('atl')" onkeydown="if(event.key==='Enter'||event.key===' '){event.preventDefault();openMetric('atl')}"><div class="metric-label">Fatiga reciente <span class="mi">i</span></div><div class="metric-val" id="m-atl">—</div><div class="metric-scale" id="sc-atl"></div><div class="metric-lvl" id="lv-atl"></div></div>
+        <div class="metric m-blue" role="button" tabindex="0" onclick="openMetric('tsb')" onkeydown="if(event.key==='Enter'||event.key===' '){event.preventDefault();openMetric('tsb')}"><div class="metric-label">Recuperación <span class="mi">i</span></div><div class="metric-val" id="m-tsb">—</div><div class="metric-scale" id="sc-tsb"></div><div class="metric-lvl" id="lv-tsb"></div></div>
       </div>
       <div class="verdict">
         <div class="verdict-cat" id="v-cat">—</div>
@@ -1000,6 +1175,31 @@ p.sub{font-size:14px;color:var(--muted);margin-bottom:24px}
           <button class="btn btn-ghost" onclick="showIntervalsForm()">Reconectar con otra API Key</button>
         </div>
       </div>
+
+      <!-- Recordatorios push. En iOS solo funcionan si la app está instalada
+           en la pantalla de inicio, así que la tarjeta se adapta. -->
+      <div class="conn-card">
+        <div class="conn-head">
+          <div class="conn-name">Recordatorios</div>
+          <span class="conn-pill off" id="pill-notif">Desactivados</span>
+        </div>
+        <div class="conn-desc">Un aviso la noche anterior con el entreno que te toca al día siguiente. Uno al día, nada más.</div>
+        <div id="notif-ios-hint" class="conn-help" style="display:none;margin-bottom:10px">
+          <b style="color:var(--text)">Antes hay que instalar la app</b>
+          <ol>
+            <li>Toca <b>Compartir</b> en la barra de Safari</li>
+            <li>Elige <b>Añadir a pantalla de inicio</b></li>
+            <li>Abre Threshold desde ese icono y vuelve aquí</li>
+          </ol>
+          En iPhone las notificaciones solo llegan a las apps instaladas. Es una
+          restricción de Safari, no de Threshold.
+        </div>
+        <div class="notif-toggle" id="notif-toggle" role="switch" aria-checked="false" tabindex="0" onclick="toggleNotificaciones()" onkeydown="if(event.key==='Enter'||event.key===' '){event.preventDefault();toggleNotificaciones()}">
+          <div class="nt-txt"><b id="nt-title">Recordatorios</b><i id="nt-sub">Un aviso cada noche</i></div>
+          <span class="nt-sw" id="nt-sw"><i></i></span>
+        </div>
+        <div id="notif-msg" style="font-size:12px;color:var(--muted);margin-top:10px;display:none"></div>
+      </div>
     </div>
   </div>
 
@@ -1046,18 +1246,32 @@ p.sub{font-size:14px;color:var(--muted);margin-bottom:24px}
   <!-- PASO: AJUSTES -->
   <div class="step" id="step-settings">
     <h2>Ajustes</h2>
-    <p class="sub">Tu plan, tus conexiones y tu cuenta.</p>
+    <p class="sub">Tu perfil, tu objetivo y tus conexiones.</p>
+
+    <!-- Cabecera de perfil + totales. Todo sale de datos que la app ya tiene:
+         la cuenta de Google y las actividades leídas de Strava. -->
+    <div class="perfil" id="perfil-card" style="display:none">
+      <div class="perfil-top">
+        <div class="avatar perfil-av" id="perfil-av">—</div>
+        <div class="perfil-id">
+          <div class="perfil-nombre" id="perfil-nombre">—</div>
+          <div class="perfil-sub" id="perfil-sub">—</div>
+        </div>
+      </div>
+      <div class="perfil-stats" id="perfil-stats"></div>
+    </div>
+
+    <!-- Tu objetivo: hoy vive enterrado dentro del configurador. -->
+    <div id="objetivo-card" style="display:none"></div>
     <div class="seclbl first">Tu plan</div>
     <div class="setlist">
       <div class="setrow" role="button" tabindex="0" onclick="show('config')" onkeydown="if(event.key==='Enter'){show('config')}"><span class="rico"><svg viewBox="0 0 24 24" fill="none"><path d="M4 8h9M18 8h2M4 16h2M11 16h9" stroke="currentColor" stroke-width="2" stroke-linecap="round"/><circle cx="15.5" cy="8" r="2.3" stroke="currentColor" stroke-width="2"/><circle cx="8.5" cy="16" r="2.3" stroke="currentColor" stroke-width="2"/></svg></span><span class="rbody"><span class="rt">Configurar plan</span><span class="rd">Objetivo, días y minutos por sesión</span></span><span class="rchev"><svg width="18" height="18" viewBox="0 0 24 24" fill="none"><path d="M9 6l6 6-6 6" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></svg></span></div>
     </div>
     <div class="seclbl">Conexiones</div>
     <div class="setlist">
-      <div class="setrow" role="button" tabindex="0" onclick="navTo('connections')" onkeydown="if(event.key==='Enter'){navTo('connections')}"><span class="rico"><svg viewBox="0 0 24 24" fill="none"><path d="M9 7a4 4 0 000 8M15 17a4 4 0 000-8M8 12h8" stroke="currentColor" stroke-width="2" stroke-linecap="round"/></svg></span><span class="rbody"><span class="rt">Strava</span><span class="rd">Origen de tus actividades</span></span><span class="rpill off" id="set-pill-strava">—</span></div>
-      <div class="setrow" role="button" tabindex="0" onclick="navTo('connections')" onkeydown="if(event.key==='Enter'){navTo('connections')}"><span class="rico"><svg viewBox="0 0 24 24" fill="none"><path d="M12 8v4l3 2" stroke="currentColor" stroke-width="2" stroke-linecap="round"/><circle cx="12" cy="12" r="9" stroke="currentColor" stroke-width="2"/></svg></span><span class="rbody"><span class="rt">Intervals.icu</span><span class="rd">Enviar entrenos al reloj</span></span><span class="rpill off" id="set-pill-intervals">—</span></div>
+      <div class="setrow" role="button" tabindex="0" onclick="navTo('connections')" onkeydown="if(event.key==='Enter'){navTo('connections')}"><span class="rico"><svg viewBox="0 0 24 24" fill="none"><path d="M9 15l6-6M8.5 5.5l1-1a4.2 4.2 0 016 6l-1 1M15.5 18.5l-1 1a4.2 4.2 0 01-6-6l1-1" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"/></svg></span><span class="rbody"><span class="rt">Conexiones y avisos</span><span class="rd">Strava, Intervals.icu y recordatorios</span></span><span class="rchev"><svg width="18" height="18" viewBox="0 0 24 24" fill="none"><path d="M9 5l7 7-7 7" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></svg></span></div>
     </div>
-    <div class="seclbl">Apariencia</div>
-    <div class="setlist">
+    <div class="seclbl">Apariencia</div>    <div class="setlist">
       <div class="setrow" role="button" tabindex="0" onclick="toggleTheme()" onkeydown="if(event.key==='Enter'){toggleTheme()}"><span class="rico"><svg viewBox="0 0 24 24" fill="none"><path d="M12 3a9 9 0 109 9c-5 0-9-4-9-9z" stroke="currentColor" stroke-width="2" stroke-linejoin="round"/></svg></span><span class="rbody"><span class="rt">Tema</span><span class="rd">Cambia entre modo claro y oscuro</span></span><span class="rchev"><svg width="18" height="18" viewBox="0 0 24 24" fill="none"><path d="M9 6l6 6-6 6" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></svg></span></div>
     </div>
     <div class="seclbl">Cuenta</div>
@@ -1148,6 +1362,8 @@ const DOW = [["MO","L"],["TU","M"],["WE","X"],["TH","J"],["FR","V"],["SA","S"],[
 
 function show(step){ document.querySelectorAll('.step').forEach(s=>s.classList.remove('active'));
   document.getElementById('step-'+step).classList.add('active');
+  // Ajustes: perfil y objetivo se pintan al entrar, con lo que ya está cargado.
+  if(step === 'settings' && currentUser){ renderPerfil(); renderObjetivo(); }
   // Al abrir el configurador: crear los chips Y pintar lo que ya está guardado.
   // Antes solo llamaba a initConfig(), así que el atleta veía todo en blanco
   // aunque tuviera un objetivo configurado.
@@ -1169,7 +1385,13 @@ window.navTo = (t)=>{
 const PHASE = { login:-1, strava:0, state:1, config:2, plan:2, connections:2, compare:2 };
 function updateChrome(step){
   const logged = !!currentUser;
-  document.getElementById('tagline').style.display = (step==='login') ? 'block' : 'none';
+  // El login (y el boot) tienen su PROPIO encabezado grande (logo + marca +
+  // tagline dentro de #step-login). Por eso ocultamos la appbar y el tagline
+  // globales en esas pantallas, para no duplicar la marca.
+  const esPortada = (step==='login' || step==='boot');
+  const appbar = document.querySelector('.appbar');
+  if(appbar){ appbar.style.display = esPortada ? 'none' : 'flex'; }
+  document.getElementById('tagline').style.display = 'none';
   document.getElementById('user-mini').style.display = (logged && step!=='login') ? 'flex' : 'none';
   const bb=document.getElementById('backbtn');
   if(bb){ bb.style.display = (logged && step!=='login' && step!=='state') ? 'flex' : 'none'; }
@@ -1269,6 +1491,52 @@ window.connectStrava = () => {
     + `&approval_prompt=auto&scope=activity:read_all&state=${currentUser.uid}`;
   window.location.href = url;
 };
+/* ===== Checklist de onboarding ===== */
+const ONB_PASOS = [
+  { id:'strava',    nombre:'Conecta Strava',        desc:'De aquí leemos tus carreras, carga y forma.', accion:'Conectar' },
+  { id:'intervals', nombre:'Conecta Intervals.icu', desc:'Necesario para calcular tu forma y fatiga.',  accion:'Conectar' },
+  { id:'objetivo',  nombre:'Define tu objetivo',    desc:'Carrera con fecha o meta de forma.',           accion:'Definir'  },
+];
+window.renderOnboarding = async function(){
+  const onb = document.getElementById('onb');
+  if(!onb) return;
+  // Estado real: connState (conexiones) + planConfig (objetivo)
+  let objetivoOk = false;
+  try {
+    const ps = await getDoc(doc(dbf, `users/${currentUser.uid}/planConfig/current`));
+    objetivoOk = ps.exists() && !!ps.data().objetivo;
+  } catch(e){}
+  const estado = {
+    strava: !!connState.strava,
+    intervals: !!connState.intervals,
+    objetivo: objetivoOk,
+  };
+  const hechos = ONB_PASOS.filter(p=>estado[p.id]).length;
+  // Los 3 completos -> el checklist desaparece
+  if(hechos === ONB_PASOS.length){ onb.style.display='none'; return; }
+  onb.style.display='';
+  document.getElementById('onb-progress').innerHTML =
+    ONB_PASOS.map((p,i)=>`<div class="onb-bar${i<hechos?' done':''}"></div>`).join('');
+  const idxActivo = ONB_PASOS.findIndex(p=>!estado[p.id]);
+  document.getElementById('onb-steps').innerHTML = ONB_PASOS.map((p,i)=>{
+    const done = estado[p.id];
+    const active = i === idxActivo;
+    const cls = done ? 'done' : active ? 'active' : '';
+    const icCls = done ? 'done' : active ? 'active' : 'pending';
+    const icContent = done
+      ? '<svg width="14" height="14" viewBox="0 0 24 24" fill="none"><path d="M20 6L9 17l-5-5" stroke="currentColor" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"/></svg>'
+      : (i+1);
+    const btn = (!done && active)
+      ? `<button class="onb-btn" onclick="onbAccion('${p.id}')">${p.accion}</button>`
+      : '';
+    return `<div class="onb-step ${cls}"><div class="onb-ic ${icCls}">${icContent}</div><div class="onb-body"><div class="onb-name">${p.nombre}</div><div class="onb-desc">${p.desc}</div></div>${btn}</div>`;
+  }).join('');
+};
+window.onbAccion = function(id){
+  if(id==='strava') connectStrava();
+  else if(id==='intervals'){ show('connections'); loadConnections(); }
+  else if(id==='objetivo'){ show('config'); loadExistingConfig(); }
+};
 window.loadState = async () => {
   document.getElementById('state-loading').style.display='block';
   document.getElementById('state-result').style.display='none';
@@ -1314,15 +1582,26 @@ window.loadState = async () => {
 
     renderPlanActivoCard();
     renderHoySesion();
+    renderResumenSemana();
     renderTendencia();
     document.getElementById('state-loading').style.display='none';
     document.getElementById('state-result').style.display='block';
+    // Refrescar estado de conexiones y pintar el checklist de onboarding
+    try{ const r=await httpsCallable(functions,'estadoConexiones')(); connState={strava:!!r.data.strava,intervals:!!r.data.intervals}; }catch(e){}
+    renderOnboarding();
   } catch(e){
     document.getElementById('state-loading').style.display='none';
+    // Si falta una precondición (Strava O Intervals), NO mandar a una pantalla
+    // con mensaje fijo: mostrar el estado con el checklist de onboarding, que
+    // guía exactamente lo que falta. El e.message real explica la causa.
     if(e.code==='functions/failed-precondition'){
-      msg('Aún no has conectado Strava. Vuelve al paso anterior.','err'); show('strava');
+      try{ const r=await httpsCallable(functions,'estadoConexiones')(); connState={strava:!!r.data.strava,intervals:!!r.data.intervals}; }catch(_){}
+      document.getElementById('state-result').style.display='block';
+      renderOnboarding();
+      if(e.message) msg(e.message,'err');
     } else { msg('Error calculando estado: '+e.message,'err');
-      document.getElementById('state-result').style.display='block'; }
+      document.getElementById('state-result').style.display='block';
+      renderOnboarding(); }
   }
 };
 
@@ -1345,7 +1624,102 @@ window.loadConnections = async ()=>{
   document.getElementById('conn-content').style.display='block';
 };
 
+/* ============================================================================
+ * PERFIL Y OBJETIVO EN AJUSTES
+ * Solo datos que la app YA tiene: la cuenta de Google y las sesiones leídas.
+ * Nada de contadores inventados ni métricas de relleno.
+ * ========================================================================== */
+
+const OBJ_NOMBRE = {
+  '5k':'5K', '10k':'10K', '21k':'Media maratón', '42k':'Maratón',
+  fondo:'Construir fondo', velocidad:'Ganar velocidad', mantener:'Mantener fitness',
+};
+
+function renderPerfil(){
+  const card = document.getElementById('perfil-card');
+  if(!card || !currentUser) return;
+
+  const av = document.getElementById('perfil-av');
+  if(currentUser.photoURL){
+    av.innerHTML = '<img src="' + currentUser.photoURL + '" alt="" referrerpolicy="no-referrer"/>';
+  } else {
+    av.textContent = initials(currentUser.displayName || currentUser.email);
+  }
+  document.getElementById('perfil-nombre').textContent = currentUser.displayName || 'Atleta';
+  document.getElementById('perfil-sub').textContent = currentUser.email || '';
+
+  // Totales de lo EJECUTADO: sesiones del plan + actividades huérfanas (las
+  // corriste igual, aunque ninguna sesión las reclamara).
+  const ses = (window._sesiones || []).filter(s => s.estado === 'ejecutada' && s.ejecucion);
+  const hue = window._huerfanas || [];
+  let metros = 0, seg = 0, n = 0;
+  for(const s of ses){ metros += (s.ejecucion.distanciaM || 0); seg += (s.ejecucion.movingTimeS || 0); n++; }
+  for(const h of hue){ metros += (h.distanciaM || 0); seg += (h.movingTimeS || 0); n++; }
+
+  const km = metros / 1000;
+  const horas = seg / 3600;
+  document.getElementById('perfil-stats').innerHTML = n === 0 ? '' : `
+    <div class="perfil-stat"><b>${km >= 100 ? Math.round(km) : Math.round(km*10)/10}<small> km</small></b><i>Recorridos</i></div>
+    <div class="perfil-stat"><b>${n}</b><i>Actividades</i></div>
+    <div class="perfil-stat"><b>${horas >= 10 ? Math.round(horas) : Math.round(horas*10)/10}<small> h</small></b><i>En movimiento</i></div>`;
+
+  card.style.display = 'block';
+}
+
+/** Semanas completas entre hoy y una fecha ISO. Negativo si ya pasó. */
+function semanasHasta(iso){
+  const d = new Date(iso + 'T12:00:00');
+  return Math.round((d.getTime() - Date.now()) / (7 * 86400000));
+}
+
+async function renderObjetivo(){
+  const box = document.getElementById('objetivo-card');
+  if(!box || !currentUser) return;
+  try{
+    const snap = await getDoc(doc(dbf, `users/${currentUser.uid}/planConfig/current`));
+    const o = snap.exists() ? snap.data().objetivo : null;
+    if(!o){ box.style.display = 'none'; return; }
+
+    let nombre, meta, restante = '', pct = null;
+    if(o.tipo === 'carrera'){
+      const dist = OBJ_NOMBRE[o.distanciaPreset] || (o.distanciaKm ? o.distanciaKm + ' km' : 'Carrera');
+      nombre = dist;
+      meta = o.fechaCarrera ? fechaLarga(o.fechaCarrera) : 'Sin fecha';
+      if(o.tiempoMetaSeg){
+        const h = Math.floor(o.tiempoMetaSeg/3600), m = Math.round((o.tiempoMetaSeg%3600)/60);
+        meta += ' · meta ' + (h ? h + 'h ' : '') + String(m).padStart(2,'0') + 'm';
+      }
+      if(o.fechaCarrera){
+        const s = semanasHasta(o.fechaCarrera);
+        restante = s > 0 ? s + (s === 1 ? ' semana' : ' semanas') : 'Ya pasó';
+        // El progreso se mide desde que creaste el objetivo, no desde una fecha fija.
+        if(o.creadoEn && s > 0){
+          const total = (new Date(o.fechaCarrera + 'T12:00:00').getTime() - o.creadoEn) / 86400000;
+          const hechos = (Date.now() - o.creadoEn) / 86400000;
+          if(total > 0) pct = Math.max(0, Math.min(100, Math.round(100 * hechos / total)));
+        }
+      }
+    } else {
+      nombre = OBJ_NOMBRE[o.metaForma] || 'Mantener fitness';
+      meta = (o.horizonteSemanas || 12) + ' semanas de horizonte';
+    }
+
+    box.innerHTML = `
+      <div class="obj" role="button" tabindex="0" onclick="show('config')" onkeydown="if(event.key==='Enter'){show('config')}">
+        <div class="obj-head">
+          <span class="obj-lbl">Tu objetivo</span>
+          ${restante ? '<span class="obj-restante">' + restante + '</span>' : ''}
+        </div>
+        <div class="obj-nombre">${nombre}</div>
+        <div class="obj-meta">${meta}</div>
+        ${pct !== null ? '<div class="obj-bar"><div class="obj-fill" style="width:' + pct + '%"></div></div>' : ''}
+      </div>`;
+    box.style.display = 'block';
+  }catch(e){ box.style.display = 'none'; }
+}
+
 function renderConnections(){
+  initNotificaciones();
   // Strava
   const pillS = document.getElementById('pill-strava');
   const btnS = document.getElementById('btn-conn-strava');
@@ -1376,6 +1750,125 @@ window.showIntervalsForm = ()=>{
   document.getElementById('intervals-connected').style.display='none';
   document.getElementById('intervals-key').value='';
   document.getElementById('intervals-key').focus();
+};
+
+/* ============================================================================
+ * RECORDATORIOS PUSH
+ *
+ * En iOS las notificaciones web SOLO llegan si la app está instalada en la
+ * pantalla de inicio (Safari 16.4+). En una pestaña normal la API existe pero
+ * el permiso nunca se concede, así que detectamos el caso y explicamos en vez
+ * de dejar que el botón falle en silencio.
+ *
+ * El token se guarda en Firestore (usuarios/{uid}.push). Una Cloud Function
+ * programada lo lee cada noche y envía el aviso del día siguiente.
+ * ========================================================================== */
+
+const VAPID_KEY = 'BAYftH-S9eZH8pE1ZsK0w1b0hB4RYJQ8s7zLRu7MCqZaOzEw2HhUMAcxTpPR2hsfXOzL5D4L4sVzpmPzZg4tVwc';
+
+function esIOS(){
+  return /iPhone|iPad|iPod/.test(navigator.userAgent)
+      || (navigator.maxTouchPoints > 1 && /Macintosh/.test(navigator.userAgent));
+}
+function estaInstalada(){
+  return window.matchMedia('(display-mode: standalone)').matches
+      || window.navigator.standalone === true;
+}
+
+function pintarNotif(estado, texto){
+  const pill = document.getElementById('pill-notif');
+  const tog  = document.getElementById('notif-toggle');
+  const hint = document.getElementById('notif-ios-hint');
+  const msg  = document.getElementById('notif-msg');
+  const sub  = document.getElementById('nt-sub');
+  if(!pill) return;
+  const activo = estado === 'on';
+  pill.textContent = activo ? 'Activados' : (estado === 'bloqueado' ? 'Bloqueados' : 'Desactivados');
+  pill.className = 'conn-pill ' + (activo ? 'on' : 'off');
+
+  // En iPhone sin instalar el interruptor no puede funcionar: se oculta y en su
+  // lugar se explica cómo instalar la app.
+  const necesitaInstalar = esIOS() && !estaInstalada();
+  if(hint) hint.style.display = necesitaInstalar ? 'block' : 'none';
+  if(tog){
+    tog.style.display = necesitaInstalar ? 'none' : 'flex';
+    tog.className = 'notif-toggle' + (activo ? ' on' : '') + (estado === 'bloqueado' ? ' bloqueado' : '');
+    tog.setAttribute('aria-checked', activo ? 'true' : 'false');
+  }
+  if(sub){
+    sub.textContent = estado === 'bloqueado'
+      ? 'Bloqueados en los ajustes del navegador'
+      : (activo ? 'Cada noche, con el entreno de mañana' : 'Un aviso cada noche');
+  }
+  if(msg){
+    msg.textContent = texto || '';
+    msg.style.display = texto ? 'block' : 'none';
+  }
+}
+
+/** El interruptor: enciende pidiendo permiso, apaga marcando activo=false. */
+window.toggleNotificaciones = async ()=>{
+  const tog = document.getElementById('notif-toggle');
+  if(!tog || tog.classList.contains('bloqueado')) return;
+  if(tog.classList.contains('on')){
+    // Apagar. El permiso del navegador no se puede revocar por código, pero sí
+    // dejamos de enviar: la función nocturna solo mira `activo`.
+    try{
+      await setDoc(doc(dbf, 'users', currentUser.uid, 'connections', 'push'),
+        { activo:false, actualizado:new Date().toISOString() }, { merge:true });
+      pintarNotif('off', 'Recordatorios desactivados.');
+    }catch(e){ pintarNotif('on', 'No se pudieron desactivar: ' + e.message); }
+    return;
+  }
+  await activarNotificaciones();
+};
+
+/** Estado inicial de la tarjeta, sin pedir nada al usuario. */
+async function initNotificaciones(){
+  if(!('Notification' in window) || !('serviceWorker' in navigator)){
+    pintarNotif('off', 'Este navegador no admite recordatorios.');
+    return;
+  }
+  if(Notification.permission === 'granted') pintarNotif('on', 'Recibirás un aviso cada noche con el entreno del día siguiente.');
+  else if(Notification.permission === 'denied') pintarNotif('bloqueado', 'Los bloqueaste en los ajustes del navegador. Habilítalos ahí para volver a recibirlos.');
+  else pintarNotif('off');
+}
+
+window.activarNotificaciones = async ()=>{
+  const sub = document.getElementById('nt-sub');
+  if(sub) sub.textContent = 'Pidiendo permiso…';
+  try{
+    if(esIOS() && !estaInstalada()){
+      pintarNotif('off');
+      return;
+    }
+    const permiso = await Notification.requestPermission();
+    if(permiso !== 'granted'){
+      pintarNotif(permiso === 'denied' ? 'bloqueado' : 'off',
+        'Sin permiso no se pueden enviar recordatorios.');
+      return;
+    }
+
+    const reg = await navigator.serviceWorker.register('/firebase-messaging-sw.js');
+    const { getMessaging, getToken } = await import('https://www.gstatic.com/firebasejs/10.12.0/firebase-messaging.js');
+    const messaging = getMessaging(app);
+    const token = await getToken(messaging, { vapidKey: VAPID_KEY, serviceWorkerRegistration: reg });
+    if(!token) throw new Error('No se pudo obtener el token de este dispositivo.');
+
+    await setDoc(doc(dbf, 'users', currentUser.uid, 'connections', 'push'), {
+      token,
+      activo: true,
+      tipo: 'push',
+      // La función nocturna necesita la zona horaria para saber cuándo es
+      // "la noche anterior" para este atleta.
+      zona: Intl.DateTimeFormat().resolvedOptions().timeZone || 'America/Bogota',
+      actualizado: new Date().toISOString()
+    }, { merge: true });
+
+    pintarNotif('on', 'Listo. El aviso llega cada noche a las 8 con el entreno del día siguiente.');
+  }catch(e){
+    pintarNotif('off', 'No se pudieron activar: ' + e.message);
+  }
 };
 
 window.connectIntervals = async ()=>{
@@ -1704,60 +2197,74 @@ function graficaEntrenoSVG(bloques){
   const { pasos, total } = expandirBloques(bloques);
   if(!pasos.length || total <= 0) return '';
 
-  const W = 320, H = 90;              // viewBox (se escala por CSS)
-  const padL = 34, padB = 16, padT = 6, padR = 4;
-  const gW = W - padL - padR;         // ancho util
-  const gH = H - padT - padB;         // alto util
-
-  // Rango de ritmo. Ojo: menor segundos = mas rapido = mas ARRIBA.
   const paces = pasos.map(p=>p.pace).filter(Boolean);
   if(!paces.length) return '';
-  let pFast = Math.min(...paces);     // seg/km mas bajo (rapido)
-  let pSlow = Math.max(...paces);     // seg/km mas alto (lento)
-  // margen visual para que las barras no toquen los bordes
+
+  // Rango de ritmo. Menor segundos = más rápido = barra más ALTA.
+  let pFast = Math.min(...paces), pSlow = Math.max(...paces);
   const span = Math.max(pSlow - pFast, 30);
-  pFast -= span*0.12; pSlow += span*0.12;
+  pFast -= span*0.10; pSlow += span*0.16;   // aire arriba y abajo
 
-  // y(pace): pace rapido (bajo) -> y pequeno (arriba)
-  const y = (pace)=> padT + ((pace - pFast)/(pSlow - pFast))*gH;
-  const x = (min)=> padL + (min/total)*gW;
+  // Altura relativa: 0% el ritmo más lento del rango, 100% el más rápido.
+  // Los pasos SIN ritmo (el bloque del test es "máximo sostenible", no un
+  // ritmo) daban NaN o cientos por ciento y la barra se escapaba de la
+  // gráfica tapando el modal entero. Se les asigna el ritmo más rápido del
+  // entreno y el resultado se acota a 8-100.
+  const rapido = Math.min(...paces);
+  const alto = (pace)=>{
+    const p = (pace && pace > 0) ? pace : rapido;
+    const v = 8 + ((pSlow - p)/(pSlow - pFast))*92;
+    return Math.max(8, Math.min(100, v));
+  };
 
-  let svg = `<svg class="wk-chart" viewBox="0 0 ${W} ${H}" preserveAspectRatio="none" role="img" aria-label="Perfil del entreno">`;
+  // Se dibuja en HTML y no en SVG a propósito: el SVG llevaba
+  // preserveAspectRatio="none" para llenar el ancho, y eso estiraba tanto los
+  // redondeos (círculos convertidos en elipses) como las cifras de los
+  // minutos. Con flex el texto sale nítido y el radio es real.
+  const barras = pasos.map(p=>{
+    const w = (p.dur/total)*100;
+    const col = PASO_COLOR[p.tipo] || 'var(--muted)';
+    return `<div class="wk-col" style="width:${w.toFixed(3)}%">
+      <div class="wk-bar" style="height:${alto(p.pace).toFixed(1)}%;background:${col}"
+           title="${NOM_PASO[p.tipo]||p.tipo} · ${p.dur}′ · ${paceLbl(p.pace)}"></div>
+    </div>`;
+  }).join('');
 
-  // Barras: desde la base hasta la altura del ritmo
-  for(const p of pasos){
-    const bx = x(p.ini), bw = Math.max((p.dur/total)*gW, 0.8);
-    const by = y(p.pace);
-    const bh = (padT + gH) - by;
-    svg += `<rect x="${bx.toFixed(2)}" y="${by.toFixed(2)}" width="${bw.toFixed(2)}" height="${Math.max(bh,1).toFixed(2)}" `
-        +  `fill="${PASO_COLOR[p.tipo]||'var(--muted)'}" opacity="0.9"/>`;
+  // Marcas de tiempo: al 0, cuartos y total. Se posicionan en porcentaje
+  // sobre el mismo eje que las barras.
+  const nMarcas = total <= 30 ? 3 : total <= 75 ? 4 : 5;
+  const marcas = [];
+  for(let i=0;i<=nMarcas;i++){
+    const m = Math.round((total/nMarcas)*i);
+    const pos = (m/total)*100;
+    // Las de los extremos se anclan al borde para no salirse del lienzo.
+    const t = i===0 ? 'left:0;transform:none'
+            : i===nMarcas ? 'right:0;left:auto;transform:none'
+            : `left:${pos.toFixed(2)}%`;
+    marcas.push(`<span class="wk-tick" style="${t}">${m}′</span>`);
   }
 
-  // Eje Y: dos etiquetas de ritmo (rapido arriba, lento abajo)
-  const yTop = padT + gH*0.12, yBot = padT + gH*0.88;
-  const pTop = pFast + (pSlow-pFast)*0.12, pBot = pFast + (pSlow-pFast)*0.88;
-  svg += `<text x="2" y="${(yTop+3).toFixed(1)}" class="wk-axis">${paceLbl(pTop)}</text>`;
-  svg += `<text x="2" y="${(yBot+3).toFixed(1)}" class="wk-axis">${paceLbl(pBot)}</text>`;
-
-  // Eje X: linea base + marcas de tiempo
-  svg += `<line x1="${padL}" y1="${padT+gH}" x2="${W-padR}" y2="${padT+gH}" class="wk-base"/>`;
-  const marcas = total <= 30 ? 4 : total <= 60 ? 5 : 6;
-  for(let i=0;i<=marcas;i++){
-    const m = Math.round((total/marcas)*i);
-    svg += `<text x="${x(m).toFixed(1)}" y="${H-3}" class="wk-axis wk-axis-x">${m}′</text>`;
-  }
-  svg += `</svg>`;
-
-  // Leyenda de los tipos presentes
   const tipos = [...new Set(pasos.map(p=>p.tipo))];
-  const NOM = { calentamiento:'Calent.', rampa:'Rampa', trabajo:'Trabajo',
-                recuperacion:'Recup.', enfriamiento:'Enfri.' };
   const leg = tipos.map(t=>
-    `<span class="wk-leg"><i style="background:${PASO_COLOR[t]||'var(--muted)'}"></i>${NOM[t]||t}</span>`
+    `<span class="wk-leg"><i style="background:${PASO_COLOR[t]||'var(--muted)'}"></i>${NOM_PASO[t]||t}</span>`
   ).join('');
 
-  return `<div class="wk-chart-wrap">${svg}<div class="wk-legend">${leg}</div></div>`;
+  return `<div class="wk-chart-wrap">
+    <div class="wk-plot">
+      <div class="wk-yaxis">
+        <span>${paceLbl(pFast + (pSlow-pFast)*0.08)}</span>
+        <span>${paceLbl(pSlow - (pSlow-pFast)*0.06)}</span>
+      </div>
+      <div class="wk-right">
+        <div class="wk-bars">${barras}</div>
+        <div class="wk-ticks">${marcas.join('')}</div>
+      </div>
+    </div>
+    <div class="wk-legend">${leg}</div>
+  </div>`;
 }
+const NOM_PASO = { calentamiento:'Calent.', rampa:'Rampa', trabajo:'Trabajo',
+                   recuperacion:'Recup.', enfriamiento:'Enfri.', test:'Test' };
 
 
 /**
@@ -1925,7 +2432,11 @@ async function renderFranjaPlan(){
 const CE_FAM_COLOR = { facil:'#3ecf8e', largo:'#B8FF2E', tempo:'#e0a83a', intervalos:'#e05c4c', cuestas:'#c98bdb', test:'#B8FF2E' };
 const CE_ACCENT = '#B8FF2E';
 let ceEstado = { plantilla:'a', foto:null, datos:null };
-const CE_LOGO = '<svg width="46" height="46" viewBox="0 0 72 72" fill="none"><path d="M12 45A24 24 0 0 1 60 45" stroke="rgba(255,255,255,.20)" stroke-width="9" stroke-linecap="round"/><path d="M12 45A24 24 0 0 1 43.4 22.2" stroke="#B8FF2E" stroke-width="9" stroke-linecap="round"/><circle cx="36" cy="45" r="5" fill="#B8FF2E"/></svg>';
+// El arco volt estaba dibujado a mano como un trozo de arco que EMPIEZA en
+// y=45 mientras la pista empieza en y=48: los dos trazos no se solapaban y en
+// la tarjeta de compartir el logo salía partido. Ahora es el mismo arco
+// completo recortado con dasharray, igual que el logo de la barra.
+const CE_LOGO = '<svg width="46" height="46" viewBox="0 0 72 72" fill="none"><path d="M12 48A24 24 0 0 1 60 48" stroke="rgba(255,255,255,.20)" stroke-width="9" stroke-linecap="round"/><path d="M12 48A24 24 0 0 1 60 48" stroke="#B8FF2E" stroke-width="9" stroke-linecap="round" stroke-dasharray="75.4" stroke-dashoffset="21.1"/><circle cx="36" cy="48" r="5" fill="#B8FF2E"/></svg>';
 function ceEsc(t){ return String(t==null?'':t).replace(/[&<>"]/g, function(c){ return {'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]; }); }
 function ceFoto(){
   if(ceEstado.foto) return '<img class="ce-photo" src="'+ceEstado.foto+'" alt=""/>';
@@ -2117,6 +2628,8 @@ window.openSesion = async (fecha)=>{
     </div>
 
     ${graficaEntrenoSVG(d.bloques)}
+
+    ${zonasRitmoHTML(d.zona)}
 
     <div class="sh-block"><div class="sh-block-lbl">Calentamiento</div><div class="sh-block-txt">${d.estructura?.calentamiento||'—'}</div></div>
     <div class="sh-block"><div class="sh-block-lbl">Ejecución</div><div class="sh-block-txt">${d.estructura?.ejecucion||'—'}</div></div>
@@ -2439,6 +2952,18 @@ function graficaPMC(pmc){
   const hoy = pmc[n-1];
   const primero = pmc[0];
 
+  // Rejilla horizontal con sus valores. Sin referencias numéricas las curvas
+  // eran una forma bonita de la que no se podía leer nada.
+  const pasosY = [0, 0.25, 0.5, 0.75, 1];
+  const grid = pasosY.map(f=>{
+    const yy = (H - pad) - f*(H - pad*2);
+    return `<line x1="${pad}" y1="${yy.toFixed(1)}" x2="${W-pad}" y2="${yy.toFixed(1)}"
+                  stroke="var(--line)" stroke-width="0.5" vector-effect="non-scaling-stroke"/>`;
+  }).join('');
+  const etiquetasY = pasosY.slice(1).reverse().map(f=>
+    `<span style="bottom:${(f*100).toFixed(0)}%">${Math.round(maxCarga*f)}</span>`
+  ).join('');
+
   return `
     <div class="pmc-wrap">
       <div class="pmc-legend">
@@ -2446,17 +2971,21 @@ function graficaPMC(pmc){
         <span><i style="background:#e07a3a"></i>Fatiga reciente</span>
         <span><i class="pmc-area"></i>Recuperación</span>
       </div>
-      <svg class="pmc-chart" viewBox="0 0 ${W} ${H}" preserveAspectRatio="none" role="img"
-           aria-label="Evolución de tu carga en 90 días">
-        <path d="${areaTsb(true)}"  fill="var(--good)" fill-opacity="0.16"/>
-        <path d="${areaTsb(false)}" fill="#c0392b" fill-opacity="0.16"/>
-        <line x1="${pad}" y1="${yCero.toFixed(1)}" x2="${W-pad}" y2="${yCero.toFixed(1)}"
-              stroke="var(--line2)" stroke-width="0.5" stroke-dasharray="2 3"/>
-        <path d="${linea(atls, yCarga)}" fill="none" stroke="#e07a3a" stroke-width="1.3"
-              stroke-linejoin="round" stroke-opacity="0.9" vector-effect="non-scaling-stroke"/>
-        <path d="${linea(ctls, yCarga)}" fill="none" stroke="var(--accent)" stroke-width="2"
-              stroke-linejoin="round" vector-effect="non-scaling-stroke"/>
-      </svg>
+      <div class="pmc-plot">
+        <div class="pmc-yaxis">${etiquetasY}</div>
+        <svg class="pmc-chart" viewBox="0 0 ${W} ${H}" preserveAspectRatio="none" role="img"
+             aria-label="Evolución de tu carga en 90 días">
+          ${grid}
+          <path d="${areaTsb(true)}"  fill="var(--good)" fill-opacity="0.16"/>
+          <path d="${areaTsb(false)}" fill="#c0392b" fill-opacity="0.16"/>
+          <line x1="${pad}" y1="${yCero.toFixed(1)}" x2="${W-pad}" y2="${yCero.toFixed(1)}"
+                stroke="var(--line2)" stroke-width="0.5" stroke-dasharray="2 3" vector-effect="non-scaling-stroke"/>
+          <path d="${linea(atls, yCarga)}" fill="none" stroke="#e07a3a" stroke-width="1.3"
+                stroke-linejoin="round" stroke-opacity="0.9" vector-effect="non-scaling-stroke"/>
+          <path d="${linea(ctls, yCarga)}" fill="none" stroke="var(--accent)" stroke-width="2"
+                stroke-linejoin="round" vector-effect="non-scaling-stroke"/>
+        </svg>
+      </div>
       <div class="pmc-axis">
         <span>${fechaCorta(primero.day)}</span>
         <span>hoy</span>
@@ -2643,6 +3172,43 @@ const FAM_LABEL = {
   intervalos:"Intervalos VO2", cuestas:"Cuestas", descanso:"Descanso" };
 const DAY_ES = { MO:"Lun", TU:"Mar", WE:"Mié", TH:"Jue", FR:"Vie", SA:"Sáb", SU:"Dom" };
 
+/**
+ * Tabla de zonas de ritmo, calculada desde el ETP del atleta.
+ *
+ * Los multiplicadores son sobre el ritmo umbral en seg/km: más alto = más
+ * lento. Sin ETP no se dibuja nada — inventar rangos sería peor que no
+ * mostrarlos.
+ */
+const ZONAS_RITMO = [
+  { id:'Z1', lbl:'Suave',    desde:null,  hasta:1.18, color:'var(--paso-recuperacion)', barra:22 },
+  { id:'Z2', lbl:'Aeróbico', desde:1.18,  hasta:1.08, color:'var(--paso-enfriamiento)', barra:44 },
+  { id:'Z3', lbl:'Tempo',    desde:1.08,  hasta:1.015,color:'var(--paso-calentamiento)',barra:62 },
+  { id:'Z4', lbl:'Umbral',   desde:1.015, hasta:0.96, color:'var(--paso-trabajo)',      barra:80 },
+  { id:'Z5', lbl:'VO₂ máx',  desde:0.96,  hasta:null, color:'var(--danger)',            barra:100 },
+];
+function zonasRitmoHTML(zonaActiva){
+  const etp = (window._planData && (window._planData.etpSegPorKm || window._planData.umbralSegPorKm)) || null;
+  if(!etp) return '';
+  const p = (m)=> fmtPaceSeg(Math.round(etp*m)) || '—';
+  const filas = ZONAS_RITMO.map(z=>{
+    const rango = z.desde === null ? `> ${p(z.hasta)}`
+      : z.hasta === null ? `< ${p(z.desde)}`
+      : `${p(z.desde)} – ${p(z.hasta)}`;
+    const on = zonaActiva && String(zonaActiva).toUpperCase().includes(z.id) ? ' on' : '';
+    return `<div class="zr-row${on}">
+      <span class="zr-id" style="color:${z.color};border:1px solid ${z.color}">${z.id}</span>
+      <span class="zr-name">${z.lbl}</span>
+      <span class="zr-rango">${rango}</span>
+      <span class="zr-bar"><i style="width:${z.barra}%;background:${z.color}"></i></span>
+    </div>`;
+  }).join('');
+  return `<div class="zr">
+    <div class="zr-lbl">Tus zonas de ritmo</div>
+    <div class="zr-sub">Calculadas con tu umbral actual · ${fmtPaceSeg(etp)}</div>
+    ${filas}
+  </div>`;
+}
+
 /** Formatea seg/km a "m:ss/km". */
 function fmtPaceSeg(seg){
   if(!seg || seg<=0) return null;
@@ -2795,6 +3361,70 @@ const ACCION_LBL = {
 };
 
 /** Pinta la tarjeta de Disponibilidad para entrenar. */
+function renderResumenSemana(){
+  const card = document.getElementById('resumen-semana');
+  if(!card) return;
+  const ses = window._sesiones || [];
+  if(!ses.length){ card.style.display='none'; return; }
+  // Semana lun-dom que contiene hoy
+  const hoy = new Date();
+  const dow = (hoy.getDay()+6)%7; // 0=lunes
+  const lunes = new Date(hoy); lunes.setDate(hoy.getDate()-dow); lunes.setHours(0,0,0,0);
+  const domingo = new Date(lunes); domingo.setDate(lunes.getDate()+6); domingo.setHours(23,59,59,999);
+  const dela = ses.filter(x=>{ const f=new Date(x.fecha+'T12:00:00'); return f>=lunes && f<=domingo; });
+  const planeadas = dela.filter(x=>x.familia!=='descanso').length;
+  const hechas = dela.filter(x=>x.estado==='ejecutada').length;
+  const segTotal = dela.reduce((a,x)=> a + (x.estado==='ejecutada' && x.ejecucion ? (x.ejecucion.movingTimeS||0) : 0), 0);
+  const h = Math.floor(segTotal/3600), m = Math.round((segTotal%3600)/60);
+  const tiempo = h>0 ? `${h}h ${m}m` : `${m}m`;
+  const pct = planeadas>0 ? Math.round(100*hechas/planeadas) : 0;
+
+  // Tira lun-dom: un hueco por día, con su letra. Antes solo se veía el
+  // contador y no se sabía en qué días caen los entrenos.
+  const LETRAS = ['L','M','X','J','V','S','D'];
+  const hoyISO = new Date().toISOString().slice(0,10);
+  const tira = LETRAS.map((letra, i) => {
+    const dia = new Date(lunes); dia.setDate(lunes.getDate()+i);
+    const iso = dia.toISOString().slice(0,10);
+    const s = dela.find(x => x.fecha === iso && x.familia !== 'descanso');
+    let alto = 7, color = 'var(--line2)', cls = 'descanso';
+    if(s){
+      cls = '';
+      if(s.estado === 'ejecutada'){ alto = 18; color = 'var(--accent-ink)'; }
+      else if(iso === hoyISO){ alto = 22; color = 'var(--accent-dim)'; }
+      else { alto = 18; color = 'var(--line2)'; }
+    }
+    return `<div class="rs-dia ${cls}"><i style="height:${alto}px;background:${color}"></i><b>${letra}</b></div>`;
+  }).join('');
+
+  // Carga acumulada: se suma sesión a sesión, por eso va con barra propia y
+  // no dentro del anillo (que mide entrenos hechos, otra cosa).
+  const cargaHecha = Math.round(dela.reduce((a,x)=> a + (x.estado==='ejecutada' ? (x.cargaEjecutada || x.ejecucion?.carga || 0) : 0), 0));
+  const cargaMeta  = Math.round(dela.reduce((a,x)=> a + (x.prescripcion?.carga || x.cargaPrevista || 0), 0));
+  const cargaPct   = cargaMeta > 0 ? Math.min(100, Math.round(100*cargaHecha/cargaMeta)) : 0;
+  // Si el motor aún no manda carga, la barra cede su sitio al cumplimiento.
+  const colCarga = cargaMeta > 0
+    ? `<div class="rs-col"><div class="rs-l">Carga</div><div class="rs-v" style="color:var(--accent-ink)">${cargaHecha} <small>/ ${cargaMeta}</small></div></div>`
+    : `<div class="rs-col"><div class="rs-l">Cumplimiento</div><div class="rs-v" style="color:var(--accent-ink)">${pct}<small>%</small></div></div>`;
+  const barra = cargaMeta > 0
+    ? `<div class="rs-carga-bar"><div class="rs-carga-fill" style="width:${cargaPct}%"></div></div>`
+    : `<div class="rs-carga-bar"><div class="rs-carga-fill" style="width:${pct}%"></div></div>`;
+
+  card.innerHTML = `
+    <div class="rs-lbl">Tu semana</div>
+    <div class="rs-card">
+      <div class="rs-dias">${tira}</div>
+      <div class="rs-stats">
+        <div class="rs-col"><div class="rs-l">Entrenos</div><div class="rs-v">${hechas} <small>/ ${planeadas}</small></div></div>
+        <div class="rs-sep"></div>
+        <div class="rs-col"><div class="rs-l">Tiempo</div><div class="rs-v">${tiempo}</div></div>
+        <div class="rs-sep"></div>
+        ${colCarga}
+      </div>
+      ${barra}
+    </div>`;
+  card.style.display='block';
+}
 function renderReadiness(plan){
   const card = document.getElementById('readiness-card');
   if(!card) return;
@@ -2807,16 +3437,24 @@ function renderReadiness(plan){
   const color = colorReadiness(v);
   const nota = plan.readinessRecomendacion || '';
 
+  // El medidor ES el logo: mismo arco (r=24, semicírculo) que el icono de
+  // marca, a tamaño grande. El número va DEBAJO: dentro del domo el trazo se
+  // le montaba encima y con tres cifras chocaba por los lados.
+  const circ = LOGO_ARCO;
+  const offset = circ * (1 - v/100);
   card.innerHTML = `
-    <div class="rd-hero">
-      <div class="glow"></div>
-      <div class="rd-top">
-        <div><div class="rd-k">Disponibilidad para entrenar</div><div class="rd-title">Qué puedes dar hoy</div></div>
-        <div class="rd-num" style="color:${color}">${v}<span>/100</span></div>
+    <div class="rd-compact">
+      <div class="rd-dial">
+        <svg viewBox="6 14 60 42" fill="none">
+          <path d="M12 48A24 24 0 0 1 60 48" stroke="var(--line2)" stroke-width="9" fill="none" stroke-linecap="round"/>
+          <path d="M12 48A24 24 0 0 1 60 48" stroke="${color}" stroke-width="9" fill="none" stroke-linecap="round" stroke-dasharray="${circ.toFixed(1)}" stroke-dashoffset="${offset.toFixed(1)}"/>
+          <circle cx="36" cy="48" r="4.5" fill="${color}"/>
+        </svg>
       </div>
-      <div class="rd-bar"><div class="rd-fill" style="width:${v}%;background:${color}"></div></div>
-      <div class="rd-verdict" style="color:${color}">● ${readinessVerdict(v)}</div>
-      ${nota?`<div class="rd-note">${nota}</div>`:''}
+      <div class="rd-c-num" style="color:${color}">${v}<span>/100</span></div>
+      <div class="rd-c-lbl">Disponibilidad para entrenar</div>
+      <div class="rd-c-verdict" style="color:${color}">● ${readinessVerdict(v)}</div>
+      ${nota?`<div class="rd-c-note">${nota}</div>`:''}
     </div>`;
   card.style.display='block';
 }
@@ -3161,8 +3799,16 @@ function kmEstimados(prescripcion){
   if(!pasos.length) return null;
   let metros = 0;
   for(const p of pasos){
-    if(!p.pace || p.pace <= 0) continue;
-    metros += (p.dur * 60) / p.pace * 1000;   // dur en min, pace en s/km
+    let pace = p.pace;
+    // Los pasos sin ritmo (calentamiento y enfriamiento del test) se saltaban
+    // por completo: un test de 55' salía como "3.2 km", solo el bloque duro.
+    // Ahora se estiman a ritmo suave desde el ETP del atleta.
+    if(!pace || pace <= 0){
+      const etp = (window._planData && (window._planData.etpSegPorKm || window._planData.umbralSegPorKm)) || null;
+      if(!etp) continue;
+      pace = etp * 1.22;   // Z2 bajo: lo que se corre al calentar o enfriar
+    }
+    metros += (p.dur * 60) / pace * 1000;   // dur en min, pace en s/km
   }
   return metros > 0 ? Math.round(metros/1000 * 10) / 10 : null;
 }

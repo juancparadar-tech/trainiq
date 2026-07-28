@@ -120,3 +120,47 @@ export function hrRestMedia(data: WellnessDay[], nDias = 14): number | null {
 
 function num(x: number | null | undefined): number { return typeof x === "number" && !Number.isNaN(x) ? x : 0; }
 function round1(n: number): number { return Math.round(n * 10) / 10; }
+
+
+/**
+ * Lee el umbral de carrera que Intervals.icu calcula/almacena para el atleta.
+ * Fuente para el Bias Vote (punto 5): es un voto externo, NUNCA reemplaza el ETP.
+ *
+ * El endpoint /athlete/{id} devuelve sportSettings[]; el bloque de carrera
+ * (types incluye "Run") trae threshold_pace en METROS/SEGUNDO (a pesar de que
+ * pace_units diga MINS_KM — ese campo es solo el formato de display).
+ *
+ * @returns umbral en s/km, o null si Intervals no tiene un umbral de carrera.
+ */
+export async function umbralCarreraIntervals(
+  cred: IntervalsCred,
+  fetchFn: typeof fetch = fetch,
+): Promise<number | null> {
+  if (!cred?.apiKey || !cred?.athleteId) return null;
+
+  const auth = Buffer.from("API_KEY:" + cred.apiKey).toString("base64");
+  const url = "https://intervals.icu/api/v1/athlete/" + cred.athleteId;
+
+  let resp: Response;
+  try {
+    resp = await fetchFn(url, { headers: { Authorization: "Basic " + auth } });
+  } catch {
+    return null; // el voto es opcional: si falla, no bloquea el estado
+  }
+  if (!resp.ok) return null;
+
+  let data: any;
+  try { data = await resp.json(); } catch { return null; }
+
+  const settings = Array.isArray(data?.sportSettings) ? data.sportSettings : [];
+  // El bloque de carrera: types incluye "Run".
+  const run = settings.find((ss: any) =>
+    Array.isArray(ss?.types) && ss.types.includes("Run"));
+  if (!run) return null;
+
+  const mps = run.threshold_pace; // metros/segundo
+  if (typeof mps !== "number" || mps <= 0) return null;
+
+  // m/s -> s/km:  1000 m / (mps m/s) = s por km
+  return Math.round(1000 / mps);
+}
