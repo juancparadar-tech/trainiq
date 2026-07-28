@@ -116,8 +116,7 @@ async function traerYCalcular(uid: string) {
   const acts = [];
   let fcmaxObs = 0;
   for (const r of raw) {
-    const alt = await activityMeanAltitude(tokens.access_token, r.id);
-    acts.push(normalizeStravaActivity(r, alt));
+    acts.push(normalizeStravaActivity(r, null));
     const hr = (r as any).max_heartrate;
     if (typeof hr === "number" && hr > fcmaxObs) fcmaxObs = hr;
   }
