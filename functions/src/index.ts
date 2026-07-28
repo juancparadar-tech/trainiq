@@ -193,9 +193,18 @@ async function calcularETPDelAtleta(
   const seleccion = candidatas.slice(0, 40);
 
   const conStream: ActividadConStream[] = [];
-  for (const c of seleccion) {
-    const st = await activityHrVelStream(token, c.id);
-    if (st) conStream.push({ id: c.id, day: c.day, stream: st });
+  const LOTE_STREAMS = 6;
+  for (let i = 0; i < seleccion.length; i += LOTE_STREAMS) {
+    const lote = seleccion.slice(i, i + LOTE_STREAMS);
+    const resultados = await Promise.all(
+      lote.map((c) =>
+        activityHrVelStream(token, c.id)
+          .then((st) => ({ c, st }))
+          .catch(() => ({ c, st: null }))),
+    );
+    for (const { c, st } of resultados) {
+      if (st) conStream.push({ id: c.id, day: c.day, stream: st });
+    }
   }
 
   const est = calcularETP(conStream, fcMax, hoyMs);
