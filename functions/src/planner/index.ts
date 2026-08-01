@@ -19,6 +19,9 @@ const DOW: DiaSemana[] = ["MO", "TU", "WE", "TH", "FR", "SA", "SU"];
 export interface PlanConfig {
   objetivo: Objetivo;
   disponibilidad: { diasEntreno: DiaSemana[]; diaLargo: DiaSemana; minPorSesion: number };
+  /** Modo de entrenamiento. Ausente = "motor" (el motor prescribe).
+   *  "coach_externo" = un coach humano prescribe; el motor observa, no prescribe. */
+  modoEntrenamiento?: "motor" | "coach_externo";
 }
 
 export interface Zonas { Z1:[number,number]; Z2:[number,number]; Z3:[number,number]; Z4:[number,number]; Z5:[number,number]; }
@@ -32,6 +35,10 @@ export type TipoPaso = "calentamiento" | "trabajo" | "recuperacion" | "enfriamie
 export interface Paso {
   tipo: TipoPaso;
   durMin: number;
+  /** Si el paso se mide por DISTANCIA (km) en vez de tiempo. Aditivo: si viene,
+   *  format.ts genera "Xkm ritmo/km Pace" (sintaxis validada en Garmin Fr965);
+   *  si no viene, se usa durMin como hasta ahora. durMin queda como estimación. */
+  distKm?: number;
   // ritmo en seg/km: min = más lento (número mayor), max = más rápido (número menor)
   paceMinSegKm?: number;
   paceMaxSegKm?: number;

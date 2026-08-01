@@ -82,7 +82,11 @@ export function construirSesiones(
 
       const prev = existentes.get(fecha);
       // Si ya se ejecutó (aunque sea "hoy"), tampoco se sobrescribe.
-      if (prev && prev.estado === "ejecutada") { omitidas.push(fecha); continue; }
+      // No se sobrescribe: ni lo ya ejecutado, ni lo que puso un coach externo.
+      // (Las sesiones del coach son la fuente de verdad de su plan; el motor no las toca.)
+      if (prev && (prev.estado === "ejecutada" || prev.origen === "coach_externo")) {
+        omitidas.push(fecha); continue;
+      }
 
       const esDescanso = d.familia === "descanso";
       // NORMALIZAR: Firestore RECHAZA `undefined` (a diferencia de null).

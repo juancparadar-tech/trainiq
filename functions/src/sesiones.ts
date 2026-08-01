@@ -178,6 +178,14 @@ export interface Sesion {
   generadaEn: number;           // epoch ms
   /** Si se regeneró, cuándo. Las pasadas nunca se regeneran. */
   regeneradaEn: number | null;
+  /** Origen de la sesion. Ausente = "motor". "coach_externo" = la puso un
+   *  coach humano; el motor NO la regenera (ver construirSesiones). */
+  origen?: "motor" | "coach_externo";
+  /** Quien la cargo (uid del atleta) y cuando, para sesiones del coach. */
+  puestaPor?: string;
+  puestaEn?: number;
+  /** Marca de fuente externa para la narrativa ("puesto por tu coach"). */
+  fuenteExterna?: "coach";
 }
 
 /**

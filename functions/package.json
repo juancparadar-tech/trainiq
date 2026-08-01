@@ -2,7 +2,7 @@
   "name": "trainiq-functions",
   "version": "0.1.0",
   "engines": {
-    "node": "20"
+    "node": "22"
   },
   "main": "lib/index.js",
   "scripts": {

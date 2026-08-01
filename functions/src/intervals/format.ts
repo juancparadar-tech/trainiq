@@ -56,7 +56,11 @@ function esperaLap(familia: Familia, tipo: Paso["tipo"]): boolean {
 /** Una línea de paso en sintaxis validada. */
 function stepLine(p: Paso, familia: Familia): string {
   const kw = keyword(p.tipo);
-  const dur = fmtDur(p.durMin);
+  // Eje de medida: distancia si el paso la trae (validado en reloj: "3km ..."),
+  // si no, tiempo como siempre. La sintaxis de pace en distancia lleva "/km".
+  const porDist = typeof p.distKm === "number" && p.distKm > 0;
+  const dur = porDist ? `${p.distKm}km` : fmtDur(p.durMin);
+  const paceSuf = porDist ? "/km" : "";
   const lap = esperaLap(familia, p.tipo) ? "Press lap " : "";
   const min = p.paceMinSegKm, max = p.paceMaxSegKm;
 
@@ -71,10 +75,10 @@ function stepLine(p: Paso, familia: Familia): string {
 
   if (min && max && min !== max) {
     // rango: lento(min, seg mayor)-rápido(max, seg menor) → "6:47-6:17"
-    return `- ${lap}${dur} ${kw} ${fmtPaceSeg(min)}-${fmtPaceSeg(max)} Pace`;
+    return `- ${lap}${dur} ${kw} ${fmtPaceSeg(min)}-${fmtPaceSeg(max)}${paceSuf} Pace`;
   }
   const pv = min || max;
-  if (pv) return `- ${lap}${dur} ${kw} ${fmtPaceSeg(pv)} Pace`;
+  if (pv) return `- ${lap}${dur} ${kw} ${fmtPaceSeg(pv)}${paceSuf} Pace`;
 
   // sin pace → fallback HR por tipo
   const hz = p.tipo === "trabajo" ? "Z4" : p.tipo === "recuperacion" ? "Z1" : "Z2";

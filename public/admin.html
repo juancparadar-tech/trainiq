@@ -1,0 +1,1986 @@
+<!doctype html>
+<html lang="es" data-theme="dark">
+<head>
+<meta charset="utf-8"/>
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover"/>
+<title>Threshold · Consola</title>
+<meta name="robots" content="noindex,nofollow"/>
+<link rel="icon" href="/favicon.svg?v=3" type="image/svg+xml"/>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Space+Grotesk:wght@500;700;800&family=Instrument+Sans:wght@400;500;600;700&family=Space+Mono:wght@400;700&display=swap" rel="stylesheet">
+<meta name="theme-color" content="#0a0a0b"/>
+<style>
+*,*::before,*::after{box-sizing:border-box;margin:0;padding:0}
+/* La consola es SOLO oscura: es una herramienta de monitorización que se mira
+   de reojo mientras pasan cosas, y el contraste alto ayuda a barrer datos.
+   Los tokens son los mismos de la app para que el salto no desoriente. */
+:root{
+  --bg:#0a0a0b;--surface:#141614;--surface2:#1c1e1b;--surface3:#232622;
+  --text:#f4f5f2;--muted:#a1a1a8;--faint:#868c84;
+  --line:#262922;--line2:#33372f;
+  --accent:#B8FF2E;--accent-dim:rgba(184,255,46,.14);--on-accent:#0B0C0E;
+  --good:#3ecf8e;--good-dim:rgba(62,207,142,.14);
+  --warn:#e0a83a;--warn-dim:rgba(224,168,58,.14);
+  --danger:#e05c4c;--danger-dim:rgba(224,92,76,.14);
+  --info:#6f56e0;--info-dim:rgba(111,86,224,.16);
+  /* Colores de serie de las graficas. Como tokens y no literales: en tema
+     claro el volt sobre blanco es invisible. */
+  --c-ctl:#B8FF2E;--c-atl:#e07a3a;--c-tsb:#6f56e0;
+  --c-sueno:#6f56e0;--c-calidad:#a99bf0;--c-hrv:#3ecf8e;--c-rhr:#e07a3a;
+  --c-z1:#4a6fa5;--c-z2:#3ecf8e;--c-z3:#B8FF2E;--c-z4:#e0a83a;--c-z5:#e05c4c;
+  --logo-pista:rgba(255,255,255,.18);--logo-arco:#B8FF2E;
+  --r:18px;--r-md:12px;--r-sm:8px;--tr:.18s ease;
+}
+/* Tema claro. Los tokens cambian de valor, no de nombre, asi que ningun
+   componente necesita saber en que tema esta. */
+html[data-tema="claro"]{
+  --bg:#f6f7f4;--surface:#ffffff;--surface2:#f0f2ec;--surface3:#e6e9e0;
+  --text:#14170f;--muted:#5c6155;--faint:#858a7c;
+  --line:#e0e3d8;--line2:#cdd2c2;
+  --accent:#5b9e00;--accent-dim:rgba(91,158,0,.13);--on-accent:#ffffff;
+  --good:#1e9b63;--good-dim:rgba(30,155,99,.13);
+  --warn:#a8741a;--warn-dim:rgba(168,116,26,.13);
+  --danger:#c0392b;--danger-dim:rgba(192,57,43,.11);
+  --info:#5240b8;--info-dim:rgba(82,64,184,.12);
+  --c-ctl:#4d8600;--c-atl:#c25f16;--c-tsb:#5240b8;
+  --c-sueno:#5240b8;--c-calidad:#7d68d6;--c-hrv:#0f8a53;--c-rhr:#c25f16;
+  --c-z1:#3a5a8a;--c-z2:#0f8a53;--c-z3:#4d8600;--c-z4:#a8741a;--c-z5:#c0392b;
+  --logo-pista:rgba(20,23,15,.13);--logo-arco:#4d8600;
+}
+html[data-tema="claro"] .top{background:rgba(246,247,244,.9)}
+html[data-tema="claro"] a:hover{color:#3f7000}
+html[data-tema="claro"] .scrim{background:rgba(20,23,15,.45)}
+html[data-tema="claro"] .sh{background:rgba(20,23,15,.6)}
+/* Las rejillas de las graficas son blancas sobre oscuro; en claro se invierten. */
+html[data-tema="claro"] .tray svg line[stroke^="rgba(255"],
+html[data-tema="claro"] .cond-c svg line[stroke^="rgba(255"]{stroke:rgba(20,23,15,.12)}
+body{background:var(--bg);color:var(--text);font-family:'Instrument Sans',system-ui,sans-serif;
+  font-size:14px;line-height:1.5;-webkit-font-smoothing:antialiased;min-height:100vh}
+a{color:var(--accent);text-decoration:none}
+a:hover{color:#cfff6b}
+button{font-family:inherit}
+.mono{font-family:'Space Mono',monospace}
+.num{font-variant-numeric:tabular-nums}
+
+/* ---------- Barra superior ---------- */
+.top{position:sticky;top:0;z-index:20;display:flex;align-items:center;gap:14px;
+  padding:14px 22px;background:rgba(10,10,11,.88);backdrop-filter:blur(12px);
+  border-bottom:1px solid var(--line)}
+.brand{display:flex;align-items:center;gap:10px;flex-shrink:0}
+.brand-mark{width:30px;height:30px;border-radius:9px;background:var(--surface2);
+  display:grid;place-items:center;border:1px solid var(--line)}
+.brand-txt{font-family:'Space Grotesk',sans-serif;font-size:15px;font-weight:800;letter-spacing:-.3px}
+.brand-txt span{color:var(--faint);font-weight:600;font-size:11px;letter-spacing:.12em;
+  text-transform:uppercase;display:block;line-height:1.3}
+.top-sp{flex:1}
+.top-meta{font-size:11px;color:var(--faint);text-align:right;line-height:1.4}
+.top-meta b{color:var(--muted);font-weight:600}
+
+.btn{border:1px solid var(--line2);background:var(--surface2);color:var(--text);
+  font-size:12.5px;font-weight:700;padding:8px 14px;border-radius:10px;cursor:pointer;
+  transition:background var(--tr),border-color var(--tr);min-height:38px;white-space:nowrap}
+.btn:hover{background:var(--surface3);border-color:var(--faint)}
+.btn:disabled{opacity:.45;cursor:default}
+.btn-primary{background:var(--accent);color:var(--on-accent);border-color:var(--accent)}
+.btn-primary:hover{background:#c4ff4a;border-color:#c4ff4a}
+.btn-danger{color:var(--danger);border-color:rgba(224,92,76,.4)}
+.btn-danger:hover{background:var(--danger-dim)}
+.btn-sm{padding:5px 10px;min-height:30px;font-size:11.5px;border-radius:8px}
+
+/* ---------- Puerta ---------- */
+.gate{min-height:100vh;display:grid;place-items:center;padding:40px 20px}
+.gate-card{width:100%;max-width:400px;background:var(--surface);border:1px solid var(--line);
+  border-radius:var(--r);padding:36px 30px;text-align:center}
+.gate-card h1{font-family:'Space Grotesk',sans-serif;font-size:24px;font-weight:800;
+  letter-spacing:-.5px;margin:18px 0 6px}
+.gate-card p{font-size:13.5px;color:var(--muted);line-height:1.6;margin-bottom:24px}
+.gate-card .btn{width:100%}
+.gate-err{margin-top:16px;font-size:12.5px;color:var(--danger);line-height:1.5}
+
+/* ---------- Layout ---------- */
+.wrap{max-width:1500px;margin:0 auto;padding:24px 22px 70px}
+.seclbl{font-family:'Space Grotesk',sans-serif;font-size:11px;font-weight:700;
+  letter-spacing:.11em;text-transform:uppercase;color:var(--faint);margin:30px 0 12px;
+  display:flex;align-items:center;gap:10px}
+.seclbl:first-child{margin-top:0}
+.seclbl .cnt{background:var(--surface2);color:var(--muted);border-radius:20px;
+  padding:2px 8px;font-size:10px;letter-spacing:0}
+
+/* ---------- Métricas ---------- */
+.kpis{display:grid;grid-template-columns:repeat(auto-fit,minmax(132px,1fr));gap:10px}
+.kpi{background:var(--surface);border:1px solid var(--line);border-radius:var(--r-md);
+  padding:14px 15px}
+.kpi-v{font-family:'Space Grotesk',sans-serif;font-size:26px;font-weight:800;
+  line-height:1;letter-spacing:-.6px;font-variant-numeric:tabular-nums}
+.kpi-l{font-size:11px;color:var(--faint);margin-top:6px;font-weight:600}
+.kpi-s{font-size:10.5px;color:var(--muted);margin-top:3px}
+
+/* ---------- Embudo de activación ---------- */
+/* Barras horizontales y no un gráfico de embudo real: lo que importa es la
+   CAÍDA entre dos etapas consecutivas, y eso se lee mejor comparando largos
+   alineados a la izquierda que en un trapecio. */
+.fun{background:var(--surface);border:1px solid var(--line);border-radius:var(--r-md);
+  padding:16px 18px;display:flex;flex-direction:column;gap:13px}
+.fun-row{display:grid;grid-template-columns:118px 1fr auto;gap:12px;align-items:center}
+.fun-et{font-size:12px;font-weight:700}
+.fun-et small{display:block;font-size:10px;color:var(--faint);font-weight:500;margin-top:1px}
+.fun-bar{height:22px;background:var(--surface2);border-radius:6px;overflow:hidden;position:relative}
+.fun-bar i{display:block;height:100%;background:var(--accent);border-radius:6px;
+  transition:width .4s cubic-bezier(.4,0,.2,1)}
+.fun-n{font-family:'Space Grotesk',sans-serif;font-size:16px;font-weight:800;
+  font-variant-numeric:tabular-nums;min-width:60px;text-align:right}
+.fun-n small{font-size:10.5px;color:var(--faint);font-weight:600;margin-left:5px}
+.fun-drop{grid-column:2/4;font-size:10.5px;color:var(--danger);margin-top:-7px;font-weight:600}
+
+/* ---------- Enlaces de invitación ---------- */
+.inv-new{background:var(--surface);border:1px solid var(--line);border-radius:var(--r-md);
+  padding:15px 16px;margin-bottom:10px;display:flex;gap:10px;align-items:flex-end;flex-wrap:wrap}
+.fld{display:flex;flex-direction:column;gap:5px}
+.fld label{font-size:10.5px;font-weight:700;letter-spacing:.05em;text-transform:uppercase;color:var(--faint)}
+.fld .inp{width:100%}
+.inv-row{display:flex;align-items:center;gap:13px;background:var(--surface);
+  border:1px solid var(--line);border-radius:var(--r-md);padding:12px 15px;flex-wrap:wrap}
+.inv-row.off{opacity:.5}
+.inv-tok{font-family:'Space Mono',monospace;font-size:14px;font-weight:700;color:var(--accent);
+  letter-spacing:.06em}
+.inv-meta{flex:1;min-width:170px;font-size:11.5px;color:var(--faint);line-height:1.45}
+.inv-meta b{color:var(--muted);font-weight:700}
+.inv-usos{font-size:11.5px;font-weight:700;font-variant-numeric:tabular-nums;white-space:nowrap}
+.inv-acc{display:flex;gap:6px;flex-shrink:0}
+.st{font-size:9.5px;font-weight:800;text-transform:uppercase;letter-spacing:.03em;
+  padding:2.5px 7px;border-radius:5px}
+.st.activa{background:var(--good-dim);color:var(--good)}
+.st.agotada{background:var(--surface3);color:var(--faint)}
+.st.caducada{background:var(--danger-dim);color:var(--danger)}
+
+/* ---------- Hoja de la imagen de invitación ---------- */
+.sh{position:fixed;inset:0;z-index:34;display:none;place-items:center;padding:24px 18px;
+  background:rgba(0,0,0,.72);overflow-y:auto}
+.sh.open{display:grid}
+.sh-card{width:100%;max-width:400px;background:var(--surface);border:1px solid var(--line);
+  border-radius:var(--r);padding:20px}
+.sh-top{display:flex;align-items:center;justify-content:space-between;margin-bottom:14px}
+.sh-t{font-family:'Space Grotesk',sans-serif;font-size:16px;font-weight:800}
+.sh-prev{width:100%;border-radius:12px;display:block;border:1px solid var(--line)}
+.sh-link{display:flex;gap:7px;margin:13px 0 4px}
+.sh-link .inp{flex:1;font-family:'Space Mono',monospace;font-size:12px}
+.sh-acc{display:flex;gap:8px;margin-top:12px}
+.sh-acc .btn{flex:1}
+
+/* ---------- Lista de espera ---------- */
+.wl{display:flex;flex-direction:column;gap:8px}
+.wl-row{display:flex;align-items:center;gap:14px;background:var(--surface);
+  border:1px solid var(--line);border-radius:var(--r-md);padding:13px 15px;flex-wrap:wrap}
+.wl-id{flex:1;min-width:200px}
+.wl-mail{font-size:13.5px;font-weight:700;word-break:break-all}
+.wl-sub{font-size:11.5px;color:var(--faint);margin-top:2px}
+.wl-motivo{flex:2;min-width:220px;font-size:12.5px;color:var(--muted);line-height:1.5;
+  border-left:2px solid var(--line2);padding-left:12px}
+.wl-motivo.vacio{color:var(--faint);font-style:italic;border-left-color:transparent}
+.wl-acc{display:flex;gap:7px;flex-shrink:0}
+.empty{background:var(--surface);border:1px dashed var(--line2);border-radius:var(--r-md);
+  padding:26px;text-align:center;font-size:13px;color:var(--faint)}
+
+/* ---------- Tabla de atletas ---------- */
+.tbl-tools{display:flex;gap:8px;align-items:center;margin-bottom:12px;flex-wrap:wrap}
+.inp{background:var(--surface2);border:1px solid var(--line);border-radius:10px;
+  padding:8px 12px;font-family:inherit;font-size:13px;color:var(--text);min-height:38px}
+.inp:focus{outline:none;border-color:var(--accent)}
+.inp::placeholder{color:var(--faint)}
+.segs{display:flex;gap:3px;background:var(--surface2);border-radius:10px;padding:3px}
+.segs button{border:none;background:transparent;color:var(--muted);font-size:12px;
+  font-weight:700;padding:6px 11px;border-radius:8px;cursor:pointer;min-height:32px}
+.segs button.on{background:var(--accent);color:var(--on-accent)}
+
+.tbl-scroll{background:var(--surface);border:1px solid var(--line);border-radius:var(--r-md);
+  overflow-x:auto}
+table{width:100%;border-collapse:collapse;font-size:12.5px}
+thead th{position:sticky;top:0;background:var(--surface2);text-align:left;
+  font-size:10px;font-weight:700;letter-spacing:.07em;text-transform:uppercase;
+  color:var(--faint);padding:11px 12px;white-space:nowrap;border-bottom:1px solid var(--line);
+  cursor:pointer;user-select:none}
+thead th:hover{color:var(--muted)}
+thead th.sorted{color:var(--accent)}
+tbody td{padding:11px 12px;border-bottom:1px solid var(--line);white-space:nowrap;
+  vertical-align:middle}
+tbody tr:last-child td{border-bottom:none}
+tbody tr{cursor:pointer;transition:background var(--tr)}
+tbody tr:hover{background:var(--surface2)}
+.t-atleta{max-width:210px;white-space:normal}
+.t-nom{font-weight:700;font-size:13px;line-height:1.3}
+.t-mail{font-size:11px;color:var(--faint);word-break:break-all;line-height:1.3}
+.t-right{text-align:right}
+td.t-right{font-variant-numeric:tabular-nums}
+
+.dot{display:inline-block;width:7px;height:7px;border-radius:50%;margin-right:5px;
+  vertical-align:1px}
+.dot.on{background:var(--good)}
+.dot.off{background:var(--line2)}
+
+/* Los chips de alerta llevan el color EN el fondo: en una tabla densa el texto
+   coloreado solo no salta lo suficiente. */
+.chips{display:flex;gap:4px;flex-wrap:wrap;max-width:230px;white-space:normal}
+.chip{font-size:9.5px;font-weight:800;letter-spacing:.02em;text-transform:uppercase;
+  padding:2.5px 6px;border-radius:5px;white-space:nowrap}
+.chip.d{background:var(--danger-dim);color:var(--danger)}
+.chip.w{background:var(--warn-dim);color:var(--warn)}
+.chip.i{background:var(--info-dim);color:#a99bf0}
+.chip.ok{background:var(--good-dim);color:var(--good)}
+
+/* Barra de adherencia: un número del 0-100% se lee mal en una columna;
+   la barra da la comparación entre atletas de un golpe de vista. */
+.adh{display:flex;align-items:center;gap:7px;justify-content:flex-end}
+.adh-bar{width:44px;height:5px;border-radius:3px;background:var(--line);overflow:hidden;flex-shrink:0}
+.adh-bar i{display:block;height:100%;border-radius:3px}
+
+/* ---------- Panel de detalle ---------- */
+.scrim{position:fixed;inset:0;background:rgba(0,0,0,.62);opacity:0;pointer-events:none;
+  transition:opacity var(--tr);z-index:30}
+.scrim.open{opacity:1;pointer-events:auto}
+.drawer{position:fixed;top:0;right:0;bottom:0;width:min(430px,100%);background:var(--surface);
+  border-left:1px solid var(--line);z-index:31;transform:translateX(100%);
+  transition:transform .26s cubic-bezier(.4,0,.2,1);overflow-y:auto;
+  padding:22px 22px calc(30px + env(safe-area-inset-bottom))}
+.drawer.open{transform:translateX(0)}
+.dr-top{display:flex;align-items:flex-start;justify-content:space-between;gap:12px;margin-bottom:18px}
+.dr-nom{font-family:'Space Grotesk',sans-serif;font-size:19px;font-weight:800;letter-spacing:-.4px}
+.dr-mail{font-size:12px;color:var(--faint);word-break:break-all;margin-top:3px}
+.dr-x{width:36px;height:36px;border-radius:10px;border:1px solid var(--line);
+  background:var(--surface2);color:var(--text);font-size:16px;cursor:pointer;flex-shrink:0}
+.dr-grid{display:grid;grid-template-columns:1fr 1fr 1fr;gap:8px;margin-bottom:18px}
+.dr-cell{background:var(--surface2);border-radius:var(--r-sm);padding:11px 10px;text-align:center}
+.dr-cell b{display:block;font-family:'Space Grotesk',sans-serif;font-size:18px;font-weight:800;
+  line-height:1;font-variant-numeric:tabular-nums}
+.dr-cell span{display:block;font-size:9.5px;color:var(--faint);margin-top:5px}
+.dr-lbl{font-size:10.5px;font-weight:700;letter-spacing:.09em;text-transform:uppercase;
+  color:var(--faint);margin:20px 0 9px}
+.dr-list{display:flex;flex-direction:column;gap:1px;background:var(--line);
+  border-radius:var(--r-sm);overflow:hidden}
+.dr-item{display:flex;justify-content:space-between;gap:12px;background:var(--surface2);
+  padding:10px 12px;font-size:12.5px}
+.dr-item span{color:var(--faint)}
+.dr-item b{font-weight:700;text-align:right;font-variant-numeric:tabular-nums}
+.dr-acc{display:flex;gap:8px;margin-top:22px}
+.dr-acc .btn{flex:1}
+
+
+
+/* ---------- Gráfica de condición (la misma que ve el atleta) ---------- */
+/* Portada de la app: base y fatiga arriba, recuperación y sueño como tiras
+   debajo, compartiendo eje X. Se replica tal cual para que cuando el coach y
+   el atleta hablen por teléfono estén mirando el mismo dibujo. */
+.pmc-wrap{background:var(--surface);border:1px solid var(--line);border-radius:var(--r-md);
+  padding:16px 18px 14px}
+.pmc-legend{display:flex;flex-wrap:wrap;gap:14px;font-size:10.5px;color:var(--muted);margin-bottom:10px}
+.pmc-legend i{display:inline-block;width:11px;height:2px;border-radius:2px;margin-right:6px;vertical-align:middle}
+.pmc-card{background:var(--surface2);border-radius:var(--r-sm);padding:12px 12px 10px}
+.pmc-plot{display:flex;align-items:stretch;gap:8px}
+.pmc-yaxis{position:relative;width:26px;flex-shrink:0;font-size:9.5px;margin:8px 0;
+  color:var(--faint);font-variant-numeric:tabular-nums}
+.pmc-yaxis span{position:absolute;right:0;transform:translateY(50%);line-height:1}
+/* En escritorio hay altura de sobra: el panel de carga sube de 150 a 210 para
+   que las tres series se separen. */
+.pmc-chart{flex:1;min-width:0;height:210px;display:block}
+.pmc-strip{flex:1;min-width:0;height:58px;display:block}
+.pmc-divider{height:1px;background:var(--line);margin:12px 0 0}
+.pmc-striplbl{display:flex;justify-content:space-between;align-items:baseline;font-size:9.5px;
+  color:var(--faint);margin:11px 0 2px;padding-left:34px}
+.pmc-striplbl b{font-size:10px;color:var(--muted);font-weight:700;letter-spacing:.03em;text-transform:uppercase}
+.pmc-bandnote{font-size:10.5px;color:var(--muted);margin:2px 0 5px;padding-left:34px}
+.pmc-axis{display:flex;justify-content:space-between;font-size:9.5px;color:var(--faint);
+  margin-top:7px;padding-left:34px;font-variant-numeric:tabular-nums}
+.pmc-now{display:flex;gap:9px;margin-top:13px}
+.pmc-now-item{flex:1;text-align:center;background:var(--surface2);border-radius:var(--r-sm);padding:10px 5px}
+.pmc-now-val{font-family:'Space Grotesk',sans-serif;font-size:21px;font-weight:800;line-height:1;
+  font-variant-numeric:tabular-nums}
+.pmc-now-lbl{font-size:9.5px;color:var(--faint);margin-top:5px}
+.pmc-read{font-size:12.5px;line-height:1.55;color:var(--muted);margin-top:13px}
+.pmc-read b{color:var(--text);font-weight:700}
+
+/* ---------- Semanas y condición ---------- */
+/* Barras agrupadas por semana: prescrito al lado de ejecutado. Apiladas se
+   perdería justo lo que se busca — el hueco entre lo pedido y lo hecho. */
+.sem{background:var(--surface);border:1px solid var(--line);border-radius:var(--r-md);padding:16px 18px}
+.sem-g{display:flex;align-items:flex-end;gap:10px;height:150px;padding-bottom:2px}
+.sem-c{flex:1;display:flex;flex-direction:column;align-items:center;gap:6px;min-width:0}
+.sem-par{width:100%;display:flex;align-items:flex-end;justify-content:center;gap:3px;height:124px}
+.sem-b{width:46%;max-width:26px;border-radius:4px 4px 0 0;min-height:2px;position:relative;
+  transition:height .35s cubic-bezier(.4,0,.2,1)}
+.sem-b.p{background:var(--line2)}
+.sem-b.e{background:var(--accent)}
+.sem-b.e.bajo{background:var(--danger)}
+.sem-b.e.alto{background:var(--warn)}
+.sem-x{font-family:'Space Mono',monospace;font-size:9.5px;color:var(--faint);white-space:nowrap}
+.sem-x b{display:block;color:var(--muted);font-size:10.5px;font-weight:700;
+  font-variant-numeric:tabular-nums}
+.sem-c.act .sem-x b{color:var(--accent)}
+
+/* Condición: cuatro series en miniatura. Una rejilla y no un panel apilado
+   porque se leen comparándolas — el sueño malo explica el HRV bajo. */
+.cond{display:grid;gap:8px;grid-template-columns:repeat(auto-fit,minmax(240px,1fr))}
+.cond-c{background:var(--surface);border:1px solid var(--line);border-radius:var(--r-md);padding:14px 16px}
+.cond-h{display:flex;align-items:baseline;justify-content:space-between;gap:10px;margin-bottom:10px}
+.cond-t{font-size:11px;font-weight:700;letter-spacing:.06em;text-transform:uppercase;color:var(--faint)}
+.cond-v{font-family:'Space Grotesk',sans-serif;font-size:19px;font-weight:800;
+  font-variant-numeric:tabular-nums;line-height:1}
+.cond-v small{font-size:11px;font-weight:600;color:var(--faint);margin-left:3px}
+.cond-c svg{width:100%;height:52px;display:block;overflow:visible}
+.cond-d{font-size:10.5px;color:var(--faint);margin-top:8px;line-height:1.45}
+.cond-d b{font-weight:700}
+
+/* ---------- Revisión del atleta (vista de coach) ---------- */
+/* Pantalla completa y no el drawer lateral: comparar prescrito con ejecutado
+   necesita ancho, y en 430px las dos columnas no caben sin partir cifras. */
+.rev{position:fixed;inset:0;z-index:36;background:var(--bg);overflow-y:auto;display:none}
+.rev.open{display:block}
+.rev-in{max-width:1180px;margin:0 auto;padding:20px 22px calc(50px + env(safe-area-inset-bottom))}
+.rev-head{position:sticky;top:0;z-index:2;background:var(--bg);
+  border-bottom:1px solid var(--line);margin:0 -22px 20px;padding:16px 22px;
+  display:flex;align-items:flex-start;gap:14px;flex-wrap:wrap}
+.rev-id{flex:1;min-width:200px}
+.rev-nom{font-family:'Space Grotesk',sans-serif;font-size:21px;font-weight:800;letter-spacing:-.5px}
+.rev-sub{font-size:12px;color:var(--faint);margin-top:3px}
+.rev-sub b{color:var(--muted);font-weight:700}
+.rev-per{display:flex;gap:4px;background:var(--surface2);border:1px solid var(--line);
+  border-radius:9px;padding:3px}
+.rev-per button{background:none;border:none;font-family:inherit;font-size:11.5px;font-weight:700;
+  color:var(--faint);padding:6px 11px;border-radius:6px;cursor:pointer;transition:var(--tr)}
+.rev-per button.on{background:var(--accent);color:var(--on-accent)}
+
+/* Señales: el diagnóstico va primero porque es la conclusión, no el dato. */
+.sig{display:flex;flex-direction:column;gap:8px;margin-bottom:6px}
+.sig-row{display:flex;gap:11px;align-items:flex-start;background:var(--surface);
+  border:1px solid var(--line);border-left:3px solid var(--line2);
+  border-radius:var(--r-md);padding:12px 15px;font-size:13px;line-height:1.5}
+.sig-row.mal{border-left-color:var(--danger);background:var(--danger-dim)}
+.sig-row.warn{border-left-color:var(--warn)}
+.sig-row.info{border-left-color:var(--good)}
+.sig-ic{font-family:'Space Mono',monospace;font-weight:700;font-size:12px;flex-shrink:0;
+  width:18px;text-align:center;margin-top:1px}
+.sig-row.mal .sig-ic{color:var(--danger)}
+.sig-row.warn .sig-ic{color:var(--warn)}
+.sig-row.info .sig-ic{color:var(--good)}
+
+/* Trayectoria: base, fatiga y frescura en el mismo eje que ve el atleta. */
+.tray{background:var(--surface);border:1px solid var(--line);border-radius:var(--r-md);padding:16px 18px}
+.tray svg{width:100%;height:190px;display:block;overflow:visible}
+.tray-leg{display:flex;gap:16px;flex-wrap:wrap;margin-top:12px;font-size:11px;color:var(--faint)}
+.tray-leg i{display:inline-block;width:16px;height:3px;border-radius:2px;margin-right:6px;
+  vertical-align:middle}
+
+/* Por familia: donde se ve si el motor falla en un tipo concreto de entreno. */
+.fam{display:grid;gap:8px;grid-template-columns:repeat(auto-fill,minmax(215px,1fr))}
+.fam-c{background:var(--surface);border:1px solid var(--line);border-radius:var(--r-md);padding:13px 15px}
+.fam-t{font-size:13px;font-weight:800;text-transform:capitalize;margin-bottom:9px}
+.fam-r{display:flex;justify-content:space-between;font-size:11.5px;color:var(--faint);
+  padding:3px 0}
+.fam-r b{color:var(--text);font-weight:700;font-variant-numeric:tabular-nums}
+
+/* Lista de entrenos: prescrito y ejecutado enfrentados en la misma fila, que es
+   la comparación entera del motor en un renglón. */
+.ent{display:flex;flex-direction:column;gap:6px}
+.ent-h,.ent-r{display:grid;grid-template-columns:78px 132px 1fr 1fr 66px 96px;
+  gap:12px;align-items:center}
+.ent-h{font-size:9.5px;font-weight:800;letter-spacing:.07em;text-transform:uppercase;
+  color:var(--faint);padding:0 15px 2px}
+.ent-r{background:var(--surface);border:1px solid var(--line);border-radius:var(--r-md);
+  padding:11px 15px;font-size:12.5px}
+.ent-r.libre{border-style:dashed;background:transparent}
+.ent-r.cruz{border-style:dashed;background:transparent;border-color:var(--info-dim)}
+.ent-r.cruz .ent-t{color:#a99bf0}
+html[data-tema="claro"] .ent-r.cruz .ent-t{color:var(--info)}
+.ent-r.salt{opacity:.62}
+.ent-r.fut{opacity:.45}
+.ent-f{font-family:'Space Mono',monospace;font-size:11.5px;color:var(--muted);
+  font-variant-numeric:tabular-nums}
+.ent-f small{display:block;color:var(--faint);font-size:10px;margin-top:1px}
+.ent-t{font-weight:700;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.ent-t small{display:block;font-size:10px;font-weight:600;color:var(--faint);
+  text-transform:capitalize;margin-top:1px}
+.ent-v{font-variant-numeric:tabular-nums;color:var(--muted);line-height:1.45}
+.ent-v.pres{color:var(--faint)}
+.ent-v b{color:var(--text);font-weight:700}
+.ent-dv{font-family:'Space Grotesk',sans-serif;font-weight:800;font-size:13px;
+  text-align:right;font-variant-numeric:tabular-nums}
+.ent-z{display:flex;height:6px;border-radius:3px;overflow:hidden;background:var(--line)}
+.ent-z i{display:block;height:100%}
+.ent-g{font-size:9.5px;font-weight:800;text-transform:uppercase;letter-spacing:.03em;
+  padding:2.5px 7px;border-radius:5px;justify-self:start}
+
+.toast{position:fixed;left:50%;bottom:26px;transform:translate(-50%,80px);
+  background:var(--surface3);border:1px solid var(--line2);border-radius:12px;
+  padding:12px 18px;font-size:13px;font-weight:600;z-index:40;opacity:0;
+  transition:transform var(--tr),opacity var(--tr);max-width:90vw;text-align:center}
+.toast.show{transform:translate(-50%,0);opacity:1}
+.toast.err{border-color:rgba(224,92,76,.5);color:#ffb3aa}
+
+.spin{display:inline-block;width:17px;height:17px;border:2px solid var(--line2);
+  border-top-color:var(--accent);border-radius:50%;animation:sp .7s linear infinite;
+  vertical-align:-3px}
+@keyframes sp{to{transform:rotate(360deg)}}
+.loading{padding:60px 20px;text-align:center;color:var(--muted);font-size:13.5px}
+
+@media(max-width:640px){
+  .wrap{padding:18px 14px 60px}
+  .top{padding:12px 14px}
+  .top-meta{display:none}
+  .wl-motivo{flex:auto;width:100%;border-left:none;padding-left:0;
+    border-top:1px solid var(--line);padding-top:9px}
+}
+</style>
+</head>
+<body>
+
+<!-- PUERTA: solo los correos de config/admin pasan -->
+<div class="gate" id="gate">
+  <div class="gate-card">
+    <div class="brand-mark" style="width:52px;height:52px;border-radius:15px;margin:0 auto">
+      <svg width="30" height="30" viewBox="0 0 72 72" fill="none" aria-hidden="true">
+        <path d="M12 48A24 24 0 0 1 60 48" style="stroke:var(--logo-pista)" stroke-width="9" stroke-linecap="round"/>
+        <path d="M12 48A24 24 0 0 1 60 48" style="stroke:var(--logo-arco)" stroke-width="9" stroke-linecap="round" stroke-dasharray="75.4" stroke-dashoffset="30.2"/>
+        <circle cx="36" cy="48" r="5" style="fill:var(--logo-arco)"/>
+      </svg>
+    </div>
+    <h1>Consola Threshold</h1>
+    <p id="gate-msg">Acceso restringido al equipo. Entra con la cuenta de Google autorizada.</p>
+    <button class="btn btn-primary" id="gate-btn" onclick="entrar()">Entrar con Google</button>
+    <div class="gate-err" id="gate-err" style="display:none"></div>
+  </div>
+</div>
+
+<!-- CONSOLA -->
+<div id="app" style="display:none">
+  <div class="top">
+    <div class="brand">
+      <div class="brand-mark">
+        <svg width="18" height="18" viewBox="0 0 72 72" fill="none" aria-hidden="true">
+          <path d="M12 48A24 24 0 0 1 60 48" style="stroke:var(--logo-pista)" stroke-width="9" stroke-linecap="round"/>
+          <path d="M12 48A24 24 0 0 1 60 48" style="stroke:var(--logo-arco)" stroke-width="9" stroke-linecap="round" stroke-dasharray="75.4" stroke-dashoffset="30.2"/>
+          <circle cx="36" cy="48" r="5" style="fill:var(--logo-arco)"/>
+        </svg>
+      </div>
+      <div class="brand-txt">Threshold<span>Consola</span></div>
+    </div>
+    <div class="top-sp"></div>
+    <div class="top-meta" id="meta">—</div>
+    <button class="btn" id="btn-tema" onclick="cambiarTema()" title="Cambiar tema" aria-label="Cambiar entre tema claro y oscuro">◐</button>
+    <button class="btn" id="btn-modo" onclick="cambiarModo()">—</button>
+    <button class="btn" id="btn-ref" onclick="cargar()">Refrescar</button>
+    <button class="btn" onclick="salir()">Salir</button>
+  </div>
+
+  <div class="wrap">
+    <div id="cargando" class="loading"><span class="spin"></span><br><br>Leyendo el estado de los atletas…</div>
+    <div id="cuerpo" style="display:none">
+      <div class="seclbl">Resumen</div>
+      <div class="kpis" id="kpis"></div>
+
+      <div class="seclbl">Embudo de activación</div>
+      <div class="fun" id="fun"></div>
+
+      <div class="seclbl">Enlaces de invitación <span class="cnt" id="inv-cnt">0</span></div>
+      <div class="inv-new">
+        <div class="fld" style="flex:2;min-width:170px">
+          <label for="inv-nota">Para quién (nota interna)</label>
+          <input class="inp" id="inv-nota" placeholder="Grupo del sábado, Ana del club…"/>
+        </div>
+        <div class="fld" style="width:104px">
+          <label for="inv-usos">Usos</label>
+          <input class="inp" id="inv-usos" type="number" min="1" max="100" value="1"/>
+        </div>
+        <div class="fld" style="width:104px">
+          <label for="inv-dias">Días</label>
+          <input class="inp" id="inv-dias" type="number" min="1" max="365" value="30"/>
+        </div>
+        <button class="btn btn-primary" id="btn-inv" onclick="crearInvitacion()">Crear enlace</button>
+      </div>
+      <div class="wl" id="inv"></div>
+
+      <div class="seclbl">Lista de espera <span class="cnt" id="wl-cnt">0</span></div>
+      <div class="wl" id="wl"></div>
+
+      <div class="seclbl">Atletas <span class="cnt" id="at-cnt">0</span></div>
+      <div class="tbl-tools">
+        <input class="inp" id="buscar" placeholder="Buscar por correo o nombre…" oninput="pintarTabla()" style="flex:1;min-width:180px"/>
+        <div class="segs" id="filtros">
+          <button class="on" data-f="todos" onclick="filtrar('todos')">Todos</button>
+          <button data-f="alertas" onclick="filtrar('alertas')">Con alertas</button>
+          <button data-f="activos" onclick="filtrar('activos')">Activos 7d</button>
+          <button data-f="inactivos" onclick="filtrar('inactivos')">Inactivos</button>
+        </div>
+        <button class="btn btn-sm" onclick="invitarManual()">+ Invitar correo</button>
+      </div>
+      <div class="tbl-scroll">
+        <table>
+          <thead><tr id="thead"></tr></thead>
+          <tbody id="tbody"></tbody>
+        </table>
+      </div>
+    </div>
+  </div>
+</div>
+
+<!-- Revisión del atleta: tablero de coach para auditar el motor -->
+<div class="rev" id="rev" role="dialog" aria-modal="true" aria-label="Revisión del atleta" onclick="if(event.target===this)cerrarRev()">
+  <div class="rev-in" id="rev-in"></div>
+</div>
+<div class="scrim" id="scrim" onclick="cerrarDrawer()"></div>
+<div class="drawer" id="drawer" role="dialog" aria-modal="true" aria-label="Detalle del atleta"></div>
+<!-- Compartir invitación: imagen + enlace -->
+<div class="sh" id="sh" onclick="if(event.target===this)cerrarSh()">
+  <div class="sh-card">
+    <div class="sh-top">
+      <div class="sh-t">Compartir invitación</div>
+      <button class="dr-x" onclick="cerrarSh()" aria-label="Cerrar">✕</button>
+    </div>
+    <img class="sh-prev" id="sh-prev" alt="Vista previa de la invitación"/>
+    <div class="sh-link">
+      <input class="inp" id="sh-url" readonly/>
+      <button class="btn btn-sm" onclick="copiarUrl()">Copiar</button>
+    </div>
+    <div style="font-size:11px;color:var(--faint);line-height:1.5">Quien abra el enlace y entre con Google queda invitado automáticamente.</div>
+    <div class="sh-acc">
+      <button class="btn btn-primary" onclick="compartirNativo()">Compartir</button>
+      <button class="btn" onclick="descargarImg()">Descargar</button>
+    </div>
+    <button class="btn" style="width:100%;margin-top:8px" onclick="abrirWhatsApp()">Abrir WhatsApp</button>
+  </div>
+</div>
+
+<canvas id="lienzo" width="1080" height="1350" style="display:none"></canvas>
+<div class="toast" id="toast"></div>
+
+<script>
+/* El tema se resuelve antes de que cargue el modulo: aplicado despues, la
+   pagina parpadearia en oscuro antes de ponerse clara. */
+(function(){
+  var t = null;
+  try{ t = localStorage.getItem('th_admin_tema'); }catch(e){}
+  if(!t) t = matchMedia('(prefers-color-scheme: light)').matches ? 'claro' : 'oscuro';
+  document.documentElement.dataset.tema = t;
+})();
+window.cambiarTema = function(){
+  var d = document.documentElement;
+  d.dataset.tema = d.dataset.tema === 'claro' ? 'oscuro' : 'claro';
+  try{ localStorage.setItem('th_admin_tema', d.dataset.tema); }catch(e){}
+};
+</script>
+<script type="module">
+import { initializeApp } from "https://www.gstatic.com/firebasejs/10.12.0/firebase-app.js";
+import { getAuth, GoogleAuthProvider, signInWithPopup, signOut, onAuthStateChanged }
+  from "https://www.gstatic.com/firebasejs/10.12.0/firebase-auth.js";
+import { getFunctions, httpsCallable }
+  from "https://www.gstatic.com/firebasejs/10.12.0/firebase-functions.js";
+
+const app = initializeApp({
+  apiKey: "AIzaSyAK5UHM8Jo2s-galOMZQ5HUF_5_qLUVbIM",
+  authDomain: "runthreshold.web.app",
+  projectId: "runthreshold",
+  storageBucket: "runthreshold.firebasestorage.app",
+  messagingSenderId: "276744063508",
+  appId: "1:276744063508:web:f8dc9694510810de673501",
+});
+const auth = getAuth(app);
+const functions = getFunctions(app);
+const call = (n, d) => httpsCallable(functions, n)(d || {});
+
+let datos = null, filtro = 'todos', orden = { col: 'ultimoAcceso', desc: true };
+
+/* ---------- Utilidades ---------- */
+const fmtDia = (iso) => {
+  if(!iso) return '—';
+  const d = new Date(iso + 'T12:00:00');
+  return d.toLocaleDateString('es', { day:'numeric', month:'short' });
+};
+const haceDias = (iso) => {
+  if(!iso) return null;
+  const ms = Date.now() - new Date(iso + 'T12:00:00').getTime();
+  return Math.floor(ms / 86400000);
+};
+const fmtHace = (ts) => {
+  if(!ts) return '—';
+  const h = Math.floor((Date.now() - ts) / 3600000);
+  if(h < 1) return 'ahora';
+  if(h < 24) return h + ' h';
+  const d = Math.floor(h / 24);
+  return d + (d === 1 ? ' día' : ' días');
+};
+const esc = (s) => String(s == null ? '' : s)
+  .replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;').replace(/"/g,'&quot;');
+
+function toast(txt, err){
+  const t = document.getElementById('toast');
+  t.textContent = txt;
+  t.className = 'toast show' + (err ? ' err' : '');
+  clearTimeout(window._tt);
+  window._tt = setTimeout(() => { t.className = 'toast'; }, 3200);
+}
+
+/* ---------- Puerta ---------- */
+window.entrar = async function(){
+  const btn = document.getElementById('gate-btn');
+  btn.disabled = true; btn.textContent = 'Abriendo…';
+  try{
+    await signInWithPopup(auth, new GoogleAuthProvider());
+  }catch(e){
+    btn.disabled = false; btn.textContent = 'Entrar con Google';
+    if(e.code !== 'auth/popup-closed-by-user') mostrarError('No se pudo abrir la sesión.');
+  }
+};
+window.salir = () => signOut(auth).then(() => location.reload());
+
+function mostrarError(txt){
+  const el = document.getElementById('gate-err');
+  el.textContent = txt; el.style.display = 'block';
+}
+
+onAuthStateChanged(auth, async (user) => {
+  const btn = document.getElementById('gate-btn');
+  if(!user){
+    document.getElementById('gate').style.display = 'grid';
+    document.getElementById('app').style.display = 'none';
+    btn.disabled = false; btn.textContent = 'Entrar con Google';
+    return;
+  }
+  // La autorización REAL la decide el backend: si no eres admin, adminPanel
+  // responde permission-denied y no se pinta nada.
+  btn.disabled = true; btn.textContent = 'Verificando…';
+  document.getElementById('gate-msg').textContent = 'Comprobando permisos de ' + user.email + '…';
+  try{
+    await cargar(true);
+    document.getElementById('gate').style.display = 'none';
+    document.getElementById('app').style.display = 'block';
+  }catch(e){
+    btn.disabled = false; btn.textContent = 'Entrar con otra cuenta';
+    document.getElementById('gate-msg').textContent = 'Acceso restringido al equipo.';
+    mostrarError(e.code === 'functions/permission-denied'
+      ? 'La cuenta ' + user.email + ' no está autorizada. Añádela al array «emails» del documento config/admin en Firestore.'
+      : 'No se pudo cargar la consola. Revisa que las funciones estén desplegadas.');
+    await signOut(auth);
+  }
+});
+
+/* ---------- Carga ---------- */
+window.cargar = async function(silencioso){
+  const btn = document.getElementById('btn-ref');
+  if(!silencioso){ btn.disabled = true; btn.textContent = 'Leyendo…'; }
+  try{
+    const r = await call('adminPanel');
+    datos = r.data;
+    pintar();
+  } finally {
+    btn.disabled = false; btn.textContent = 'Refrescar';
+  }
+};
+
+function pintar(){
+  document.getElementById('cargando').style.display = 'none';
+  document.getElementById('cuerpo').style.display = 'block';
+
+  const m = datos.metricas;
+  document.getElementById('meta').innerHTML =
+    'Actualizado <b>' + new Date(datos.generadoAt).toLocaleTimeString('es',{hour:'2-digit',minute:'2-digit'}) + '</b>'
+    + '<br>Beta <b>' + datos.modoBeta + '</b>';
+
+  const bm = document.getElementById('btn-modo');
+  bm.textContent = datos.modoBeta === 'abierta' ? 'Cerrar beta' : 'Abrir beta';
+  bm.className = 'btn' + (datos.modoBeta === 'abierta' ? ' btn-danger' : '');
+
+  const pct = (a, b) => b ? Math.round((a / b) * 100) + '%' : '—';
+  document.getElementById('kpis').innerHTML = [
+    ['Invitados', m.invitados, m.enEspera ? m.enEspera + ' en espera' : 'sin cola', m.enEspera ? 'var(--warn)' : ''],
+    ['Registrados', m.registrados, pct(m.registrados, m.invitados) + ' de los invitados', ''],
+    ['Con Strava', m.conStrava, pct(m.conStrava, m.registrados) + ' del total', m.conStrava < m.registrados ? 'var(--warn)' : 'var(--good)'],
+    ['Con plan', m.conPlan, pct(m.conPlan, m.registrados) + ' del total', ''],
+    ['Activos 7d', m.activos7, pct(m.activos7, m.registrados) + ' corrieron', m.activos7 ? 'var(--good)' : 'var(--danger)'],
+    ['Con sueño', m.conSueño, 'datos de Intervals', ''],
+    ['Km 7 días', m.km7Total, m.km30Total + ' km en 30 días', ''],
+    ['Adherencia', m.adherenciaMedia != null ? Math.round(m.adherenciaMedia*100) + '%' : '—', 'media del grupo',
+      m.adherenciaMedia == null ? '' : (m.adherenciaMedia >= .8 ? 'var(--good)' : m.adherenciaMedia >= .5 ? 'var(--warn)' : 'var(--danger)')],
+    ['Con alertas', m.conAlertas, m.conAlertas ? 'requieren mirada' : 'todo en orden',
+      m.conAlertas ? 'var(--danger)' : 'var(--good)'],
+  ].map(([l, v, s, c]) =>
+    '<div class="kpi"><div class="kpi-v"' + (c ? ' style="color:' + c + '"' : '') + '>' + v + '</div>'
+    + '<div class="kpi-l">' + l + '</div><div class="kpi-s">' + s + '</div></div>'
+  ).join('');
+
+  pintarEmbudo();
+  pintarInvitaciones();
+  pintarEspera();
+  pintarTabla();
+}
+
+/* ---------- Embudo ---------- */
+function pintarEmbudo(){
+  const e = datos.embudo || [];
+  const base = Math.max(1, e[0] ? e[0].n : 1);
+  document.getElementById('fun').innerHTML = e.map(function(f, i){
+    const pct = Math.round((f.n / base) * 100);
+    const prev = i ? e[i-1].n : null;
+    // La caida solo se muestra cuando duele: perder 1 de 2 en una beta de dos
+    // personas no es una senal, es ruido.
+    const caida = (prev && prev > 0 && f.n < prev && base >= 4)
+      ? Math.round(((prev - f.n) / prev) * 100) : 0;
+    const col = pct >= 80 ? 'var(--accent)' : pct >= 50 ? 'var(--warn)' : 'var(--danger)';
+    return '<div class="fun-row">'
+      + '<div class="fun-et">' + f.etapa + '<small>' + f.pista + '</small></div>'
+      + '<div class="fun-bar"><i style="width:' + Math.max(pct, 2) + '%;background:' + col + '"></i></div>'
+      + '<div class="fun-n">' + f.n + '<small>' + pct + '%</small></div>'
+      + '</div>'
+      + (caida >= 25 ? '<div class="fun-drop">↓ se cae el ' + caida + '% aquí</div>' : '');
+  }).join('');
+}
+
+/* ---------- Enlaces de invitación ---------- */
+function pintarInvitaciones(){
+  const inv = datos.invitaciones || [];
+  document.getElementById('inv-cnt').textContent = inv.filter(i => i.estado === 'activa').length;
+  const box = document.getElementById('inv');
+  if(!inv.length){
+    box.innerHTML = '<div class="empty">Ningún enlace todavía. Crea uno arriba y mándalo por WhatsApp.</div>';
+    return;
+  }
+  box.innerHTML = inv.map(function(i){
+    const cad = i.caduca ? new Date(i.caduca).toLocaleDateString('es',{day:'numeric',month:'short'}) : '—';
+    return '<div class="inv-row' + (i.estado === 'activa' ? '' : ' off') + '">'
+      + '<span class="inv-tok">' + i.token + '</span>'
+      + '<span class="st ' + i.estado + '">' + i.estado + '</span>'
+      + '<div class="inv-meta"><b>' + esc(i.nota || 'sin nota') + '</b>'
+        + '<br>caduca ' + cad + (i.canjes.length ? ' · ' + esc(i.canjes.join(', ')) : ' · sin canjear') + '</div>'
+      + '<span class="inv-usos">' + i.usos + ' / ' + i.usosMax + '</span>'
+      + '<div class="inv-acc">'
+      + (i.estado === 'activa'
+          ? '<button class="btn btn-sm btn-primary" onclick="abrirSh(\'' + i.token + '\')">Compartir</button>' : '')
+      + '<button class="btn btn-sm btn-danger" onclick="borrarInvitacion(\'' + i.token + '\',this)">Borrar</button>'
+      + '</div></div>';
+  }).join('');
+}
+
+window.crearInvitacion = async function(){
+  const btn = document.getElementById('btn-inv');
+  btn.disabled = true; btn.textContent = 'Creando…';
+  try{
+    const r = await call('adminCrearInvitacion', {
+      nota: document.getElementById('inv-nota').value,
+      usosMax: document.getElementById('inv-usos').value,
+      dias: document.getElementById('inv-dias').value,
+    });
+    document.getElementById('inv-nota').value = '';
+    await cargar(true);
+    abrirSh(r.data.token);
+  }catch(e){ toast('No se pudo crear el enlace.', true); }
+  btn.disabled = false; btn.textContent = 'Crear enlace';
+};
+
+window.borrarInvitacion = async function(token, btn){
+  if(!confirm('Borrar el enlace ' + token + '? Quien lo tenga ya no podrá usarlo.')) return;
+  btn.disabled = true;
+  try{
+    await call('adminBorrarInvitacion', { token });
+    toast('Enlace borrado.');
+    await cargar(true);
+  }catch(e){ btn.disabled = false; toast('No se pudo borrar.', true); }
+};
+
+/* ---------- Imagen de invitación ---------- */
+const URL_APP = 'https://runthreshold.web.app';
+let shBlob = null, shUrl = '';
+
+/**
+ * Dibuja la tarjeta de invitación en 1080×1350 (4:5, el formato que WhatsApp
+ * e Instagram muestran sin recortar).
+ *
+ * Se dibuja a mano en canvas y no con html2canvas para no cargar una librería
+ * de 200 KB en una consola interna que solo genera una imagen de vez en cuando.
+ */
+async function dibujarInvitacion(token){
+  const c = document.getElementById('lienzo');
+  const x = c.getContext('2d');
+  const W = 1080, H = 1350;
+
+  // Sin esperar a las fuentes, el primer dibujo sale en Times New Roman.
+  try{
+    await document.fonts.load('800 76px "Space Grotesk"');
+    await document.fonts.load('700 30px "Instrument Sans"');
+    await document.fonts.load('700 26px "Space Mono"');
+    await document.fonts.ready;
+  }catch(e){}
+
+  x.fillStyle = '#0B0C0E';
+  x.fillRect(0, 0, W, H);
+
+  // El arco del logo, gigante y translúcido: da carácter a la pieza sin
+  // competir con el texto.
+  x.save();
+  x.translate(W + 20, 236);
+  x.scale(8.2, 8.2);
+  x.lineWidth = 7;
+  x.lineCap = 'round';
+  x.strokeStyle = 'rgba(255,255,255,.035)';
+  x.beginPath(); x.arc(0, 0, 24, Math.PI, 0); x.stroke();
+  x.strokeStyle = 'rgba(184,255,46,.085)';
+  x.beginPath(); x.arc(0, 0, 24, Math.PI, Math.PI * 1.55); x.stroke();
+  x.restore();
+
+  // Marca
+  const M = 84;
+  x.save();
+  x.translate(M, 96);
+  x.fillStyle = '#17191A';
+  x.beginPath(); x.roundRect(0, 0, 58, 58, 17); x.fill();
+  x.strokeStyle = '#262922'; x.lineWidth = 2; x.stroke();
+  x.translate(29, 38);
+  x.lineWidth = 7; x.lineCap = 'round';
+  x.strokeStyle = 'rgba(255,255,255,.18)';
+  x.beginPath(); x.arc(0, 0, 18, Math.PI, 0); x.stroke();
+  x.strokeStyle = '#B8FF2E';
+  x.beginPath(); x.arc(0, 0, 18, Math.PI, Math.PI * 1.6); x.stroke();
+  x.beginPath(); x.arc(0, 0, 4, 0, Math.PI * 2); x.fill();
+  x.restore();
+
+  x.fillStyle = '#F2F4F1';
+  x.font = '800 34px "Space Grotesk", sans-serif';
+  x.textBaseline = 'alphabetic';
+  x.fillText('Threshold', M + 76, 120);
+  x.fillStyle = '#868c84';
+  x.font = '700 15px "Instrument Sans", sans-serif';
+  x.letterSpacing = '2.5px';
+  x.fillText('ENTRENO ADAPTATIVO', M + 76, 145);
+  x.letterSpacing = '0px';
+
+  // Titular
+  x.fillStyle = '#F2F4F1';
+  x.font = '800 82px "Space Grotesk", sans-serif';
+  const titulo = ['Tu plan de', 'carrera se', 'ajusta solo.'];
+  titulo.forEach(function(l, i){ x.fillText(l, M, 452 + i * 92); });
+
+  // Volt en la última palabra, para que el ojo caiga ahí.
+  x.fillStyle = '#B8FF2E';
+  x.fillText('ajusta solo.', M, 452 + 2 * 92);
+
+  // Cuerpo
+  x.fillStyle = '#a1a1a8';
+  x.font = '500 31px "Instrument Sans", sans-serif';
+  const cuerpo = [
+    'Lee tus carreras de Strava, calcula tu',
+    'carga real y reescribe la semana cuando',
+    'hace falta. Sin plantillas de PDF.',
+  ];
+  cuerpo.forEach(function(l, i){ x.fillText(l, M, 760 + i * 46); });
+
+  // Tres pruebas concretas, no adjetivos.
+  const bullets = ['Carga y fatiga reales', 'Envío al reloj', 'Sueño y recuperación'];
+  let by = 950;
+  bullets.forEach(function(b){
+    x.fillStyle = '#B8FF2E';
+    x.beginPath(); x.arc(M + 7, by - 9, 5, 0, Math.PI * 2); x.fill();
+    x.fillStyle = '#f4f5f2';
+    x.font = '600 28px "Instrument Sans", sans-serif';
+    x.fillText(b, M + 30, by);
+    by += 48;
+  });
+
+  // Píldora del enlace
+  const pw = W - M * 2, py = H - 230;
+  x.fillStyle = '#B8FF2E';
+  x.beginPath(); x.roundRect(M, py, pw, 92, 46); x.fill();
+  x.fillStyle = '#0B0C0E';
+  x.font = '700 30px "Space Mono", monospace';
+  x.textAlign = 'center';
+  x.fillText('runthreshold.web.app', W/2, py + 57);
+
+  x.fillStyle = '#868c84';
+  x.font = '600 22px "Instrument Sans", sans-serif';
+  x.fillText('Invitación personal · beta cerrada', W/2, py + 150);
+  x.textAlign = 'left';
+
+  return new Promise(function(res){ c.toBlob(res, 'image/png'); });
+}
+
+window.abrirSh = async function(token){
+  shUrl = URL_APP + '/?i=' + token;
+  document.getElementById('sh-url').value = shUrl;
+  document.getElementById('sh').classList.add('open');
+  document.getElementById('sh-prev').removeAttribute('src');
+  shBlob = await dibujarInvitacion(token);
+  document.getElementById('sh-prev').src = URL.createObjectURL(shBlob);
+};
+window.cerrarSh = function(){ document.getElementById('sh').classList.remove('open'); };
+
+window.copiarUrl = function(){
+  navigator.clipboard.writeText(shUrl).then(() => toast('Enlace copiado.'));
+};
+
+const MENSAJE = () => 'Te invito a probar Threshold, la app con la que estoy entrenando. '
+  + 'Ajusta el plan según cómo vas de verdad:\n\n' + shUrl;
+
+window.compartirNativo = async function(){
+  if(!shBlob) return;
+  const file = new File([shBlob], 'threshold-invitacion.png', { type: 'image/png' });
+  try{
+    if(navigator.canShare && navigator.canShare({ files: [file] })){
+      await navigator.share({ files: [file], text: MENSAJE() });
+      return;
+    }
+    if(navigator.share){ await navigator.share({ text: MENSAJE(), url: shUrl }); return; }
+  }catch(e){ if(e.name === 'AbortError') return; }
+  // Escritorio sin Web Share: descargar la imagen y dejar el texto copiado.
+  descargarImg();
+  navigator.clipboard.writeText(MENSAJE()).then(() =>
+    toast('Imagen descargada y mensaje copiado.'));
+};
+
+window.descargarImg = function(){
+  if(!shBlob) return;
+  const a = document.createElement('a');
+  a.href = URL.createObjectURL(shBlob);
+  a.download = 'threshold-invitacion.png';
+  a.click();
+};
+
+window.abrirWhatsApp = function(){
+  // WhatsApp Web no acepta imagenes por URL: se manda el texto y la imagen se
+  // adjunta a mano desde la descarga.
+  window.open('https://wa.me/?text=' + encodeURIComponent(MENSAJE()), '_blank');
+};
+
+/* ---------- Lista de espera ---------- */
+function pintarEspera(){
+  const pend = datos.solicitudes.filter(s => s.estado === 'pendiente' && !s.yaInvitado);
+  document.getElementById('wl-cnt').textContent = pend.length;
+  const box = document.getElementById('wl');
+  if(!pend.length){
+    box.innerHTML = '<div class="empty">Nadie esperando. Cuando alguien pida acceso desde la app aparecerá aquí.</div>';
+    return;
+  }
+  box.innerHTML = pend.map(s =>
+    '<div class="wl-row">'
+    + '<div class="wl-id"><div class="wl-mail">' + esc(s.email || '(sin correo)') + '</div>'
+    + '<div class="wl-sub">' + esc(s.nombre || 'sin nombre') + ' · pidió hace ' + fmtHace(s.at) + '</div></div>'
+    + '<div class="wl-motivo' + (s.motivo ? '' : ' vacio') + '">' + esc(s.motivo || 'No dejó nota.') + '</div>'
+    + '<div class="wl-acc">'
+    + '<button class="btn btn-sm btn-primary" onclick="invitar(\'' + esc(s.email) + '\',\'' + s.uid + '\',this)">Dar acceso</button>'
+    + '<button class="btn btn-sm btn-danger" onclick="rechazar(\'' + s.uid + '\',this)">Descartar</button>'
+    + '</div></div>'
+  ).join('');
+}
+
+window.invitar = async function(email, uid, btn){
+  btn.disabled = true; btn.textContent = 'Dando…';
+  try{
+    await call('adminInvitar', { email, uid });
+    toast(email + ' ya tiene acceso.');
+    await cargar(true);
+  }catch(e){
+    btn.disabled = false; btn.textContent = 'Dar acceso';
+    toast('No se pudo invitar.', true);
+  }
+};
+
+window.rechazar = async function(uid, btn){
+  btn.disabled = true; btn.textContent = '…';
+  try{
+    await call('adminRechazar', { uid });
+    toast('Solicitud descartada.');
+    await cargar(true);
+  }catch(e){
+    btn.disabled = false; btn.textContent = 'Descartar';
+    toast('No se pudo descartar.', true);
+  }
+};
+
+window.invitarManual = async function(){
+  const email = prompt('Correo a invitar (en minúsculas):');
+  if(!email) return;
+  try{
+    await call('adminInvitar', { email: email.trim().toLowerCase() });
+    toast(email + ' invitado.');
+    await cargar(true);
+  }catch(e){ toast('No se pudo invitar. Revisa el correo.', true); }
+};
+
+window.cambiarModo = async function(){
+  const abrir = datos.modoBeta !== 'abierta';
+  if(abrir && !confirm('Abrir la beta deja entrar a CUALQUIERA con cuenta de Google. ¿Seguro?')) return;
+  const btn = document.getElementById('btn-modo');
+  btn.disabled = true;
+  try{
+    await call('adminModoBeta', { modo: abrir ? 'abierta' : 'cerrada' });
+    toast(abrir ? 'Beta abierta a todos.' : 'Beta cerrada: solo invitados.');
+    await cargar(true);
+  }catch(e){ toast('No se pudo cambiar el modo.', true); }
+  btn.disabled = false;
+};
+
+/* ---------- Tabla ---------- */
+const COLS = [
+  { k:'nombre',       t:'Atleta',     tipo:'atleta' },
+  { k:'conexiones',   t:'Conex.',     tipo:'conex', noSort:true },
+  { k:'ctl',          t:'Base',       tipo:'num1', der:true },
+  { k:'atl',          t:'Fatiga',     tipo:'num1', der:true },
+  { k:'tsb',          t:'Recup.',     tipo:'tsb',  der:true },
+  { k:'acr',          t:'Ratio',      tipo:'acr',  der:true },
+  { k:'km7',          t:'Km 7d',      tipo:'num1', der:true },
+  { k:'km30',         t:'Km 30d',     tipo:'num1', der:true },
+  { k:'adherencia',   t:'Adherencia', tipo:'adh',  der:true },
+  { k:'sueñoMedio',   t:'Sueño',      tipo:'sue',  der:true },
+  { k:'ultimaCarrera',t:'Última',     tipo:'dia',  der:true },
+  { k:'ultimoAcceso', t:'Visita',     tipo:'hace', der:true },
+  { k:'alertas',      t:'Alertas',    tipo:'chips', noSort:true },
+];
+
+const ALERTA_TXT = {
+  'sin-strava':      ['Sin Strava', 'w'],
+  'carga-alta':      ['Carga alta', 'd'],
+  'carga-baja':      ['Carga baja', 'w'],
+  'sobrecarga':      ['Sobrecarga', 'd'],
+  'adherencia-baja': ['Poca adherencia', 'w'],
+  'inactivo':        ['Inactivo', 'd'],
+  'sin-carreras':    ['Sin carreras', 'i'],
+  'sin-recalculo':   ['Sin recálculo', 'i'],
+};
+
+window.filtrar = function(f){
+  filtro = f;
+  document.querySelectorAll('#filtros button').forEach(b =>
+    b.classList.toggle('on', b.dataset.f === f));
+  pintarTabla();
+};
+
+window.ordenar = function(k){
+  if(orden.col === k) orden.desc = !orden.desc;
+  else { orden.col = k; orden.desc = true; }
+  pintarTabla();
+};
+
+window.pintarTabla = function(){
+  const q = document.getElementById('buscar').value.trim().toLowerCase();
+  const hoy = new Date(Date.now() - 7*86400000).toISOString().slice(0,10);
+
+  let lista = datos.atletas.filter(a => {
+    if(filtro === 'alertas' && !a.alertas.length) return false;
+    if(filtro === 'activos' && !(a.ultimaCarrera && a.ultimaCarrera >= hoy)) return false;
+    if(filtro === 'inactivos' && a.ultimaCarrera && a.ultimaCarrera >= hoy) return false;
+    if(q && !((a.email||'') + ' ' + (a.nombre||'')).toLowerCase().includes(q)) return false;
+    return true;
+  });
+
+  lista.sort((x, y) => {
+    let a = x[orden.col], b = y[orden.col];
+    if(orden.col === 'alertas'){ a = x.alertas.length; b = y.alertas.length; }
+    if(orden.col === 'nombre'){ a = (x.nombre||x.email||''); b = (y.nombre||y.email||''); }
+    if(a == null) return 1;
+    if(b == null) return -1;
+    if(typeof a === 'string') return orden.desc ? b.localeCompare(a) : a.localeCompare(b);
+    return orden.desc ? b - a : a - b;
+  });
+
+  document.getElementById('at-cnt').textContent = lista.length + (lista.length !== datos.atletas.length ? ' / ' + datos.atletas.length : '');
+
+  document.getElementById('thead').innerHTML = COLS.map(c =>
+    '<th class="' + (c.der ? 't-right ' : '') + (orden.col === c.k ? 'sorted' : '') + '"'
+    + (c.noSort ? '' : ' onclick="ordenar(\'' + c.k + '\')"') + '>'
+    + c.t + (orden.col === c.k ? (orden.desc ? ' ↓' : ' ↑') : '') + '</th>'
+  ).join('');
+
+  if(!lista.length){
+    document.getElementById('tbody').innerHTML =
+      '<tr><td colspan="' + COLS.length + '"><div class="empty" style="border:none;background:none">Ningún atleta con este filtro.</div></td></tr>';
+    return;
+  }
+
+  document.getElementById('tbody').innerHTML = lista.map(a =>
+    '<tr onclick="verAtleta(\'' + a.uid + '\')">' + COLS.map(c => celda(a, c)).join('') + '</tr>'
+  ).join('');
+};
+
+function celda(a, c){
+  const cl = 'class="' + (c.der ? 't-right' : '') + (c.tipo === 'atleta' ? ' t-atleta' : '') + '"';
+  const v = a[c.k];
+  let html;
+  switch(c.tipo){
+    case 'atleta':
+      html = '<div class="t-nom">' + esc(a.nombre || '(sin nombre)') + '</div>'
+           + '<div class="t-mail">' + esc(a.email || a.uid) + '</div>';
+      break;
+    case 'conex':
+      html = '<span class="dot ' + (a.strava ? 'on' : 'off') + '" title="Strava"></span>'
+           + '<span class="dot ' + (a.intervals ? 'on' : 'off') + '" title="Intervals"></span>';
+      break;
+    case 'num1': html = v == null ? '—' : (Math.round(v * 10) / 10); break;
+    case 'tsb':
+      html = v == null ? '—'
+        : '<b style="color:' + (v > 5 ? 'var(--warn)' : v < -10 ? 'var(--danger)' : 'var(--good)') + '">'
+          + (v > 0 ? '+' : '') + (Math.round(v * 10) / 10) + '</b>';
+      break;
+    case 'acr':
+      html = v == null ? '—'
+        : '<b style="color:' + (v > 1.3 ? 'var(--danger)' : v < 0.8 ? 'var(--warn)' : 'var(--good)') + '">'
+          + v.toFixed(2) + '</b>';
+      break;
+    case 'adh':
+      if(v == null){ html = '—'; break; }
+      const p = Math.round(v * 100);
+      const col = v >= .8 ? 'var(--good)' : v >= .5 ? 'var(--warn)' : 'var(--danger)';
+      html = '<div class="adh"><span>' + p + '%</span>'
+        + '<div class="adh-bar"><i style="width:' + Math.min(100,p) + '%;background:' + col + '"></i></div></div>';
+      break;
+    case 'sue':
+      html = v == null ? '<span style="color:var(--faint)">—</span>'
+        : '<span style="color:' + (v >= 7 ? 'var(--good)' : v >= 6 ? 'var(--warn)' : 'var(--danger)') + '">'
+          + v.toFixed(1) + ' h</span>';
+      break;
+    case 'dia': {
+      const d = haceDias(v);
+      html = !v ? '<span style="color:var(--faint)">nunca</span>'
+        : '<span' + (d > 7 ? ' style="color:var(--danger)"' : '') + '>' + fmtDia(v) + '</span>';
+      break;
+    }
+    case 'hace': html = fmtHace(v); break;
+    case 'chips':
+      html = !a.alertas.length
+        ? '<span class="chip ok">Ok</span>'
+        : '<div class="chips">' + a.alertas.map(x => {
+            const t = ALERTA_TXT[x] || [x, 'i'];
+            return '<span class="chip ' + t[1] + '">' + t[0] + '</span>';
+          }).join('') + '</div>';
+      break;
+    default: html = v == null ? '—' : esc(v);
+  }
+  return '<td ' + cl + '>' + html + '</td>';
+}
+
+/* ---------- Detalle ---------- */
+window.verAtleta = function(uid){
+  const a = datos.atletas.find(x => x.uid === uid);
+  if(!a) return;
+  const fila = (l, v) => '<div class="dr-item"><span>' + l + '</span><b>' + v + '</b></div>';
+  const si = (b) => b ? '<span style="color:var(--good)">Sí</span>' : '<span style="color:var(--faint)">No</span>';
+
+  document.getElementById('drawer').innerHTML =
+    '<div class="dr-top"><div><div class="dr-nom">' + esc(a.nombre || '(sin nombre)') + '</div>'
+    + '<div class="dr-mail">' + esc(a.email || a.uid) + '</div></div>'
+    + '<button class="dr-x" onclick="cerrarDrawer()" aria-label="Cerrar">✕</button></div>'
+
+    + (a.alertas.length
+        ? '<div class="chips" style="max-width:none;margin-bottom:18px">'
+          + a.alertas.map(x => { const t = ALERTA_TXT[x] || [x,'i'];
+              return '<span class="chip ' + t[1] + '">' + t[0] + '</span>'; }).join('')
+          + '</div>'
+        : '<div class="chips" style="margin-bottom:18px"><span class="chip ok">Sin alertas</span></div>')
+
+    + '<div class="dr-grid">'
+    + '<div class="dr-cell"><b style="color:var(--accent)">' + (a.ctl != null ? a.ctl.toFixed(1) : '—') + '</b><span>Base aeróbica</span></div>'
+    + '<div class="dr-cell"><b style="color:#e07a3a">' + (a.atl != null ? a.atl.toFixed(1) : '—') + '</b><span>Fatiga</span></div>'
+    + '<div class="dr-cell"><b style="color:' + (a.tsb == null ? 'var(--muted)' : a.tsb > 5 ? 'var(--warn)' : a.tsb < -10 ? 'var(--danger)' : 'var(--good)') + '">'
+      + (a.tsb != null ? (a.tsb > 0 ? '+' : '') + a.tsb.toFixed(1) : '—') + '</b><span>Recuperación</span></div>'
+    + '</div>'
+
+    + '<div class="dr-lbl">Carga</div><div class="dr-list">'
+    + fila('Ratio agudo:crónico', a.acr != null ? a.acr.toFixed(2) : '—')
+    + fila('Km últimos 7 días', a.km7 + ' km')
+    + fila('Km últimos 30 días', a.km30 + ' km')
+    + fila('Última carrera', a.ultimaCarrera ? fmtDia(a.ultimaCarrera) + ' (hace ' + haceDias(a.ultimaCarrera) + ' d)' : 'nunca')
+    + '</div>'
+
+    + '<div class="dr-lbl">Plan</div><div class="dr-list">'
+    + fila('Tiene plan', si(a.tienePlan))
+    + fila('Objetivo', esc(a.objetivo || '—'))
+    + fila('Fecha de carrera', a.fechaCarrera ? fmtDia(a.fechaCarrera) : '—')
+    + fila('Prescritas 30 d', a.prescritas30)
+    + fila('Ejecutadas 30 d', a.ejecutadas30)
+    + fila('Adherencia', a.adherencia != null ? Math.round(a.adherencia*100) + '%' : '—')
+    + '</div>'
+
+    + '<div class="dr-lbl">Conexiones y datos</div><div class="dr-list">'
+    + fila('Strava', si(a.strava))
+    + fila('Intervals.icu', si(a.intervals))
+    + fila('Sueño medio 14 d', a.sueñoMedio != null ? a.sueñoMedio.toFixed(1) + ' h' : 'sin datos')
+    + fila('Último recálculo', fmtHace(a.calculadoAt))
+    + fila('Última visita', fmtHace(a.ultimoAcceso))
+    + fila('Registrado', a.creado ? new Date(a.creado).toLocaleDateString('es',{day:'numeric',month:'short',year:'numeric'}) : '—')
+    + '</div>'
+
+    + '<div class="dr-lbl">Revisión</div>'
+    + '<button class="btn btn-primary" style="width:100%" onclick="revisar(\'' + a.uid + '\')">Revisar entrenos y motor</button>'
+    + '<div style="font-size:11px;color:var(--faint);margin-top:8px;line-height:1.5">Prescrito contra ejecutado, entreno a entreno, con la lectura del motor.</div>'
+
+    + '<div class="dr-lbl">Acceso</div>'
+    + '<div class="dr-acc">'
+    + (a.email
+        ? '<button class="btn btn-danger" onclick="revocar(\'' + esc(a.email) + '\')">Revocar acceso</button>'
+        : '')
+    + '<button class="btn" onclick="copiar(\'' + a.uid + '\')">Copiar UID</button>'
+    + '</div>'
+    + '<div style="font-size:11px;color:var(--faint);margin-top:10px;line-height:1.5">Revocar quita la invitación, no borra los datos del atleta.</div>';
+
+  document.getElementById('drawer').classList.add('open');
+  document.getElementById('scrim').classList.add('open');
+};
+
+
+
+/* ---------- Gráfica de condición: la misma que ve el atleta ---------- */
+/**
+ * Rampa de color del sueño: rojo (mal) → morado → azul (bien). Copiada literal
+ * de la app para que el mismo dato tenga el mismo color en las dos pantallas.
+ */
+function colorSueno(pct){
+  const paradas = [[0,[192,57,43]],[50,[155,66,156]],[75,[111,86,224]],[100,[58,124,232]]];
+  const v = Math.max(0, Math.min(100, pct));
+  for(let i=0; i<paradas.length-1; i++){
+    const p0 = paradas[i], p1 = paradas[i+1];
+    if(v <= p1[0]){
+      const t = (v - p0[0])/(p1[0] - p0[0]);
+      return 'rgb(' + p0[1].map(function(c,j){ return Math.round(c + (p1[1][j]-c)*t); }).join(',') + ')';
+    }
+  }
+  return 'rgb(58,124,232)';
+}
+
+/** Sin sleepScore del reloj, la calidad se aproxima con las horas (8.5 h = 100). */
+function calidadSueno(w){
+  if(w && w.calidad) return w.calidad;
+  if(!w || !w.sueño) return null;
+  return Math.max(0, Math.min(100, Math.round((w.sueño/8.5)*100)));
+}
+
+const MES_CORTO = ['ene','feb','mar','abr','may','jun','jul','ago','sep','oct','nov','dic'];
+function diaCorto(iso){
+  const d = new Date(iso + 'T12:00:00');
+  return d.getDate() + ' ' + MES_CORTO[d.getMonth()];
+}
+
+/**
+ * Base, fatiga, recuperación y sueño, exactamente como los ve el atleta.
+ *
+ * Tres paneles sobre el mismo eje X en vez de tres series en una caja: las
+ * curvas de carga y el área de recuperación peleaban por el mismo espacio y no
+ * se leía ninguna. El corredor sombreado son los límites 0.8–1.3× del ratio
+ * agudo:crónico — salirse por arriba es riesgo de lesión, por abajo es
+ * desentrenar.
+ *
+ * Sin selector de rango propio: el periodo del tablero ya lo gobierna, y dos
+ * controles compitiendo confundirían sobre qué manda.
+ */
+function graficaPMC(serie, bien){
+  const pmc = (serie || []).filter(function(p){ return p.ctl != null && p.atl != null; });
+  const n = pmc.length;
+  if(n < 7) return '';
+
+  const W = 320, H = 150, pad = 10;
+  const ctls = pmc.map(p => p.ctl), atls = pmc.map(p => p.atl);
+  const tsbs = pmc.map(p => p.tsb == null ? 0 : p.tsb);
+  const maxCarga = Math.max.apply(null, ctls.concat(atls, [10])) * 1.12;
+  const x = i => pad + (i/(n-1)) * (W - pad*2);
+  const y = v => H - pad - (v/maxCarga) * (H - pad*2);
+  const linea = vals => vals.map((v,i) => (i?'L':'M') + x(i).toFixed(1) + ',' + y(v).toFixed(1)).join(' ');
+
+  // Corredor seguro: la fatiga debería vivir entre 0.8× y 1.3× de la base.
+  const ACR_LO = 0.8, ACR_HI = 1.3;
+  const lcl = ctls.map(v => v*ACR_LO), ucl = ctls.map(v => v*ACR_HI);
+  const corredor = ucl.map((v,i) => (i?'L':'M') + x(i).toFixed(1) + ',' + y(v).toFixed(1)).join(' ')
+    + ' ' + lcl.map(function(v,i){ return 'L' + x(n-1-i).toFixed(1) + ',' + y(lcl[n-1-i]).toFixed(1); }).join(' ') + ' Z';
+  const acr = ctls[n-1] > 0 ? atls[n-1]/ctls[n-1] : 1;
+  const area = linea(ctls) + ' L' + x(n-1).toFixed(1) + ',' + (H-pad).toFixed(1)
+    + ' L' + x(0).toFixed(1) + ',' + (H-pad).toFixed(1) + ' Z';
+
+  const grid = [0, 0.5].map(function(f){
+    const yy = (H - pad) - f*(H - pad*2);
+    return '<line x1="' + pad + '" y1="' + yy.toFixed(1) + '" x2="' + (W-pad) + '" y2="' + yy.toFixed(1)
+      + '" stroke="var(--line)" stroke-width="0.5" vector-effect="non-scaling-stroke"/>';
+  }).join('');
+  const etiqY = [1, 0.5].map(function(f){
+    return '<span style="bottom:' + (f*100).toFixed(0) + '%">' + Math.round(maxCarga*f) + '</span>';
+  }).join('');
+
+  /* --- Recuperación: barras ± sobre el cero --- */
+  const SW = 320, SH = 46, sp = 6;
+  const OPT_MIN = -10, OPT_MAX = 5;
+  const maxAbs = Math.max(10, Math.max.apply(null, tsbs.map(Math.abs)));
+  const cero = SH/2;
+  const bw = Math.max(1.2, (SW - sp*2)/n - (n > 60 ? 0.6 : 2));
+  const barras = tsbs.map(function(v,i){
+    const bx = sp + (i/n) * (SW - sp*2);
+    const alto = Math.abs(v)/maxAbs * (SH/2 - 4);
+    const by = v >= 0 ? cero - alto : cero;
+    const dentro = v >= OPT_MIN && v <= OPT_MAX;
+    const col = dentro ? 'var(--good)' : (v < OPT_MIN ? 'var(--danger)' : 'var(--warn)');
+    return '<rect x="' + bx.toFixed(1) + '" y="' + by.toFixed(1) + '" width="' + bw.toFixed(1)
+      + '" height="' + Math.max(alto,1.5).toFixed(1) + '" style="fill:' + col + '" fill-opacity="'
+      + (i === n-1 ? 1 : (dentro ? .35 : .75)) + '" rx="' + Math.min(1.2, bw/2).toFixed(1) + '"/>';
+  }).join('');
+  const yTsb = v => cero - (v/maxAbs) * (SH/2 - 4);
+  const bandaY = yTsb(OPT_MAX), bandaH = Math.max(2, yTsb(OPT_MIN) - yTsb(OPT_MAX));
+
+  /* --- Sueño: alto = horas, color = calidad --- */
+  const wl = {};
+  (bien || []).forEach(function(b){ wl[b.fecha] = b; });
+  const sue = pmc.map(function(p){
+    const w = wl[p.fecha];
+    if(!w || !w.sueño) return null;
+    return { horas: w.sueño, calidad: calidadSueno(w), real: w.calidad != null };
+  });
+  const conSueno = sue.filter(Boolean).length;
+  // Con muy pocas noches la tira de sueño enseñaria huecos y sugeriria que
+  // durmio 0 h esos dias, asi que por debajo del umbral no se dibuja.
+  const haySueno = conSueno >= Math.max(4, Math.round(n*0.25));
+  const sueñoParcial = !haySueno && conSueno > 0;
+  const SU_H = 46, SU_MAX = 10, REF = 7;
+  const ySue = v => SU_H - 4 - (Math.min(v, SU_MAX)/SU_MAX) * (SU_H - 8);
+  const barrasSueno = sue.map(function(v,i){
+    if(!v) return '';
+    const bx = sp + (i/n) * (SW - sp*2);
+    const yy = ySue(v.horas), alto = (SU_H - 4) - yy;
+    return '<rect x="' + bx.toFixed(1) + '" y="' + yy.toFixed(1) + '" width="' + bw.toFixed(1)
+      + '" height="' + Math.max(alto,1.5).toFixed(1) + '" fill="' + colorSueno(v.calidad != null ? v.calidad : 60)
+      + '" fill-opacity="' + (i === n-1 ? 1 : .6) + '" rx="' + Math.min(1.2, bw/2).toFixed(1) + '"/>';
+  }).join('');
+  const mediaSueno = conSueno
+    ? sue.reduce(function(a,v){ return a + (v ? v.horas : 0); }, 0)/conSueno : 0;
+  const conCal = sue.filter(function(v){ return v && v.calidad != null; });
+  const mediaCal = conCal.length
+    ? Math.round(conCal.reduce(function(a,v){ return a + v.calidad; }, 0)/conCal.length) : null;
+
+  // ¿Cómo se paga la deuda de sueño al día siguiente? Es la lectura que el
+  // atleta ve, y la que explica una recuperación mala sin culpar al plan.
+  let notaSueno = '';
+  if(haySueno){
+    const cortas = [], largas = [];
+    sue.forEach(function(v,i){
+      if(!v || i === n-1) return;
+      (v.horas < REF ? cortas : largas).push(tsbs[i+1]);
+    });
+    const prom = a => a.length ? a.reduce(function(x,y){ return x+y; }, 0)/a.length : null;
+    const pc = prom(cortas), pl = prom(largas);
+    if(pc !== null && pl !== null && Math.abs(pl - pc) >= 2){
+      notaSueno = ' Tras las noches de menos de ' + REF + ' h su recuperación del día siguiente fue <b>'
+        + (pl-pc).toFixed(1) + ' puntos peor</b>.';
+    }
+  }
+
+  const ult = pmc[n-1];
+  const nMarcas = n <= 10 ? 3 : n <= 40 ? 4 : 5;
+  const marcasX = [];
+  for(let k=0; k<nMarcas; k++) marcasX.push(diaCorto(pmc[Math.round(k*(n-1)/nMarcas)].fecha));
+
+  const tsbU = ult.tsb == null ? 0 : ult.tsb;
+  const estado = tsbU > 15 ? 'Muy fresco · perdiendo estímulo'
+    : tsbU > OPT_MAX ? 'Fresco · listo para competir'
+    : tsbU >= OPT_MIN ? 'En rango óptimo'
+    : tsbU >= -25 ? 'Cargado · vigila la fatiga'
+    : 'Sobrecarga · toca aflojar';
+  const estadoCol = (tsbU > OPT_MAX || tsbU < OPT_MIN)
+    ? (tsbU < OPT_MIN ? 'var(--danger)' : 'var(--warn)') : 'var(--good)';
+
+  const lectura = acr > ACR_HI
+    ? 'Su fatiga va por encima del corredor seguro: riesgo de lesión si sigue subiendo.'
+    : acr < ACR_LO
+    ? 'Su fatiga va por debajo del corredor: está perdiendo estímulo y la base bajará.'
+    : 'Su carga va dentro del corredor seguro.';
+
+  // Aviso si el estado no es de hoy: el coach podría leer números viejos como
+  // si fueran de ahora.
+  const hoyISO = new Date().toISOString().slice(0,10);
+  const diasVieja = Math.round((new Date(hoyISO) - new Date(ult.fecha)) / 86400000);
+  const aviso = diasVieja > 2
+    ? '<div class="pmc-read" style="color:var(--warn)">Último cálculo hace ' + diasVieja
+      + ' días (' + diaCorto(ult.fecha) + '): estos números no son de hoy.</div>'
+    : '';
+
+  return '<div class="pmc-wrap">'
+    + '<div class="pmc-legend">'
+      + '<span><i style="background:var(--c-ctl)"></i>Base aeróbica</span>'
+      + '<span><i style="background:var(--c-atl)"></i>Fatiga reciente</span>'
+      + '<span><i style="background:linear-gradient(to bottom,transparent 40%,var(--muted) 40%,var(--muted) 60%,transparent 60%);height:8px;opacity:.7"></i>Corredor seguro (0.8–1.3×)</span>'
+    + '</div>'
+    + '<div class="pmc-card">'
+      + '<div class="pmc-plot"><div class="pmc-yaxis">' + etiqY + '</div>'
+      + '<svg class="pmc-chart" viewBox="0 0 ' + W + ' ' + H + '" preserveAspectRatio="none" role="img" aria-label="Base aeróbica y fatiga reciente">'
+        + '<defs><linearGradient id="pmcFade" x1="0" y1="0" x2="0" y2="1">'
+        + '<stop offset="0%" style="stop-color:var(--c-ctl);stop-opacity:.28"/>'
+        + '<stop offset="100%" style="stop-color:var(--c-ctl);stop-opacity:0"/></linearGradient></defs>'
+        + grid
+        + '<path d="' + area + '" fill="url(#pmcFade)"/>'
+        + '<path d="' + corredor + '" fill="var(--muted)" fill-opacity="0.07"/>'
+        + '<path d="' + linea(ucl) + '" fill="none" style="stroke:var(--c-atl)" stroke-width="0.8" stroke-opacity="0.45" stroke-dasharray="2 4" vector-effect="non-scaling-stroke"/>'
+        + '<path d="' + linea(lcl) + '" fill="none" stroke="var(--text)" stroke-width="0.9" stroke-opacity="0.35" stroke-dasharray="2 4" vector-effect="non-scaling-stroke"/>'
+        + '<path d="' + linea(ctls) + '" fill="none" style="stroke:var(--c-ctl)" stroke-width="2.2" stroke-linejoin="round" vector-effect="non-scaling-stroke"/>'
+        + '<path d="' + linea(atls) + '" fill="none" style="stroke:var(--c-atl)" stroke-width="1.4" stroke-dasharray="3 2.5" stroke-linejoin="round" vector-effect="non-scaling-stroke"/>'
+        + '<circle cx="' + x(n-1).toFixed(1) + '" cy="' + y(ult.ctl).toFixed(1) + '" r="6" style="fill:var(--c-ctl)" fill-opacity="0.22"/>'
+        + '<circle cx="' + x(n-1).toFixed(1) + '" cy="' + y(ult.ctl).toFixed(1) + '" r="2.6" style="fill:var(--c-ctl)"/>'
+      + '</svg></div>'
+
+      + '<div class="pmc-divider"></div>'
+      + '<div class="pmc-striplbl"><b>Recuperación</b><span style="color:' + estadoCol + ';font-weight:700">' + estado + '</span></div>'
+      + '<div class="pmc-bandnote">Zona verde: rango óptimo (' + OPT_MIN + ' a +' + OPT_MAX + ')</div>'
+      + '<div class="pmc-plot"><div class="pmc-yaxis"></div>'
+      + '<svg class="pmc-strip" viewBox="0 0 ' + SW + ' ' + SH + '" preserveAspectRatio="none" role="img" aria-label="Recuperación día a día">'
+        + '<rect x="' + sp + '" y="' + bandaY.toFixed(1) + '" width="' + (SW-sp*2) + '" height="' + bandaH.toFixed(1) + '" style="fill:var(--good)" fill-opacity="0.10"/>'
+        + '<line x1="' + sp + '" y1="' + cero + '" x2="' + (SW-sp) + '" y2="' + cero + '" stroke="var(--line2)" stroke-width="0.5" vector-effect="non-scaling-stroke"/>'
+        + barras
+      + '</svg></div>'
+
+      + (haySueno
+        ? '<div class="pmc-divider"></div>'
+          + '<div class="pmc-striplbl"><b>Sueño</b><span>' + mediaSueno.toFixed(1) + ' h'
+            + (mediaCal != null ? ' · calidad ' + mediaCal + '/100' : '') + '</span></div>'
+          + '<div class="pmc-bandnote">Alto = horas · color = calidad'
+            + '<i style="display:inline-block;width:36px;height:5px;border-radius:3px;margin-left:7px;vertical-align:middle;background:linear-gradient(to right,rgb(192,57,43),rgb(155,66,156),rgb(111,86,224),rgb(58,124,232))"></i>'
+          + '</div>'
+          + '<div class="pmc-plot"><div class="pmc-yaxis"><span style="bottom:'
+            + (((SU_H-4-ySue(REF))/(SU_H-8))*100).toFixed(0) + '%">' + REF + 'h</span></div>'
+          + '<svg class="pmc-strip" viewBox="0 0 ' + SW + ' ' + SU_H + '" preserveAspectRatio="none" role="img" aria-label="Horas de sueño">'
+            + barrasSueno
+            + '<line x1="' + sp + '" y1="' + ySue(REF).toFixed(1) + '" x2="' + (SW-sp) + '" y2="' + ySue(REF).toFixed(1) + '" stroke="var(--text)" stroke-width="1" stroke-opacity="0.55" stroke-dasharray="3 3" vector-effect="non-scaling-stroke"/>'
+          + '</svg></div>'
+        : '')
+    + '</div>'
+
+    + '<div class="pmc-axis">' + marcasX.map(function(m){ return '<span>' + m + '</span>'; }).join('')
+      + '<span style="color:var(--muted);font-weight:700">' + diaCorto(ult.fecha) + '</span></div>'
+
+    + '<div class="pmc-now">'
+      + '<div class="pmc-now-item"><div class="pmc-now-val" style="color:var(--c-ctl)">' + ult.ctl.toFixed(1) + '</div><div class="pmc-now-lbl">Base aeróbica</div></div>'
+      + '<div class="pmc-now-item"><div class="pmc-now-val" style="color:var(--c-atl)">' + ult.atl.toFixed(1) + '</div><div class="pmc-now-lbl">Fatiga reciente</div></div>'
+      + '<div class="pmc-now-item"><div class="pmc-now-val" style="color:'
+        + (tsbU > OPT_MAX ? 'var(--warn)' : tsbU < OPT_MIN ? 'var(--danger)' : 'var(--good)') + '">'
+        + (tsbU > 0 ? '+' : '') + tsbU.toFixed(1) + '</div><div class="pmc-now-lbl">Recuperación</div></div>'
+      + (mediaSueno ? '<div class="pmc-now-item"><div class="pmc-now-val" style="color:'
+        + colorSueno(mediaCal != null ? mediaCal : 60) + '">' + mediaSueno.toFixed(1)
+        + '</div><div class="pmc-now-lbl">Sueño medio (h)</div></div>' : '')
+    + '</div>'
+
+    + (sueñoParcial
+      ? '<div class="pmc-read" style="color:var(--faint)">Solo ' + conSueno + ' de ' + n
+        + ' noches con datos de sueño: muy pocas para dibujar la tira sin dar a entender que durmió cero el resto.</div>'
+      : '')
+    + '<div class="pmc-read"><b style="color:'
+      + (acr > ACR_HI ? 'var(--danger)' : acr < ACR_LO ? 'var(--warn)' : 'var(--good)')
+      + '">Carga aguda:crónica ' + acr.toFixed(2) + '</b> — ' + lectura + notaSueno + '</div>'
+    + aviso
+    + '</div>';
+}
+
+/* ---------- Revisión del atleta (vista de coach) ---------- */
+/**
+ * Volumen por semana: prescrito contra ejecutado.
+ *
+ * Se agrupa en el cliente y no en el backend porque los entrenos ya vienen con
+ * fecha: pedir otra agregacion al servidor seria repetir lecturas que ya se
+ * pagaron.
+ */
+function semanas(entrenos){
+  const acc = {};
+  entrenos.forEach(function(e){
+    // Lunes de su semana, en local y sin desplazamientos de zona.
+    const d = new Date(e.fecha + 'T12:00:00');
+    const lun = new Date(d);
+    lun.setDate(d.getDate() - ((d.getDay() + 6) % 7));
+    const k = lun.toISOString().slice(0,10);
+    acc[k] = acc[k] || { ini: k, pKm: 0, pMin: 0, eKm: 0, eMin: 0, pres: 0, ejec: 0, libres: 0 };
+    const s = acc[k];
+    if(e.origen === 'plan' && e.familia && e.familia !== 'descanso'){
+      s.pres++;
+      s.pMin += e.pMin || 0;
+      // El plan prescribe minutos, no km: se estima a 5:30/km solo para poder
+      // comparar en la misma escala que lo ejecutado.
+      s.pKm += (e.pMin || 0) / 5.5;
+    }
+    if(e.estado === 'ejecutada'){
+      s.eKm += e.eKm || 0;
+      s.eMin += e.eMin || 0;
+      if(e.origen === 'libre') s.libres++; else s.ejec++;
+    }
+  });
+  return Object.values(acc).sort((a,b) => a.ini.localeCompare(b.ini));
+}
+
+function graficaSemanas(sems){
+  if(!sems.length) return '';
+  const hoy = new Date().toISOString().slice(0,10);
+  const max = Math.max.apply(null, sems.map(s => Math.max(s.pKm, s.eKm)).concat([10]));
+  const lunHoy = (function(){
+    const d = new Date(hoy + 'T12:00:00');
+    d.setDate(d.getDate() - ((d.getDay() + 6) % 7));
+    return d.toISOString().slice(0,10);
+  })();
+
+  const barras = sems.map(function(s){
+    const ratio = s.pKm > 0 ? s.eKm / s.pKm : null;
+    const cls = ratio == null ? '' : ratio < 0.7 ? ' bajo' : ratio > 1.3 ? ' alto' : '';
+    const hp = Math.max(2, (s.pKm / max) * 124);
+    const he = Math.max(2, (s.eKm / max) * 124);
+    const t = 'Semana del ' + fmtDia(s.ini) + ': plan ' + Math.round(s.pKm) + ' km, hecho '
+      + s.eKm.toFixed(1) + ' km' + (s.libres ? ' (' + s.libres + ' libres)' : '');
+    return '<div class="sem-c' + (s.ini === lunHoy ? ' act' : '') + '" title="' + esc(t) + '">'
+      + '<div class="sem-par">'
+        + (s.pKm > 0 ? '<div class="sem-b p" style="height:' + hp + 'px"></div>' : '')
+        + '<div class="sem-b e' + cls + '" style="height:' + he + 'px"></div>'
+      + '</div>'
+      + '<div class="sem-x"><b>' + Math.round(s.eKm) + '</b>' + fmtDia(s.ini) + '</div>'
+      + '</div>';
+  }).join('');
+
+  return '<div class="sem"><div class="sem-g">' + barras + '</div>'
+    + '<div class="tray-leg" style="margin-top:14px">'
+    + '<span><i style="background:var(--line2)"></i>Prescrito (estimado en km)</span>'
+    + '<span><i style="background:var(--accent)"></i>Ejecutado</span>'
+    + '<span><i style="background:var(--danger)"></i>Bajo el 70%</span>'
+    + '<span><i style="background:var(--warn)"></i>Sobre el 130%</span>'
+    + '</div></div>';
+}
+
+/** Miniserie de una métrica de bienestar. */
+function mini(datosSerie, campo, col, opts){
+  const o = opts || {};
+  const pts = datosSerie.map(d => d[campo]).filter(v => v != null && v > 0);
+  if(pts.length < 2) return '';
+
+  const W = 300, H = 52;
+  const min = Math.min.apply(null, pts), max = Math.max.apply(null, pts);
+  const span = Math.max(0.001, max - min);
+  const validos = datosSerie.map((d, i) => ({ v: d[campo], i })).filter(x => x.v != null && x.v > 0);
+  const px = (i) => (i / Math.max(1, datosSerie.length - 1)) * W;
+  const py = (v) => H - 5 - ((v - min) / span) * (H - 12);
+
+  const linea = validos.map((x, k) => (k ? 'L' : 'M') + px(x.i).toFixed(1) + ' ' + py(x.v).toFixed(1)).join(' ');
+  const area = linea + ' L' + px(validos[validos.length-1].i).toFixed(1) + ' ' + H + ' L'
+    + px(validos[0].i).toFixed(1) + ' ' + H + ' Z';
+  const id = 'g' + campo;
+
+  // Media del periodo: sin referencia, una miniserie solo dice "sube o baja".
+  const media = pts.reduce((a,b) => a+b, 0) / pts.length;
+  const ult = validos[validos.length-1].v;
+  const previos = pts.slice(0, Math.max(1, pts.length - 7));
+  const mediaPrev = previos.reduce((a,b) => a+b, 0) / previos.length;
+  const delta = mediaPrev ? ((media - mediaPrev) / mediaPrev) * 100 : 0;
+
+  const svg = '<svg viewBox="0 0 ' + W + ' ' + H + '" preserveAspectRatio="none" aria-hidden="true">'
+    + '<defs><linearGradient id="' + id + '" x1="0" y1="0" x2="0" y2="1">'
+    + '<stop offset="0" style="stop-color:' + col + ';stop-opacity:.26"/>'
+    + '<stop offset="1" style="stop-color:' + col + ';stop-opacity:0"/></linearGradient></defs>'
+    + '<line x1="0" y1="' + py(media).toFixed(1) + '" x2="' + W + '" y2="' + py(media).toFixed(1)
+      + '" stroke="rgba(255,255,255,.14)" stroke-width="1" stroke-dasharray="3 4"/>'
+    + '<path d="' + area + '" fill="url(#' + id + ')"/>'
+    + '<path d="' + linea + '" fill="none" style="stroke:' + col + '" stroke-width="1.9" '
+      + 'stroke-linejoin="round" stroke-linecap="round"/>'
+    + '<circle cx="' + px(validos[validos.length-1].i).toFixed(1) + '" cy="' + py(ult).toFixed(1)
+      + '" r="2.8" style="fill:' + col + '"/></svg>';
+
+  const fmt = (v) => o.dec ? v.toFixed(1) : Math.round(v);
+  const tendencia = Math.abs(delta) < 3 ? 'estable'
+    : (delta > 0 ? 'sube ' : 'baja ') + Math.abs(Math.round(delta)) + '%';
+  const bueno = o.invertido ? delta < -3 : delta > 3;
+  const malo = o.invertido ? delta > 3 : delta < -3;
+
+  return '<div class="cond-c"><div class="cond-h"><span class="cond-t">' + o.titulo + '</span>'
+    + '<span class="cond-v" style="color:' + col + '">' + fmt(media)
+      + '<small>' + (o.unidad || '') + '</small></span></div>'
+    + svg
+    + '<div class="cond-d">Media del periodo · <b style="color:'
+      + (bueno ? 'var(--good)' : malo ? 'var(--warn)' : 'var(--faint)') + '">' + tendencia + '</b>'
+      + ' · último ' + fmt(ult) + (o.unidad || '') + '</div></div>';
+}
+
+function panelCondicion(bien, prev){
+  // Antes devolvia cadena vacia y la seccion desaparecia sin explicacion:
+  // imposible distinguir "no hay datos" de "esto esta roto".
+  if(!bien || !bien.length){
+    return '<div class="seclbl">Recuperación medida por el reloj</div>'
+      + '<div class="empty">Sin datos de bienestar en este periodo.'
+      + (prev && prev.intervals === false
+          ? ' Este atleta no tiene Intervals.icu conectado, que es de donde salen sueño, HRV y pulso en reposo.'
+          : ' Sueño, HRV y pulso en reposo llegan desde Intervals.icu; puede que su reloj no los esté enviando.')
+      + '</div>';
+  }
+  if(bien.length < 3){
+    return '<div class="seclbl">Recuperación medida por el reloj</div>'
+      + '<div class="empty">Solo ' + bien.length + ' día' + (bien.length === 1 ? '' : 's')
+      + ' con datos de bienestar: aún no hay serie que dibujar.</div>';
+  }
+  const cards = [
+    mini(bien, 'hrv', 'var(--c-hrv)', { titulo:'HRV', unidad:' ms', dec:true }),
+    mini(bien, 'pulsoReposo', 'var(--c-rhr)', { titulo:'Pulso en reposo', unidad:' ppm', invertido:true }),
+  ].filter(Boolean).join('');
+  if(cards) return '<div class="seclbl">Recuperación medida por el reloj</div><div class="cond">' + cards + '</div>';
+  // Hay bienestar (sueño), pero no HRV ni pulso en reposo. Decirlo: es un dato
+  // del reloj que falta, no un fallo del motor ni de la app.
+  return '<div class="seclbl">Recuperación medida por el reloj</div>'
+    + '<div class="empty">Su reloj envía sueño a Intervals.icu, pero no HRV ni pulso en reposo. '
+    + 'Suele ser el modelo de reloj: muchos solo miden HRV si se duerme con él puesto.</div>';
+}
+
+let revUid = null, revDias = 60, revDatos = null;
+
+const GRADO_COL = {
+  'excelente':'ok','completo':'ok','cumplido':'ok','ok':'ok',
+  'parcial':'w','incompleto':'w','corto':'w',
+  'fallido':'d','excedido':'d','abandonado':'d',
+};
+const ZONA_COL = ['var(--c-z1)','var(--c-z2)','var(--c-z3)','var(--c-z4)','var(--c-z5)'];
+
+const mmss = (s) => s == null ? '—' : Math.floor(s/60) + ':' + String(s%60).padStart(2,'0');
+
+window.revisar = function(uid){
+  revUid = uid;
+  revDias = 60;
+  revDatos = null;
+  cerrarDrawer();
+  document.getElementById('rev').classList.add('open');
+  document.body.style.overflow = 'hidden';
+  // Cabecera con el boton de cerrar YA, no cuando lleguen los datos: si la
+  // peticion tarda o falla, la pantalla completa dejaria al coach sin salida.
+  document.getElementById('rev-in').innerHTML = cabeceraRev()
+    + '<div class="empty" style="margin-top:40px">Leyendo el historial del atleta…</div>';
+  cargarRevision();
+};
+
+/**
+ * Cabecera del tablero. Con `d` pinta la ficha completa; sin datos usa lo que
+ * el panel ya sabe del atleta, para que el titulo y el boton de cerrar existan
+ * desde el primer instante.
+ */
+function cabeceraRev(d){
+  const prev = (datos && datos.atletas || []).find(x => x.uid === revUid) || {};
+  const a = (d && d.atleta) || {};
+  const nom = a.nombre || prev.nombre || '(sin nombre)';
+  const mail = a.email || prev.email || revUid;
+
+  const sub = d
+    ? esc(mail)
+      + (a.objetivo ? ' · <b>' + esc(a.objetivo) + '</b>' : '')
+      + (a.fechaCarrera ? ' · carrera ' + fmtDia(a.fechaCarrera) : '')
+      + (a.fcmax ? ' · FCmax <b>' + a.fcmax + '</b>' : '')
+      + (a.umbralSegPorKm ? ' · umbral <b>' + mmss(a.umbralSegPorKm) + '/km</b>' : '')
+    : esc(mail);
+
+  return '<div class="rev-head">'
+    + '<div class="rev-id"><div class="rev-nom">' + esc(nom) + '</div>'
+    + '<div class="rev-sub">' + sub + '</div></div>'
+    + '<div class="rev-per">'
+      + [[30,'30 d'],[60,'60 d'],[90,'90 d'],[180,'6 m']].map(function(p){
+          return '<button class="' + (revDias === p[0] ? 'on' : '') + '"'
+            + (d ? '' : ' disabled style="opacity:.45;cursor:default"')
+            + ' onclick="revPeriodo(' + p[0] + ')">' + p[1] + '</button>';
+        }).join('')
+    + '</div>'
+    + '<button class="dr-x" onclick="cerrarRev()" aria-label="Cerrar revisión">✕</button>'
+    + '</div>';
+}
+
+document.addEventListener('keydown', function(ev){
+  if(ev.key === 'Escape' && document.getElementById('rev').classList.contains('open')) cerrarRev();
+});
+
+window.cerrarRev = function(){
+  document.getElementById('rev').classList.remove('open');
+  document.body.style.overflow = '';
+};
+
+window.revPeriodo = function(d){ revDias = d; cargarRevision(); };
+
+window.cargarRevision = async function(){
+  try{
+    const r = await call('adminAtletaDetalle', { uid: revUid, dias: revDias });
+    revDatos = r.data;
+    pintarRevision();
+  }catch(e){
+    document.getElementById('rev-in').innerHTML = cabeceraRev()
+      + '<div class="empty" style="margin-top:40px">No se pudo cargar: '
+      + esc(e.message || 'error')
+      + '<div style="margin-top:14px"><button class="btn" onclick="cargarRevision()">Reintentar</button>'
+      + '<button class="btn" style="margin-left:8px" onclick="cerrarRev()">Cerrar</button></div></div>';
+  }
+};
+
+function pintarRevision(){
+  const d = revDatos, a = d.atleta, g = d.diagnostico;
+  const hoy = new Date().toISOString().slice(0,10);
+
+  const cab = cabeceraRev(d);
+
+  /* --- Señales --- */
+  const IC = { mal:'!!', warn:'!', info:'✓' };
+  const señales = g.señales && g.señales.length
+    ? '<div class="seclbl">Lectura del motor</div><div class="sig">'
+      + g.señales.map(function(s){
+          return '<div class="sig-row ' + s.nivel + '"><span class="sig-ic">' + IC[s.nivel] + '</span>'
+            + '<span>' + esc(s.txt) + '</span></div>';
+        }).join('')
+      + '</div>'
+    : '<div class="seclbl">Lectura del motor</div>'
+      + '<div class="empty">Aún no hay entrenos suficientes para juzgar la prescripción.</div>';
+
+  /* --- Resumen --- */
+  const dv = g.medianaDesvio;
+  const resumen = '<div class="seclbl">Cumplimiento del periodo</div>'
+    + '<div class="dr-grid" style="grid-template-columns:repeat(auto-fit,minmax(120px,1fr))">'
+    + cel(g.prescritas, 'Prescritas')
+    + cel(g.ejecutadas, 'Ejecutadas', 'var(--good)')
+    + cel(g.saltadas, 'Saltadas', g.saltadas > 2 ? 'var(--danger)' : 'var(--muted)')
+    + cel(g.libres, 'Por su cuenta', 'var(--info)')
+    + (g.cruzados ? cel(g.cruzados, 'Otro deporte', '#a99bf0') : '')
+    + cel(dv == null ? '—' : (dv > 0 ? '+' : '') + dv + '%', 'Desvío mediano',
+        dv == null ? 'var(--muted)' : Math.abs(dv) <= 12 ? 'var(--good)' : Math.abs(dv) <= 25 ? 'var(--warn)' : 'var(--danger)')
+    + '</div>';
+
+  /* --- Condición: base, fatiga, recuperación y sueño --- */
+  // Compatible con la version anterior del backend, que devolvia el sueño como
+  // mapa por dia en vez de una serie de bienestar.
+  let bien = d.bienestar;
+  if(!bien && d.sueño){
+    bien = Object.keys(d.sueño).sort().map(function(f){
+      return { fecha: f, sueño: d.sueño[f].h, calidad: d.sueño[f].score, hrv: null, pulsoReposo: null };
+    });
+  }
+
+  const pmc = graficaPMC(d.serie, bien);
+  const tray = pmc
+    ? '<div class="seclbl">Condición · lo que ve el atleta</div>' + pmc
+    : (d.serie.length > 2
+        ? '<div class="seclbl">Trayectoria del motor</div><div class="tray">' + grafica(d.serie) + '</div>'
+        : '<div class="seclbl">Condición</div><div class="empty">Menos de 7 días de estado calculado: aún no hay curva que dibujar.</div>');
+
+  /* --- Volumen por semana --- */
+  const sems = semanas(d.entrenos);
+  const semanal = sems.length > 1
+    ? '<div class="seclbl">Volumen por semana</div>' + graficaSemanas(sems)
+    : '';
+
+  /* --- HRV y pulso en reposo: lo que la gráfica de la app no muestra --- */
+  const prevA = (datos && datos.atletas || []).find(x => x.uid === revUid) || {};
+  const cond = panelCondicion(bien, prevA);
+
+  /* --- Por familia --- */
+  const fam = g.familias.length
+    ? '<div class="seclbl">Por tipo de entreno</div><div class="fam">'
+      + g.familias.map(function(f){
+          const adhCol = f.adherencia == null ? 'var(--muted)'
+            : f.adherencia >= 80 ? 'var(--good)' : f.adherencia >= 50 ? 'var(--warn)' : 'var(--danger)';
+          const dCol = f.desvioMedio == null ? 'var(--muted)'
+            : Math.abs(f.desvioMedio) <= 12 ? 'var(--good)' : 'var(--warn)';
+          return '<div class="fam-c"><div class="fam-t">' + esc(f.familia) + '</div>'
+            + '<div class="fam-r"><span>Prescritas</span><b>' + f.prescritas + '</b></div>'
+            + '<div class="fam-r"><span>Ejecutadas</span><b>' + f.ejecutadas + '</b></div>'
+            + '<div class="fam-r"><span>Adherencia</span><b style="color:' + adhCol + '">'
+              + (f.adherencia == null ? '—' : f.adherencia + '%') + '</b></div>'
+            + '<div class="fam-r"><span>Desvío medio</span><b style="color:' + dCol + '">'
+              + (f.desvioMedio == null ? '—' : (f.desvioMedio > 0 ? '+' : '') + f.desvioMedio + '%') + '</b></div>'
+            + '</div>';
+        }).join('')
+      + '</div>'
+    : '';
+
+  /* --- Entrenos --- */
+  const filas = d.entrenos.map(function(e){
+    const futuro = e.fecha > hoy;
+    const salt = !futuro && e.origen === 'plan' && e.estado !== 'ejecutada' && e.familia && e.familia !== 'descanso';
+    const cls = e.origen === 'cruzado' ? ' cruz'
+      : e.origen === 'libre' ? ' libre' : futuro ? ' fut' : salt ? ' salt' : '';
+
+    const pres = e.origen === 'cruzado'
+      ? '<span style="color:var(--info)">fuera del modelo de carga</span>'
+      : e.origen === 'libre'
+      ? '<span style="color:var(--faint)">no prescrito</span>'
+      : [e.pMin ? '<b>' + e.pMin + '</b> min' : null,
+         e.pZona ? 'Z' + String(e.pZona).replace(/[^0-9]/g,'') : null,
+         e.pTss != null ? e.pTss + ' TSS' : null].filter(Boolean).join(' · ')
+        + (e.pEstructura ? '<small style="display:block;color:var(--faint);font-size:10.5px;margin-top:2px">'
+            + esc(String(e.pEstructura).slice(0,58)) + '</small>' : '');
+
+    const ejec = e.estado === 'ejecutada'
+      ? [e.eMin ? '<b>' + e.eMin + '</b> min' : null,
+         e.eKm != null ? '<b>' + e.eKm + '</b> km' : null,
+         e.eRitmo ? mmss(e.eRitmo) + '/km' : null,
+         e.eFcMedia ? e.eFcMedia + ' ppm' : null].filter(Boolean).join(' · ')
+      : futuro ? '<span style="color:var(--faint)">pendiente</span>'
+      : '<span style="color:var(--danger)">no la hizo</span>';
+
+    const desvio = e.desvioMin == null ? '<span style="color:var(--faint)">—</span>'
+      : '<span style="color:' + (Math.abs(e.desvioMin) <= 12 ? 'var(--good)'
+          : Math.abs(e.desvioMin) <= 30 ? 'var(--warn)' : 'var(--danger)') + '">'
+        + (e.desvioMin > 0 ? '+' : '') + e.desvioMin + '%</span>';
+
+    let ultima = '';
+    if(e.grado){
+      const c = GRADO_COL[String(e.grado).toLowerCase()] || 'i';
+      ultima = '<span class="ent-g chip ' + c + '">' + esc(e.grado) + '</span>';
+    }else if(e.zonas && Object.keys(e.zonas).length){
+      const z = [1,2,3,4,5].map(k => Number(e.zonas['z'+k] || e.zonas[k] || 0));
+      const tot = z.reduce((x,y) => x+y, 0);
+      ultima = tot > 0
+        ? '<div class="ent-z">' + z.map((v,i) =>
+            '<i style="width:' + (v/tot*100) + '%;background:' + ZONA_COL[i] + '"></i>').join('') + '</div>'
+        : '';
+    }
+
+    return '<div class="ent-r' + cls + '">'
+      + '<div class="ent-f">' + fmtDia(e.fecha)
+        + (e.semana != null ? '<small>sem ' + (e.semana + 1) + '</small>' : '') + '</div>'
+      + '<div class="ent-t">' + esc(e.titulo || '—')
+        + (e.familia ? '<small>' + esc(e.familia) + '</small>' : '<small>libre</small>') + '</div>'
+      + '<div class="ent-v pres">' + pres + '</div>'
+      + '<div class="ent-v">' + ejec + '</div>'
+      + '<div class="ent-dv">' + desvio + '</div>'
+      + '<div>' + ultima + '</div>'
+      + '</div>';
+  }).join('');
+
+  const entrenos = d.entrenos.length
+    ? '<div class="seclbl">Entrenos <span class="cnt">' + d.entrenos.length + '</span></div>'
+      + '<div class="ent-h"><span>Fecha</span><span>Entreno</span><span>Prescrito</span>'
+      + '<span>Ejecutado</span><span style="text-align:right">Desvío</span><span>Motor</span></div>'
+      + '<div class="ent">' + filas + '</div>'
+    : '<div class="empty">Sin entrenos en este periodo.</div>';
+
+  /* --- Histórico del ETP: las decisiones del motor sobre su umbral --- */
+  const etp = (d.etpLedger || []).length
+    ? '<div class="seclbl">Cambios de ETP</div><div class="dr-list">'
+      + d.etpLedger.map(function(l){
+          return '<div class="dr-item"><span>' + fmtHace(l.at)
+            + (l.fuente ? ' · ' + esc(l.fuente) : '') + '</span><b>'
+            + (l.etp != null ? l.etp : '—') + '</b></div>';
+        }).join('')
+      + '</div>'
+    : '';
+
+  /* --- Estado del ETP: el diagnostico epistemico del motor sobre su umbral --- */
+  const dxEtp = estadoETP(a);
+
+  document.getElementById('rev-in').innerHTML =
+    cab + señales + resumen + tray + semanal + cond + fam + entrenos + dxEtp + etp;
+  document.getElementById('rev').scrollTop = 0;
+}
+
+function estadoETP(a){
+  const dx = a.diagnosticoETP;
+  if (!dx || dx.etpSegPorKm == null) return '';  // sin ETP no se inventa nada
+
+  const nivel = dx.estrategiaNivel;
+  const conf = dx.evidenceConfidence;
+  const pct = conf != null ? Math.round(conf * 100) : null;
+
+  // Estrellas de confianza (5 = maxima). Reusa la escala del atleta.
+  const nEst = pct == null ? 0 : Math.max(0, Math.min(5, Math.round(pct / 20)));
+  const estrellas = '★★★★★'.slice(0, nEst) + '☆☆☆☆☆'.slice(0, 5 - nEst);
+
+  // Veredicto por nivel (los 4 reales de estrategiaPrescripcion).
+  const VER = {
+    1: { txt: 'Prescribe por ritmo con confianza.', col: 'var(--good)' },
+    2: { txt: 'Ritmo + esfuerzo percibido; confianza media.', col: 'var(--muted)' },
+    3: { txt: 'Baja confianza en el ritmo: prescribe por FC y esfuerzo.', col: 'var(--info)' },
+    4: { txt: 'Sesgo de infraestimacion: dejo de usar el ritmo y prioriza recalibrar con un test.', col: 'var(--danger)' },
+  };
+  const v = VER[nivel] || { txt: 'Estado del ritmo sin clasificar.', col: 'var(--muted)' };
+
+  // Banderas completas (viven en incertidumbre, no en el diagnostico).
+  const bras = (a.banderasETP || []).map(function(b){
+    const col = b.direccion === 'infraestima' ? 'var(--danger)'
+              : b.direccion === 'sobreestima' ? 'var(--info)'
+              : 'var(--faint)';
+    return '<div class="dr-item" style="align-items:flex-start">'
+      + '<span style="color:' + col + ';flex-shrink:0">●</span>'
+      + '<span style="line-height:1.5">' + esc(b.mensaje || b.tipo || '') + '</span></div>';
+  }).join('');
+
+  return '<div class="seclbl">Estado del ETP</div>'
+    + '<div class="dr-item" style="justify-content:space-between">'
+    +   '<b>' + mmss(dx.etpSegPorKm) + '/km</b>'
+    +   '<span style="color:var(--gold,#e6b800)">' + estrellas
+    +     (pct != null ? ' <span style="color:var(--faint)">' + pct + '%</span>' : '') + '</span>'
+    + '</div>'
+    + '<div class="dr-item" style="color:' + v.col + ';line-height:1.5">' + esc(v.txt) + '</div>'
+    + (bras ? '<div class="dr-list" style="margin-top:6px">' + bras + '</div>' : '');
+}
+
+function cel(v, l, col){
+  return '<div class="dr-cell"><b' + (col ? ' style="color:' + col + '"' : '') + '>' + v + '</b>'
+    + '<span>' + l + '</span></div>';
+}
+
+/**
+ * Gráfica de base, fatiga y frescura.
+ *
+ * SVG a mano y no una librería: son tres polilíneas sobre un eje compartido, y
+ * cargar 90 KB de charting en una consola interna no se justifica.
+ */
+function grafica(serie){
+  const W = 1000, H = 190, pad = 26;
+  const vals = [];
+  serie.forEach(function(s){
+    if(s.ctl != null) vals.push(s.ctl);
+    if(s.atl != null) vals.push(s.atl);
+  });
+  const max = Math.max(10, Math.ceil(Math.max.apply(null, vals.concat([10])) * 1.1));
+
+  const px = (i) => pad + (i / Math.max(1, serie.length - 1)) * (W - pad * 2);
+  const py = (v) => H - pad - (v / max) * (H - pad * 2);
+
+  const linea = (campo, col, gr) => {
+    const pts = serie.map((s, i) => s[campo] == null ? null : px(i) + ',' + py(s[campo]))
+      .filter(Boolean).join(' ');
+    return pts ? '<polyline points="' + pts + '" fill="none" style="stroke:' + col
+      + '" stroke-width="' + (gr || 2) + '" stroke-linejoin="round"/>' : '';
+  };
+
+  // Frescura: se dibuja como banda respecto a cero, porque su signo es lo que
+  // importa (positivo = descansado, negativo = cargado).
+  const tsbVals = serie.map(s => s.tsb).filter(v => v != null);
+  const tsbMax = Math.max(12, Math.ceil(Math.max.apply(null, tsbVals.map(Math.abs).concat([12]))));
+  const tsbY = (v) => H - pad - ((v + tsbMax) / (tsbMax * 2)) * (H - pad * 2);
+  const tsbPts = serie.map((s, i) => s.tsb == null ? null : px(i) + ',' + tsbY(s.tsb))
+    .filter(Boolean).join(' ');
+
+  let ejes = '';
+  for(let i = 0; i <= 3; i++){
+    const v = (max / 3) * i, y = py(v);
+    ejes += '<line x1="' + pad + '" y1="' + y + '" x2="' + (W - pad) + '" y2="' + y
+      + '" stroke="rgba(255,255,255,.055)" stroke-width="1"/>'
+      + '<text x="' + (pad - 7) + '" y="' + (y + 3.5) + '" text-anchor="end" fill="#5d6259" '
+      + 'font-size="9.5" font-family="Space Mono, monospace">' + Math.round(v) + '</text>';
+  }
+  // Línea de cero de la frescura.
+  ejes += '<line x1="' + pad + '" y1="' + tsbY(0) + '" x2="' + (W - pad) + '" y2="' + tsbY(0)
+    + '" stroke="rgba(111,86,224,.30)" stroke-width="1" stroke-dasharray="4 5"/>';
+
+  const primero = serie[0] && serie[0].fecha, ultimo = serie[serie.length-1] && serie[serie.length-1].fecha;
+
+  return '<svg viewBox="0 0 ' + W + ' ' + H + '" preserveAspectRatio="none" role="img" '
+    + 'aria-label="Base, fatiga y frescura del periodo">' + ejes
+    + (tsbPts ? '<polyline points="' + tsbPts + '" fill="none" style="stroke:var(--c-tsb)" stroke-width="1.6" opacity=".75"/>' : '')
+    + linea('atl', 'var(--c-atl)', 2)
+    + linea('ctl', 'var(--c-ctl)', 2.6)
+    + '</svg>'
+    + '<div class="tray-leg">'
+    + '<span><i style="background:var(--c-ctl)"></i>Base (CTL)</span>'
+    + '<span><i style="background:var(--c-atl)"></i>Fatiga (ATL)</span>'
+    + '<span><i style="background:var(--c-tsb)"></i>Frescura (TSB)</span>'
+    + '<span style="margin-left:auto;font-family:\'Space Mono\',monospace">'
+      + (primero ? fmtDia(primero) : '') + ' → ' + (ultimo ? fmtDia(ultimo) : '') + '</span>'
+    + '</div>';
+}
+
+window.cerrarDrawer = function(){
+  document.getElementById('drawer').classList.remove('open');
+  document.getElementById('scrim').classList.remove('open');
+};
+document.addEventListener('keydown', e => { if(e.key === 'Escape') cerrarDrawer(); });
+
+window.revocar = async function(email){
+  if(!confirm('Quitar el acceso de ' + email + '?')) return;
+  try{
+    await call('adminRevocar', { email });
+    toast('Acceso revocado.');
+    cerrarDrawer();
+    await cargar(true);
+  }catch(e){ toast('No se pudo revocar.', true); }
+};
+
+window.copiar = function(txt){
+  navigator.clipboard.writeText(txt).then(() => toast('UID copiado.'));
+};
+</script>
+</body>
+</html>

@@ -32,10 +32,15 @@
 <style>
 *,*::before,*::after{box-sizing:border-box;margin:0;padding:0}
 :root{
-  /* MODO CLARO: fondo blanco, letras negras */
-  --bg:#ffffff;--surface:#ffffff;--surface2:#f5f6f4;
-  --ink:#0B0C0E;--text:#0B0C0E;--muted:#6B7280;--faint:#9AA0A6;
-  --line:#E1E3DF;--line2:#D6D9D3;
+  /* MODO CLARO. Las tarjetas eran #f5f6f4 sobre fondo #ffffff: el mismo tono,
+     así que no resaltaban. Invertido — el lienzo es gris tibio y las tarjetas
+     son blancas, que es lo que las hace despegar del fondo. */
+  --bg:#EFEFEC;--surface:#ffffff;--surface2:#F6F6F3;
+  /* --faint estaba en #9AA0A6 y luego #8A9099: no llegaba a 4.5:1 sobre ninguna
+     superficie, asi que cada texto nuevo que lo usaba nacia ilegible (paso tres
+     veces). Ahora cumple por si mismo y sigue por debajo de --muted. */
+  --ink:#0B0C0E;--text:#0B0C0E;--muted:#5C6470;--faint:#666C77;
+  --line:#DCDED8;--line2:#C9CCC4;
   --accent:#B8FF2E;--accent-d:#A6E827;--accent-dim:rgba(184,255,46,.16);
   --accent-ink:#4d7c0f;              /* verde legible para TEXTO en claro */
   --on-accent:#0B0C0E;               /* texto negro sobre volt */
@@ -58,7 +63,7 @@
 :root[data-theme="dark"]{
   /* MODO OSCURO: fondo negro, letras blancas */
   --bg:#0a0a0b;--surface:#141614;--surface2:#1c1e1b;
-  --ink:#ffffff;--text:#f4f5f2;--muted:#a1a1a8;--faint:#6e746c;
+  --ink:#ffffff;--text:#f4f5f2;--muted:#a1a1a8;--faint:#868c84;
   --line:#262922;--line2:#33372f;
   --accent:#B8FF2E;--accent-d:#c4ff4a;--accent-dim:rgba(184,255,46,.14);
   --accent-ink:#B8FF2E;              /* en oscuro el volt sí funciona como texto */
@@ -86,6 +91,11 @@ body{font-family:'Instrument Sans',system-ui,-apple-system,sans-serif;background
   transition:max-width .28s cubic-bezier(.4,0,.2,1)}
 /* El tabbar flota fijo abajo y tapaba el final del contenido. */
 body.has-tabbar .card{padding-bottom:calc(120px + env(safe-area-inset-bottom))}
+/* Y al desplazar, el contenido pasaba por debajo sin separación visual: el
+   desenfoque lo despega sin tapar lo que hay detrás. */
+.tabbar{backdrop-filter:saturate(160%) blur(12px);-webkit-backdrop-filter:saturate(160%) blur(12px)}
+:root:not([data-theme="dark"]) .tabbar{background:rgba(255,255,255,.86);box-shadow:0 6px 24px -6px rgba(0,0,0,.18)}
+:root[data-theme="dark"] .tabbar{background:rgba(20,22,20,.86)}
 .card.wide{max-width:680px}
 :root[data-theme="dark"] .card{box-shadow:0 1px 3px rgba(0,0,0,.4),0 8px 32px rgba(0,0,0,.3)}
 
@@ -141,17 +151,17 @@ body.has-tabbar .card{padding-bottom:calc(120px + env(safe-area-inset-bottom))}
 /* --- Login: más presencia de marca (scoped, no afecta pantallas internas) --- */
 #step-login{padding-top:2px}
 /* Encabezado propio del login (logo grande + marca + tagline) */
-#step-login .brand-head{text-align:center;padding:8px 0 22px}
+#step-login .brand-head,#step-gate .brand-head{text-align:center;padding:8px 0 22px}
 /* Placa oscura siempre: en claro era blanca sobre blanco y la pista del arco
    (blanco al 18%) desaparecía por completo. */
-#step-login .brand-logo{width:64px;height:64px;border-radius:18px;background:#0B0C0E;border:1px solid var(--line);display:inline-flex;align-items:center;justify-content:center;margin-bottom:16px}
-#step-login .brand-name{font-family:'Space Grotesk',sans-serif;font-size:42px;font-weight:700;letter-spacing:-1.5px;line-height:1;margin-bottom:10px}
-#step-login .brand-tag{font-family:'Space Mono',monospace;font-size:11px;font-weight:700;letter-spacing:.12em;text-transform:uppercase;color:var(--muted)}
-#step-login .brand-tag b{color:var(--accent-ink);font-weight:700}
+#step-login .brand-logo,#step-gate .brand-logo{width:64px;height:64px;border-radius:18px;background:#0B0C0E;border:1px solid var(--line);display:inline-flex;align-items:center;justify-content:center;margin-bottom:16px}
+#step-login .brand-name,#step-gate .brand-name{font-family:'Space Grotesk',sans-serif;font-size:42px;font-weight:700;letter-spacing:-1.5px;line-height:1;margin-bottom:10px}
+#step-login .brand-tag,#step-gate .brand-tag{font-family:'Space Mono',monospace;font-size:11px;font-weight:700;letter-spacing:.12em;text-transform:uppercase;color:var(--muted)}
+#step-login .brand-tag b,#step-gate .brand-tag b{color:var(--accent-ink);font-weight:700}
 /* Hero con foto + texto encima. Pegado al cuerpo del login: antes flotaba
    como una tarjeta suelta con 22px de aire y no se leía como una sola pieza. */
 #step-login .login-hero{position:relative;border-radius:18px 18px 0 0;overflow:hidden;margin:2px 0 0;min-height:330px;display:flex;flex-direction:column;justify-content:space-between;padding:20px;
-  background-image:url('/img/hero-run.png'),linear-gradient(160deg,#1c2018,#0B0C0E);background-size:cover;background-position:center 30%;background-repeat:no-repeat;background-color:#0B0C0E}
+  background-image:url('img/hero-run.png'),linear-gradient(160deg,#1c2018,#0B0C0E);background-size:cover;background-position:center 30%;background-repeat:no-repeat;background-color:#0B0C0E}
 #step-login .login-hero::after{content:'';position:absolute;inset:0;pointer-events:none;background:linear-gradient(180deg,rgba(11,12,14,.55) 0%,rgba(11,12,14,.15) 30%,rgba(11,12,14,.35) 60%,rgba(11,12,14,.92) 100%)}
 #step-login .login-hero .lh-kicker{position:relative;z-index:1;font-family:'Space Mono',monospace;font-size:11px;font-weight:700;letter-spacing:.16em;text-transform:uppercase;color:var(--accent-ink)}
 #step-login .login-hero .lh-kicker::after{content:'';display:block;width:26px;height:2px;background:var(--accent);margin-top:7px;border-radius:1px}
@@ -220,6 +230,13 @@ p.sub{font-size:14px;color:var(--muted);margin-bottom:24px}
 @keyframes condfade{from{opacity:0;transform:translateY(-4px)}to{opacity:1;transform:none}}
 .forma-grid{display:grid;grid-template-columns:1fr 1fr;gap:10px}
 .date-input,.time-input{width:100%;height:48px;border:1.5px solid var(--line2);border-radius:11px;padding:0 14px;background:var(--surface);color:var(--text);font-size:15px;font-family:inherit}
+/* Safari en iOS centra los input[type=date]: no basta con text-align, porque el
+   que se centra es el contenedor interno del valor. Con el input como flex y el
+   valor a ancho completo, queda alineado como el resto de campos. */
+.date-input{-webkit-appearance:none;appearance:none;text-align:left;display:flex;align-items:center;min-height:48px}
+.date-input::-webkit-date-and-time-value{text-align:left;width:100%;margin:0}
+.date-input::-webkit-datetime-edit{text-align:left;width:100%;display:block}
+.date-input::-webkit-calendar-picker-indicator{margin-left:auto;flex-shrink:0;opacity:.55;cursor:pointer}
 .date-input:focus,.time-input:focus{outline:none;border-color:var(--accent)}
 .time-input::placeholder{color:var(--faint)}
 :root[data-theme="dark"] .date-input{color-scheme:dark}
@@ -294,7 +311,8 @@ body:has(.sheet-overlay.open) .tabbar{display:none !important}
 .zr-sub{font-size:10.5px;color:var(--faint);margin:3px 0 11px}
 .zr-row{display:flex;align-items:center;gap:9px;padding:6px;border-radius:8px;margin-bottom:2px}
 .zr-row.on{background:var(--accent-dim)}
-.zr-id{font-size:9.5px;font-weight:800;width:25px;flex-shrink:0;text-align:center;padding:2px 0;border-radius:4px}
+/* Mismo motivo que .ze-id: el color de zona solo en el borde, no en el texto. */
+.zr-id{font-size:9.5px;font-weight:800;width:25px;flex-shrink:0;text-align:center;padding:2px 0;border-radius:4px;color:var(--text)}
 .zr-name{font-size:11.5px;width:62px;flex-shrink:0;color:var(--muted)}
 .zr-rango{font-size:11px;font-variant-numeric:tabular-nums;flex:1;min-width:0;color:var(--muted)}
 .zr-row.on .zr-name,.zr-row.on .zr-rango{color:var(--text);font-weight:700}
@@ -315,6 +333,17 @@ body:has(.sheet-overlay.open) .tabbar{display:none !important}
 .day-row.tappable{cursor:pointer;transition:background .12s;border-radius:10px}
 .day-row.tappable:hover{background:var(--surface2)}
 .day-chevron{align-self:center;color:var(--faint);font-size:15px;margin-left:2px}
+/* Enviar UN entreno al reloj. 34px visuales, 44 de area tactil. */
+.day-watch{width:34px;height:34px;border-radius:10px;border:1px solid var(--line);background:var(--surface2);color:var(--muted);display:flex;align-items:center;justify-content:center;cursor:pointer;flex-shrink:0;align-self:center;position:relative}
+.day-watch::after{content:'';position:absolute;top:50%;left:50%;transform:translate(-50%,-50%);width:44px;height:44px}
+.day-watch svg{width:17px;height:17px}
+.day-watch.ok{background:var(--accent-dim);border-color:rgba(184,255,46,.5);color:var(--accent-ink)}
+.day-watch.load svg{animation:girarw .8s linear infinite}
+/* Compartir la carrera directamente desde la fila del plan, sin abrir el detalle. */
+.day-share{width:34px;height:34px;border-radius:10px;border:1px solid rgba(184,255,46,.45);background:var(--accent-dim);color:var(--accent-ink);display:flex;align-items:center;justify-content:center;cursor:pointer;flex-shrink:0;align-self:center;position:relative;padding:0}
+.day-share::after{content:'';position:absolute;top:50%;left:50%;transform:translate(-50%,-50%);width:44px;height:44px}
+.day-share svg{width:17px;height:17px}
+@keyframes girarw{to{transform:rotate(360deg)}}
 
 
 /* --- Comparador --- */
@@ -475,7 +504,7 @@ body:has(.sheet-overlay.open) .tabbar{display:none !important}
 .tabbar{position:fixed;left:50%;bottom:max(20px,env(safe-area-inset-bottom));transform:translateX(-50%);display:flex;gap:4px;align-items:center;background:var(--surface);border:1px solid var(--line);border-radius:999px;padding:8px 10px;box-shadow:0 10px 30px -8px rgba(0,0,0,.28);z-index:40;transition:padding .25s ease}
 :root[data-theme="dark"] .tabbar{box-shadow:0 10px 30px -8px rgba(0,0,0,.6)}
 .tabbar{position:fixed !important;bottom:max(20px,env(safe-area-inset-bottom)) !important;left:50% !important;transform:translateX(-50%) !important;z-index:60 !important}
-.tab{display:flex;flex-direction:column;align-items:center;gap:3px;color:var(--faint);font-size:10px;font-weight:700;background:none;border:none;cursor:pointer;font-family:inherit;padding:6px 14px;border-radius:999px;transition:all .2s}
+.tab{display:flex;flex-direction:column;align-items:center;gap:3px;color:var(--muted);font-size:10px;font-weight:700;background:none;border:none;cursor:pointer;font-family:inherit;padding:6px 14px;border-radius:999px;transition:all .2s}
 .tab.on{color:var(--accent-ink);background:var(--accent-dim)}
 .tab svg{width:22px;height:22px}
 .tab .tlbl{transition:max-height .2s,opacity .2s;max-height:16px;overflow:hidden;line-height:1.2}
@@ -515,6 +544,7 @@ body:has(.sheet-overlay.open) .tabbar{display:none !important}
 .day-row.is-done .day-name{color:var(--good)}
 .day-row.is-skipped{opacity:.45}
 .estado-pill{font-size:10px;font-weight:800;margin-left:7px;letter-spacing:.3px}
+.coach-pill{display:inline-block;font-size:9px;font-weight:800;letter-spacing:.4px;padding:1px 6px;border-radius:6px;margin-left:6px;background:#5b6ee0;color:#fff;vertical-align:middle}
 .meso-mark{font-size:10px;font-weight:800;text-transform:uppercase;letter-spacing:.8px;
   color:var(--accent-ink);background:var(--accent-dim);padding:4px 10px;border-radius:6px;
   display:inline-block;margin-bottom:8px}
@@ -644,6 +674,67 @@ body:has(.sheet-overlay.open) .tabbar{display:none !important}
 .test-card.test-ok .test-body{color:var(--muted)}
 
 
+/* Grafica semanal: km en barras, horas en la etiqueta. */
+.hs-wrap{background:var(--surface2);border:1px solid var(--line);border-radius:16px;padding:15px 14px 12px;margin-bottom:20px}
+.hs-head{display:flex;align-items:baseline;justify-content:space-between;gap:10px;margin-bottom:12px}
+.hs-t{font-size:13px;font-weight:800}
+.hs-sub{font-size:10.5px;color:var(--muted);font-weight:600}
+.hs-plot{display:flex;align-items:flex-end;gap:4px;height:96px;border-bottom:1px solid var(--line2);padding-bottom:2px}
+.hs-col{flex:1;min-width:0;display:flex;flex-direction:column;justify-content:flex-end;align-items:center;height:100%;cursor:default}
+.hs-km{font-size:9px;font-weight:700;color:var(--muted);margin-bottom:3px;font-variant-numeric:tabular-nums;white-space:nowrap}
+.hs-bar{width:100%;border-radius:4px 4px 0 0;background:var(--accent-ink);min-height:2px;transition:height .3s ease}
+.hs-bar.act{background:var(--accent)}
+.hs-x{display:flex;gap:4px;margin-top:6px}
+.hs-x span{flex:1;min-width:0;text-align:center;font-size:9px;color:var(--muted);font-weight:600;white-space:nowrap;overflow:hidden}
+.hs-tot{display:flex;gap:10px;margin-top:12px;padding-top:11px;border-top:1px solid var(--line)}
+.hs-tot div{flex:1}
+.hs-tot .l{font-size:10px;color:var(--muted);font-weight:600}
+.hs-tot .v{font-family:'Space Grotesk',sans-serif;font-size:17px;font-weight:700;letter-spacing:-.5px;margin-top:2px}
+
+/* --- Historial completo --- */
+.hist-resumen{background:var(--surface2);border:1px solid var(--line);border-radius:16px;padding:16px;margin-bottom:20px}
+.hist-cifras{display:flex;gap:10px;margin-bottom:12px}
+.hist-cifra{flex:1;min-width:0}
+.hist-cifra .l{font-size:10px;color:var(--muted);font-weight:600}
+.hist-cifra .v{font-family:'Space Grotesk',sans-serif;font-size:19px;font-weight:700;letter-spacing:-.6px;line-height:1.15;margin-top:2px}
+.hist-lectura{font-size:12.5px;line-height:1.6;color:var(--muted);padding-top:12px;border-top:1px solid var(--line);text-wrap:pretty}
+.hist-mes{margin:24px 0 10px;display:flex;align-items:baseline;justify-content:space-between;gap:10px}
+.hist-mes-n{font-family:'Space Mono',monospace;font-size:11px;font-weight:700;letter-spacing:.1em;text-transform:uppercase;color:var(--muted)}
+.hist-mes-t{font-size:11px;color:var(--muted);font-weight:600;font-variant-numeric:tabular-nums}
+.hist-fila{display:flex;align-items:center;gap:11px;padding:12px 4px;border-bottom:1px solid var(--line);cursor:pointer}
+.hist-fila:last-child{border-bottom:none}
+.hist-dia{font-size:10px;font-weight:800;color:var(--muted);width:34px;flex-shrink:0;text-align:center;line-height:1.2}
+.hist-dia b{display:block;font-size:14px;color:var(--text)}
+.hist-body{flex:1;min-width:0}
+.hist-nom{font-size:13.5px;font-weight:700;display:flex;align-items:center;gap:7px;margin-bottom:2px}
+.hist-nom i{width:8px;height:8px;border-radius:50%;flex-shrink:0}
+.hist-datos{font-size:11.5px;color:var(--muted);font-variant-numeric:tabular-nums}
+.hist-share{width:34px;height:34px;border-radius:10px;border:1px solid var(--line);background:var(--surface2);color:var(--muted);display:flex;align-items:center;justify-content:center;cursor:pointer;flex-shrink:0;position:relative}
+/* 34px visuales pero 44 de area tactil, igual que .theme-toggle: en filas
+   juntas el dedo fallaba y pulsaba la fila vecina. */
+.hist-share::after{content:'';position:absolute;top:50%;left:50%;transform:translate(-50%,-50%);width:44px;height:44px}
+.hist-share:hover{border-color:var(--accent);color:var(--accent-ink)}
+.hist-share svg{width:16px;height:16px}
+
+/* --faint no alcanza 4.5:1 sobre ninguna superficie: se reserva para bordes e
+   iconos, nunca para texto. */
+.hist-libre{font-size:9px;font-weight:700;color:var(--muted);text-transform:uppercase;letter-spacing:.4px}
+
+/* Tiempo en zonas de una carrera ejecutada. */
+.ze{border:1px solid var(--line);border-radius:12px;padding:12px;margin:14px 0}
+.ze-lbl{font-family:'Space Mono',monospace;font-size:9.5px;font-weight:700;letter-spacing:.1em;text-transform:uppercase;color:var(--muted);margin-bottom:10px}
+.ze-row{display:flex;align-items:center;gap:8px;margin-bottom:6px}
+.ze-row:last-child{margin-bottom:0}
+/* El texto Z1..Z5 va con el color normal: la identidad de zona ya la dan el
+   borde y la barra. Estos tokens son colores de RELLENO (3:1 basta en un area
+   grande) y como texto a 9.5px se quedaban en 2.9:1 — Z4, la de umbral, era la
+   peor, justo la que mas se mira. */
+.ze-id{font-size:9.5px;font-weight:800;width:25px;flex-shrink:0;text-align:center;padding:2px 0;border-radius:4px;border:1px solid;color:var(--text)}
+.ze-name{font-size:11.5px;width:78px;flex-shrink:0;color:var(--muted)}
+.ze-bar{flex:1;min-width:0;height:8px;border-radius:4px;background:var(--line2);overflow:hidden;display:block}
+.ze-bar i{display:block;height:100%;border-radius:4px}
+.ze-num{font-size:11px;font-weight:700;font-variant-numeric:tabular-nums;flex-shrink:0;min-width:62px;text-align:right}
+
 /* --- Actividades huerfanas (corriste fuera del plan) --- */
 .huerf-head{font-size:13px;font-weight:800;margin:22px 0 4px}
 .huerf-sub{font-size:11.5px;color:var(--muted);margin-bottom:12px;line-height:1.5}
@@ -685,8 +776,18 @@ body:has(.sheet-overlay.open) .tabbar{display:none !important}
 .pmc-yaxis{position:relative;width:24px;flex-shrink:0;font-size:9px;margin:8px 0;
   color:var(--faint);font-weight:600;font-variant-numeric:tabular-nums}
 .pmc-yaxis span{position:absolute;right:0;transform:translateY(50%);line-height:1}
-.pmc-chart{flex:1;min-width:0;height:160px;display:block;background:var(--surface2);border-radius:var(--r-sm)}
-.pmc-axis{display:flex;justify-content:space-between;font-size:9px;color:var(--faint);margin-top:4px;padding-left:31px}
+.pmc-card{background:var(--surface2);border-radius:var(--r-sm);padding:10px 10px 8px}
+.pmc-chart{flex:1;min-width:0;height:150px;display:block}
+.pmc-strip{flex:1;min-width:0;height:46px;display:block}
+.pmc-striplbl{display:flex;justify-content:space-between;align-items:baseline;font-size:9px;color:var(--faint);margin:10px 0 2px;padding-left:31px}
+.pmc-divider{height:1px;background:var(--line);margin:10px 0 0}
+.pmc-bandnote{font-size:10px;color:var(--muted);margin:2px 0 4px;padding-left:31px}
+.pmc-striplbl b{font-size:10px;color:var(--muted);font-weight:700;letter-spacing:.02em;text-transform:uppercase}
+.pmc-axis{display:flex;justify-content:space-between;font-size:9px;color:var(--faint);margin-top:6px;padding-left:31px;font-variant-numeric:tabular-nums}
+.pmc-range{display:flex;gap:3px;background:var(--surface2);border-radius:9px;padding:3px;margin-bottom:10px;overflow-x:auto;-webkit-overflow-scrolling:touch}
+.pmc-range::-webkit-scrollbar{display:none}
+.pmc-range button{flex:1;white-space:nowrap;border:none;background:transparent;color:var(--muted);font-family:inherit;font-size:11px;font-weight:700;padding:6px 9px;border-radius:7px;cursor:pointer;min-height:32px}
+.pmc-range button.on{background:var(--accent);color:#0B0C0E}
 .pmc-now{display:flex;gap:8px;margin-top:12px}
 .pmc-now-item{flex:1;text-align:center;background:var(--surface2);border-radius:var(--r-sm);padding:9px 4px}
 .pmc-now-val{font-family:'Space Grotesk',sans-serif;font-size:18px;font-weight:800;line-height:1;
@@ -694,6 +795,69 @@ body:has(.sheet-overlay.open) .tabbar{display:none !important}
 .pmc-now-lbl{font-size:9px;color:var(--faint);margin-top:4px}
 .pmc-read{font-size:12px;line-height:1.55;color:var(--muted);margin-top:12px}
 .pmc-read b{color:var(--text);font-weight:700}
+
+/* --- Puerta de la beta --- */
+.gate-body{padding:0 2px}
+.gate-kicker{font-family:'Space Grotesk',sans-serif;font-size:11px;font-weight:700;letter-spacing:.1em;text-transform:uppercase;color:var(--accent-ink);margin-bottom:8px}
+.gate-lead{font-size:14px;line-height:1.6;color:var(--muted);margin:0 0 20px}
+.gate-lead b{color:var(--text);font-weight:700;overflow-wrap:anywhere}
+.gate-lbl{display:block;font-size:12px;font-weight:700;color:var(--text);margin-bottom:7px}
+.gate-lbl span{color:var(--faint);font-weight:600}
+.gate-txt{width:100%;box-sizing:border-box;background:var(--surface2);border:1px solid var(--line);border-radius:12px;padding:11px 12px;font-family:inherit;font-size:13px;color:var(--text);resize:vertical;margin-bottom:14px}
+.gate-txt:focus{outline:none;border-color:var(--accent)}
+.gate-ok{display:flex;gap:12px;align-items:flex-start;background:var(--accent-dim);border-radius:14px;padding:14px 15px}
+.gate-ok svg{width:22px;height:22px;flex-shrink:0;color:var(--accent-ink);margin-top:1px}
+.gate-ok b{display:block;font-size:13px;color:var(--accent-ink);margin-bottom:3px}
+.gate-ok p{margin:0;font-size:12.5px;line-height:1.5;color:var(--muted)}
+.gate-err{font-size:12px;color:#c0392b;margin:10px 0 0;line-height:1.5}
+.gate-out{display:block;width:100%;margin-top:18px;background:none;border:none;font-family:inherit;font-size:12px;font-weight:700;color:var(--faint);cursor:pointer;padding:10px}
+.gate-out:hover{color:var(--muted)}
+
+/* --- Entrenamiento cruzado: fuerza, bici, natación --- */
+/* Morado y no verde: el verde es la familia de la carrera y este entreno
+   deliberadamente NO cuenta para la carga. */
+.hist-cruz{font-size:10.5px;font-weight:700;margin-left:6px}
+.hist-ico{width:15px;height:15px;flex-shrink:0;margin-right:7px}
+.hist-fila.cruz .hist-nom{color:var(--muted)}
+.hist-cruz-nota{margin-top:10px;padding-top:10px;border-top:1px solid var(--line);
+  font-size:12px;color:var(--muted);line-height:1.5}
+
+/* --- Calendario del plan (pantalla Progreso) --- */
+
+.cal-nav{display:flex;align-items:center;justify-content:space-between;margin:4px 0 12px}
+.cal-mes{font-family:'Space Grotesk',sans-serif;font-size:15px;font-weight:700}
+.cal-arrow{width:36px;height:36px;border-radius:10px;border:1px solid var(--line);background:var(--surface2);color:var(--text);font-size:15px;cursor:pointer}
+.cal-arrow:disabled{opacity:.35;cursor:default}
+.cal-grid{display:grid;grid-template-columns:repeat(7,1fr);gap:4px}
+.cal-dow{font-size:9px;font-weight:700;color:var(--faint);text-align:center;padding-bottom:2px;text-transform:uppercase}
+.cal-day{border-radius:10px;background:var(--surface2);border:1px solid transparent;display:flex;flex-direction:column;align-items:flex-start;justify-content:flex-start;gap:3px;font-size:10px;font-weight:600;color:var(--muted);cursor:pointer;padding:5px 4px;font-family:inherit;height:56px;overflow:hidden;text-align:left}
+.cal-num{font-size:10px;font-weight:700;line-height:1;padding-left:2px}
+/* La etiqueta sustituye al punto: el color dice qué tipo es, el texto cuánto. */
+.cal-tag{align-self:flex-start;max-width:100%;font-size:9px;font-weight:800;line-height:1.3;border-radius:5px;padding:1px 4px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;letter-spacing:.01em}
+.cal-tag.plan{box-shadow:inset 0 0 0 1px currentColor;background:transparent;opacity:.8}
+.cal-day.vacio{background:transparent;cursor:default}
+.cal-day.otro{opacity:.3}
+.cal-day.hoy{border-color:var(--accent);color:var(--text)}
+.cal-day.done{background:var(--accent-dim);color:var(--accent-ink)}
+.cal-day.skip{opacity:.55}
+.cal-dot{width:6px;height:6px;border-radius:50%;background:var(--faint)}
+.cal-leg{display:flex;flex-wrap:wrap;gap:12px;font-size:10px;color:var(--muted);margin-top:12px}
+.cal-leg i{display:inline-block;width:8px;height:8px;border-radius:50%;margin-right:5px;vertical-align:middle}
+/* Resumen de la semana */
+.wk-strip{display:flex;gap:5px;margin-bottom:6px}
+.wk-cell{flex:1;border-radius:10px;background:var(--surface2);padding:8px 2px;text-align:center;font-size:9px;color:var(--faint);font-weight:700;cursor:pointer;border:1px solid transparent}
+.wk-cell.done{background:var(--accent-dim);color:var(--accent-ink);border-color:rgba(184,255,46,.4)}
+.wk-cell.hoy{border-color:var(--accent)}
+.wk-cell.skip{color:var(--faint);opacity:.6}
+.wk-cell .wkd{font-size:13px;font-weight:800;color:var(--text);display:block;margin-top:3px;font-family:'Space Grotesk',sans-serif}
+.wk-cell .wktag{display:block;font-size:8px;font-weight:800;margin-top:4px;line-height:1.2;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.wk-cell.done .wkd{color:var(--accent-ink)}
+.wk-resumen{font-size:12px;color:var(--muted);margin:8px 0 18px;line-height:1.5}
+.wk-resumen b{color:var(--text)}
+.next-item{display:flex;align-items:center;gap:10px;padding:11px 12px;background:var(--surface2);border-radius:12px;margin-bottom:6px;cursor:pointer}
+.next-fecha{font-size:10px;font-weight:700;color:var(--faint);width:52px;flex-shrink:0;text-transform:capitalize}
+.next-tit{font-size:13px;font-weight:700;flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.next-dur{font-size:11px;color:var(--muted);font-variant-numeric:tabular-nums}
 
 /* --- Sesión de hoy (pantalla Estado) --- */
 .hoy-card{border:1px solid var(--line);border-radius:16px;padding:15px 16px;margin-bottom:14px;background:var(--surface);cursor:pointer;transition:border-color .15s}
@@ -782,12 +946,12 @@ body:has(.sheet-overlay.open) .tabbar{display:none !important}
 :root[data-theme="dark"] .test-card .test-title{color:var(--accent-ink)}
 :root[data-theme="dark"] .test-card .test-body{color:var(--muted)}
 /* ===== Compartir entreno ===== */
-.ce-overlay{position:fixed;inset:0;background:rgba(6,7,8,.72);backdrop-filter:blur(6px);z-index:200;display:none;align-items:flex-start;justify-content:center;overflow-y:auto;padding:24px 16px calc(40px + env(safe-area-inset-bottom))}
+.ce-overlay{position:fixed;inset:0;background:rgba(6,7,8,.72);backdrop-filter:blur(6px);z-index:200;display:none;align-items:flex-start;justify-content:center;overflow-y:auto;padding:calc(16px + env(safe-area-inset-top)) 16px calc(40px + env(safe-area-inset-bottom))}
 .ce-overlay.open{display:flex}
 .ce-panel{width:100%;max-width:460px;display:flex;flex-direction:column;gap:16px}
-.ce-bar{display:flex;align-items:center;justify-content:space-between;gap:12px;color:#fff}
+.ce-bar{position:sticky;top:calc(-4px - env(safe-area-inset-top));z-index:3;display:flex;align-items:center;justify-content:space-between;gap:12px;color:#fff;padding:8px 0;margin:-8px 0 -4px;background:linear-gradient(180deg,rgba(6,7,8,.92) 0%,rgba(6,7,8,.92) 70%,rgba(6,7,8,0) 100%);backdrop-filter:blur(6px)}
 .ce-bar h3{font-family:'Space Grotesk',sans-serif;font-size:19px;font-weight:700;letter-spacing:-.4px;margin:0}
-.ce-x{width:38px;height:38px;border-radius:10px;border:1px solid rgba(255,255,255,.18);background:rgba(255,255,255,.06);color:#fff;font-size:18px;cursor:pointer;flex-shrink:0;transition:background .16s ease-out}
+.ce-x{width:44px;height:44px;border-radius:10px;border:1px solid rgba(255,255,255,.18);background:rgba(255,255,255,.06);color:#fff;font-size:18px;cursor:pointer;flex-shrink:0;transition:background .16s ease-out}
 .ce-x:hover{background:rgba(255,255,255,.12)}
 .ce-tabs{display:flex;gap:6px;background:rgba(255,255,255,.08);border-radius:12px;padding:5px}
 .ce-tab{flex:1;border:none;background:transparent;color:rgba(255,255,255,.65);font-family:inherit;font-size:13px;font-weight:700;padding:9px;border-radius:8px;cursor:pointer;transition:background .16s ease-out,color .16s ease-out}
@@ -890,7 +1054,7 @@ body:has(.sheet-overlay.open) .tabbar{display:none !important}
   <!-- HEADER PERSISTENTE -->
   <header class="appbar">
     <div class="appbar-left">
-      <button class="backbtn" id="backbtn" onclick="navTo('state')" aria-label="Volver a mi estado" style="display:none"><svg width="18" height="18" viewBox="0 0 24 24" fill="none"><path d="M15 5l-7 7 7 7" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"/></svg></button>
+      <button class="backbtn" id="backbtn" onclick="navAtras()" aria-label="Volver" style="display:none"><svg width="18" height="18" viewBox="0 0 24 24" fill="none"><path d="M15 5l-7 7 7 7" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"/></svg></button>
       <div class="logo" id="logo" title="Threshold"><span class="mark"><svg width="20" height="20" viewBox="0 0 72 72" fill="none" aria-hidden="true"><path d="M12 48A24 24 0 0 1 60 48" stroke="rgba(255,255,255,.20)" stroke-width="9" stroke-linecap="round"/><path id="logo-arc" d="M12 48A24 24 0 0 1 60 48" stroke="#B8FF2E" stroke-width="9" stroke-linecap="round" stroke-dasharray="75.4" stroke-dashoffset="30.2" style="transition:stroke-dashoffset .7s cubic-bezier(.4,0,.2,1),stroke .35s ease"/><circle cx="36" cy="48" r="5" fill="#B8FF2E"/></svg></span><span class="logo-word">Threshold</span></div>
     </div>
     <div class="appbar-right">
@@ -908,6 +1072,44 @@ body:has(.sheet-overlay.open) .tabbar{display:none !important}
     <div class="boot-wrap">
       <div class="boot-spin" aria-hidden="true"></div>
       <div class="boot-txt">Restaurando tu sesión…</div>
+    </div>
+  </div>
+
+
+  <!-- BETA CERRADA: el login funciona para cualquiera (lo gobierna Google),
+       pero solo los invitados pasan de aquí. -->
+  <div class="step" id="step-gate">
+    <div class="brand-head" style="position:relative">
+      <button class="theme-toggle" onclick="toggleTheme()" title="Cambiar tema" aria-label="Cambiar entre modo claro y oscuro" style="position:absolute;top:0;right:0">◐</button>
+      <div class="brand-logo">
+        <svg width="38" height="38" viewBox="0 0 72 72" fill="none" aria-hidden="true">
+          <path d="M12 48A24 24 0 0 1 60 48" stroke="rgba(255,255,255,.18)" stroke-width="9" stroke-linecap="round"/>
+          <path d="M12 48A24 24 0 0 1 60 48" stroke="#B8FF2E" stroke-width="9" stroke-linecap="round" stroke-dasharray="75.4" stroke-dashoffset="30.2"/>
+          <circle cx="36" cy="48" r="5" fill="#B8FF2E"/>
+        </svg>
+      </div>
+      <div class="brand-name">Threshold</div>
+      <div class="brand-tag"><b>Beta cerrada</b> · Por invitación</div>
+    </div>
+    <div class="gate-body">
+      <div class="gate-kicker">Aún no estás en la lista</div>
+      <p class="gate-lead">Threshold está en beta con un grupo reducido de corredores para afinar el motor con datos reales. Tu cuenta <b id="gate-email">—</b> todavía no tiene acceso.</p>
+      <div id="gate-pedir">
+        <label class="gate-lbl" for="gate-motivo">¿Qué entrenas ahora mismo? <span>(opcional)</span></label>
+        <textarea id="gate-motivo" class="gate-txt" rows="3" maxlength="500" placeholder="Media maratón en octubre, 4 días por semana, uso Garmin…"></textarea>
+        <button class="btn btn-primary" id="gate-btn" onclick="pedirAcceso()">Pedir acceso a la beta</button>
+        <p class="gate-err" id="gate-error" style="display:none">No se pudo enviar. Revisa tu conexión e inténtalo de nuevo.</p>
+      </div>
+      <div id="gate-hecho" style="display:none">
+        <div class="gate-ok">
+          <svg viewBox="0 0 24 24" fill="none" aria-hidden="true"><path d="M4 12.5l5 5L20 6.5" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"/></svg>
+          <div>
+            <b>Solicitud registrada</b>
+            <p>Te escribimos a tu correo cuando abramos un sitio. No hace falta volver a pedirlo.</p>
+          </div>
+        </div>
+      </div>
+      <button class="gate-out" onclick="logout()">Salir de esta cuenta</button>
     </div>
   </div>
 
@@ -996,6 +1198,8 @@ body:has(.sheet-overlay.open) .tabbar{display:none !important}
       <div id="tendencia-card" style="display:none"></div>
 
       <div id="plan-activo-card" style="display:none"></div>
+
+      <div id="hist-mini-card" style="display:none"></div>
 
       <div class="action-row">
         <button class="action" onclick="show('config')"><svg class="ai" viewBox="0 0 24 24" fill="none"><path d="M12 5v14M5 12h14" stroke="currentColor" stroke-width="2" stroke-linecap="round"/></svg><span class="at">Configurar</span></button>
@@ -1170,7 +1374,7 @@ body:has(.sheet-overlay.open) .tabbar{display:none !important}
 
         <div id="intervals-connected" style="display:none">
           <div class="conn-help" style="margin-bottom:10px">
-            Conectado como atleta <b id="intervals-athlete" style="color:var(--text)">—</b>. Ya puedes enviar tus entrenos al reloj desde la pantalla de tu plan.
+            <span id="intervals-athlete-txt">Conexión verificada.</span> Ya puedes enviar tus entrenos al reloj desde la pantalla de tu plan.
           </div>
           <button class="btn btn-ghost" onclick="showIntervalsForm()">Reconectar con otra API Key</button>
         </div>
@@ -1221,9 +1425,22 @@ body:has(.sheet-overlay.open) .tabbar{display:none !important}
   <div id="lg-results"></div>
 </div>
 
+<div class="step" id="step-fitness">
+    <h2>Condición física</h2>
+    <p class="sub">Cómo evolucionan tu base, tu fatiga, tu recuperación y tu sueño.</p>
+    <div id="fit-loading" style="text-align:center;padding:24px;display:none">
+      <span class="spin"></span>
+      <p style="font-size:13px;color:var(--muted);margin-top:12px">Leyendo tu carga…</p>
+    </div>
+    <div id="fit-empty" style="display:none">
+      <div class="momento-pill"><div class="momento-note">Todavía no hay suficientes días para dibujar tu evolución. Con una semana de carreras registradas aparece aquí.</div></div>
+    </div>
+    <div id="fit-results"></div>
+  </div>
+
 <div class="step" id="step-compare">
     <h2>Tu progreso</h2>
-    <p class="sub">Lo planeado frente a lo que realmente corriste en Strava.</p>
+    <p class="sub">Tu plan día a día: lo hecho, lo pendiente y lo que viene.</p>
     <div id="cmp-loading" style="text-align:center;padding:24px;display:none">
       <span class="spin"></span>
       <p style="font-size:13px;color:var(--muted);margin-top:12px">Comparando con tus carreras…</p>
@@ -1232,7 +1449,22 @@ body:has(.sheet-overlay.open) .tabbar{display:none !important}
       <div class="momento-pill"><div class="momento-note">Todavía no hay entrenos pasados para comparar. Cuando corras los primeros días de tu plan, acá verás cómo te fue.</div></div>
     </div>
     <div id="cmp-results"></div>
+    <button class="btn btn-ghost" onclick="navTo('historial')" style="margin-bottom:10px">Ver todo mi historial</button>
     <button class="btn btn-ghost" onclick="show('plan')">Volver a mi plan</button>
+  </div>
+
+  <!-- PASO: HISTORIAL COMPLETO -->
+  <div class="step" id="step-historial">
+    <h2>Tu historial</h2>
+    <p class="sub">Todo lo que has corrido, con lo que dice cada mes.</p>
+    <div id="hist-loading" style="text-align:center;padding:24px">
+      <span class="spin"></span>
+      <p style="font-size:13px;color:var(--muted);margin-top:12px">Reuniendo tus carreras…</p>
+    </div>
+    <div id="hist-empty" style="display:none">
+      <div class="momento-pill"><div class="momento-note">Todavía no hay carreras registradas. En cuanto corras, aparecerán acá.</div></div>
+    </div>
+    <div id="hist-results"></div>
   </div>
 
   <div class="sheet-overlay" id="workout-sheet" onclick="if(event.target===this)closeSheet()">
@@ -1271,6 +1503,10 @@ body:has(.sheet-overlay.open) .tabbar{display:none !important}
     <div class="setlist">
       <div class="setrow" role="button" tabindex="0" onclick="navTo('connections')" onkeydown="if(event.key==='Enter'){navTo('connections')}"><span class="rico"><svg viewBox="0 0 24 24" fill="none"><path d="M9 15l6-6M8.5 5.5l1-1a4.2 4.2 0 016 6l-1 1M15.5 18.5l-1 1a4.2 4.2 0 01-6-6l1-1" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"/></svg></span><span class="rbody"><span class="rt">Conexiones y avisos</span><span class="rd">Strava, Intervals.icu y recordatorios</span></span><span class="rchev"><svg width="18" height="18" viewBox="0 0 24 24" fill="none"><path d="M9 5l7 7-7 7" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></svg></span></div>
     </div>
+    <div class="seclbl">Datos</div>
+    <div class="setlist">
+      <div class="setrow" role="button" tabindex="0" id="row-zonas" onclick="rellenarZonas()" onkeydown="if(event.key==='Enter'){rellenarZonas()}"><span class="rico"><svg viewBox="0 0 24 24" fill="none"><path d="M4 19V5M4 19h16" stroke="currentColor" stroke-width="2" stroke-linecap="round"/><rect x="7" y="12" width="3" height="5" rx="1" stroke="currentColor" stroke-width="1.8"/><rect x="12" y="8" width="3" height="9" rx="1" stroke="currentColor" stroke-width="1.8"/><rect x="17" y="14" width="3" height="3" rx="1" stroke="currentColor" stroke-width="1.8"/></svg></span><span class="rbody"><span class="rt">Completar zonas de FC</span><span class="rd" id="rd-zonas">Rellena las zonas de tus carreras antiguas</span></span><span class="rchev"><svg width="18" height="18" viewBox="0 0 24 24" fill="none"><path d="M9 6l6 6-6 6" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></svg></span></div>
+    </div>
     <div class="seclbl">Apariencia</div>    <div class="setlist">
       <div class="setrow" role="button" tabindex="0" onclick="toggleTheme()" onkeydown="if(event.key==='Enter'){toggleTheme()}"><span class="rico"><svg viewBox="0 0 24 24" fill="none"><path d="M12 3a9 9 0 109 9c-5 0-9-4-9-9z" stroke="currentColor" stroke-width="2" stroke-linejoin="round"/></svg></span><span class="rbody"><span class="rt">Tema</span><span class="rd">Cambia entre modo claro y oscuro</span></span><span class="rchev"><svg width="18" height="18" viewBox="0 0 24 24" fill="none"><path d="M9 6l6 6-6 6" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></svg></span></div>
     </div>
@@ -1297,6 +1533,7 @@ body:has(.sheet-overlay.open) .tabbar{display:none !important}
   <nav class="tabbar" id="tabbar" style="display:none">
     <button class="tab" data-tab="state" onclick="navTo('state')"><span class="ib"><svg viewBox="0 0 24 24" fill="none"><path d="M4 20V9.5l8-6 8 6V20h-6v-6h-4v6z" stroke="currentColor" stroke-width="2" stroke-linejoin="round"/></svg></span><span class="tlbl">Estado</span></button>
     <button class="tab" data-tab="plan" onclick="navTo('plan')"><span class="ib"><svg viewBox="0 0 24 24" fill="none"><rect x="3.5" y="4.5" width="17" height="16" rx="2" stroke="currentColor" stroke-width="2"/><path d="M3.5 9h17M8 2.5v4M16 2.5v4" stroke="currentColor" stroke-width="2" stroke-linecap="round"/></svg></span><span class="tlbl">Plan</span></button>
+    <button class="tab" data-tab="fitness" onclick="navTo('fitness')"><span class="ib"><svg viewBox="0 0 24 24" fill="none"><path d="M3 12h4l2.5-6 4 12L16 12h5" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></svg></span><span class="tlbl">Condición</span></button>
     <button class="tab" data-tab="compare" onclick="navTo('compare')"><span class="ib"><svg viewBox="0 0 24 24" fill="none"><path d="M4 19V5M4 19h16M8 15l3.5-4 3 2L20 7" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></svg></span><span class="tlbl">Progreso</span></button>
     <button class="tab" data-tab="settings" onclick="navTo('settings')"><span class="ib"><svg viewBox="0 0 24 24" fill="none"><circle cx="12" cy="12" r="3" stroke="currentColor" stroke-width="2"/><path d="M19.4 15a1.65 1.65 0 00.33 1.82l.06.06a2 2 0 11-2.83 2.83l-.06-.06a1.65 1.65 0 00-1.82-.33 1.65 1.65 0 00-1 1.51V21a2 2 0 11-4 0v-.09A1.65 1.65 0 009 19.4a1.65 1.65 0 00-1.82.33l-.06.06a2 2 0 11-2.83-2.83l.06-.06A1.65 1.65 0 004.6 15a1.65 1.65 0 00-1.51-1H3a2 2 0 110-4h.09A1.65 1.65 0 004.6 9a1.65 1.65 0 00-.33-1.82l-.06-.06a2 2 0 112.83-2.83l.06.06A1.65 1.65 0 009 4.6a1.65 1.65 0 001-1.51V3a2 2 0 114 0v.09A1.65 1.65 0 0015 4.6a1.65 1.65 0 001.82-.33l.06-.06a2 2 0 112.83 2.83l-.06.06A1.65 1.65 0 0019.4 9a1.65 1.65 0 001.51 1H21a2 2 0 110 4h-.09a1.65 1.65 0 00-1.51 1z" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/></svg></span><span class="tlbl">Ajustes</span></button>
   </nav>
@@ -1310,7 +1547,8 @@ import { getAuth, GoogleAuthProvider, signInWithPopup, signInWithRedirect,
   from "https://www.gstatic.com/firebasejs/10.12.0/firebase-auth.js";
 import { getFunctions, httpsCallable }
   from "https://www.gstatic.com/firebasejs/10.12.0/firebase-functions.js";
-import { getFirestore, doc, setDoc, getDoc, collection, query, where, orderBy, getDocs }
+import { getFirestore, doc, setDoc, getDoc, collection, query, where, orderBy, getDocs, limit,
+         initializeFirestore, persistentLocalCache, persistentSingleTabManager }
   from "https://www.gstatic.com/firebasejs/10.12.0/firebase-firestore.js";
 
 const firebaseConfig = {
@@ -1351,7 +1589,19 @@ setPersistence(auth, browserLocalPersistence).catch((e) => {
   console.warn('No se pudo fijar la persistencia de sesión:', e.code);
 });
 const functions = getFunctions(app, "us-central1");
-const dbf = getFirestore(app);
+// Cache en disco (IndexedDB). Sin esto el SDK no guarda NADA localmente: al
+// abrir la app sin cobertura fallaba hasta la lectura del estado ya visto y la
+// pantalla salia en blanco — mal asunto en una app que se usa corriendo.
+// Con la cache, plan, sesiones e historial se leen de lo ultimo sincronizado.
+let dbf;
+try{
+  dbf = initializeFirestore(app, {
+    localCache: persistentLocalCache({ tabManager: persistentSingleTabManager() }),
+  });
+}catch(e){
+  // Modo privado o IndexedDB bloqueado: seguir sin cache antes que no arrancar.
+  dbf = getFirestore(app);
+}
 let currentUser = null;
 let lastState = null;  // guarda ctl/atl/tsb del último cálculo
 let connState = { strava:false, intervals:false }; // estado de conexiones
@@ -1359,6 +1609,15 @@ let connState = { strava:false, intervals:false }; // estado de conexiones
 // Estado del formulario de configuración
 const cfg = { tipo:null, preset:null, meta:null, longDay:null };
 const DOW = [["MO","L"],["TU","M"],["WE","X"],["TH","J"],["FR","V"],["SA","S"],["SU","D"]];
+
+/**
+ * Pila de navegación.
+ *
+ * El botón de volver llevaba SIEMPRE a Estado, así que si entrabas a
+ * Conexiones desde Ajustes, "atrás" te sacaba a Estado y perdías el sitio.
+ * Ahora se recuerda de dónde vienes.
+ */
+const navPila = [];
 
 function show(step){ document.querySelectorAll('.step').forEach(s=>s.classList.remove('active'));
   document.getElementById('step-'+step).classList.add('active');
@@ -1372,14 +1631,67 @@ function show(step){ document.querySelectorAll('.step').forEach(s=>s.classList.r
   // Franja del plan: visible en pantallas principales, oculta en login/config.
   const franja = document.getElementById('plan-franja');
   if(franja){
-    if(step==='login' || step==='config'){ franja.classList.remove('show'); }
+    if(step==='login' || step==='gate' || step==='config'){ franja.classList.remove('show'); }
     else { renderFranjaPlan(); }
   }
 }
+/**
+ * La barra se agrupa al bajar y se despliega al subir o al parar.
+ *
+ * El estilo `.min` ya existía pero nada lo activaba. Al desplazar hacia abajo
+ * el atleta está leyendo, así que la barra se encoge a solo iconos y estorba
+ * menos; al subir o detenerse, vuelven las etiquetas.
+ */
+(function(){
+  let ultimo = window.scrollY;
+  let reloj = null;
+  function alDesplazar(){
+    const tb = document.getElementById('tabbar');
+    if(!tb || tb.style.display === 'none') return;
+    const y = window.scrollY;
+    const dy = y - ultimo;
+    // Umbral de 6px: sin él, el temblor del scroll táctil la hace parpadear.
+    if(Math.abs(dy) > 6){
+      tb.classList.toggle('min', dy > 0 && y > 40);
+      ultimo = y;
+    }
+    clearTimeout(reloj);
+    reloj = setTimeout(function(){ tb.classList.remove('min'); }, 900);
+  }
+  window.addEventListener('scroll', alDesplazar, { passive:true });
+})();
+
 window.show = show;
+
+/** Pantalla visible ahora mismo. */
+function pasoActual(){
+  const el = document.querySelector('.step.active');
+  return el ? el.id.replace('step-','') : null;
+}
+
 window.navTo = (t)=>{
+  // Guardar de dónde venimos, para que "atrás" devuelva ahí y no a Estado.
+  const actual = pasoActual();
+  if(actual && actual !== t && actual !== 'login'){
+    if(navPila[navPila.length-1] !== actual) navPila.push(actual);
+    if(navPila.length > 12) navPila.shift();
+  }
   // Reservar espacio al final: el tabbar flota y taparía el contenido.
-  document.body.classList.add('has-tabbar'); show(t); if(t==='plan') loadPlan(); else if(t==='compare') loadComparison(); else if(t==='connections') loadConnections(); else if(t==='settings') loadSettings(); else if(t==='ledger') loadLedger(); };
+  document.body.classList.add('has-tabbar'); show(t); if(t==='plan') loadPlan(); else if(t==='compare') loadComparison(); else if(t==='fitness') loadFitness(); else if(t==='connections') loadConnections(); else if(t==='settings') loadSettings(); else if(t==='ledger') loadLedger(); else if(t==='historial') loadHistorial(); };
+
+/** Atrás: a la pantalla anterior real; si no hay, a Estado. */
+window.navAtras = ()=>{
+  const destino = navPila.pop() || 'state';
+  document.body.classList.add('has-tabbar');
+  show(destino);
+  if(destino==='fitness') loadFitness();
+  else if(destino==='plan') loadPlan();
+  else if(destino==='compare') loadComparison();
+  else if(destino==='connections') loadConnections();
+  else if(destino==='settings') loadSettings();
+  else if(destino==='ledger') loadLedger();
+  else if(destino==='historial') loadHistorial();
+};
 
 // --- Header + progreso + ancho adaptable ---
 const PHASE = { login:-1, strava:0, state:1, config:2, plan:2, connections:2, compare:2 };
@@ -1388,13 +1700,13 @@ function updateChrome(step){
   // El login (y el boot) tienen su PROPIO encabezado grande (logo + marca +
   // tagline dentro de #step-login). Por eso ocultamos la appbar y el tagline
   // globales en esas pantallas, para no duplicar la marca.
-  const esPortada = (step==='login' || step==='boot');
+  const esPortada = (step==='login' || step==='boot' || step==='gate');
   const appbar = document.querySelector('.appbar');
   if(appbar){ appbar.style.display = esPortada ? 'none' : 'flex'; }
   document.getElementById('tagline').style.display = 'none';
-  document.getElementById('user-mini').style.display = (logged && step!=='login') ? 'flex' : 'none';
+  document.getElementById('user-mini').style.display = (logged && step!=='login' && step!=='gate') ? 'flex' : 'none';
   const bb=document.getElementById('backbtn');
-  if(bb){ bb.style.display = (logged && step!=='login' && step!=='state') ? 'flex' : 'none'; }
+  if(bb){ bb.style.display = (logged && step!=='login' && step!=='gate' && step!=='state') ? 'flex' : 'none'; }
   // Stepper retirado: ya no aporta (la app no es un flujo lineal).
   // Se deja el lookup tolerante por si algun dia se reintroduce.
   const stepper = document.getElementById('stepper');
@@ -1403,11 +1715,27 @@ function updateChrome(step){
     if(logged && ph >= 0){ stepper.style.display='flex'; setPhase(ph); }
     else { stepper.style.display='none'; }
   }
-  document.getElementById('card').classList.toggle('wide', step==='plan' || step==='compare');
+  document.getElementById('card').classList.toggle('wide', step==='plan' || step==='compare' || step==='fitness');
   // Barra de navegacion inferior: visible al estar logueado en las vistas principales.
   const tb=document.getElementById('tabbar');
   if(tb){
-    const NAV={state:'state',plan:'plan',config:'settings',compare:'compare',connections:'settings',settings:'settings'};
+    
+/**
+ * Fecha local en formato YYYY-MM-DD.
+ *
+ * NO usar toISOString().slice(0,10): eso convierte a UTC, y en Bogotá (UTC-5)
+ * a partir de las 7 pm ya devuelve el día siguiente. El atleta veía el entreno
+ * de mañana cuando aún era hoy.
+ */
+function isoLocal(d){
+  const x = d || new Date();
+  return x.getFullYear() + '-'
+    + String(x.getMonth()+1).padStart(2,'0') + '-'
+    + String(x.getDate()).padStart(2,'0');
+}
+window.isoLocal = isoLocal;
+
+const NAV={state:'state',plan:'plan',config:'settings',compare:'compare',fitness:'fitness',connections:'settings',settings:'settings',historial:'compare'};
     const active=NAV[step];
     if(logged && active){ tb.style.display='flex'; tb.querySelectorAll('.tab').forEach(el=>el.classList.toggle('on', el.dataset.tab===active)); document.body.classList.add('has-tabbar'); }
     else { tb.style.display='none'; document.body.classList.remove('has-tabbar'); }
@@ -1537,10 +1865,98 @@ window.onbAccion = function(id){
   else if(id==='intervals'){ show('connections'); loadConnections(); }
   else if(id==='objetivo'){ show('config'); loadExistingConfig(); }
 };
+/**
+ * Pinta el estado YA GUARDADO en Firestore, sin llamar al backend.
+ *
+ * El motor calcula en segundo plano y deja el resultado en
+ * `users/{uid}/state/{fecha}`, pero la app lo ignoraba y llamaba a
+ * `computeState` en cada apertura: el usuario veía un spinner de varios
+ * segundos con la pantalla vacía, aunque el dato ya existiera.
+ *
+ * Ahora se pinta lo guardado de inmediato y el refresco ocurre por detrás.
+ * Devuelve true si encontró algo que pintar.
+ */
+async function pintarEstadoCache(){
+  if(!currentUser) return false;
+  try{
+    const hoy = isoLocal();
+    const [ssnap, psnap] = await Promise.all([
+      getDoc(doc(dbf, `users/${currentUser.uid}/state/${hoy}`)),
+      getDoc(doc(dbf, `users/${currentUser.uid}/plan/current`)),
+    ]);
+    let st = ssnap.exists() ? ssnap.data() : null;
+
+    // El estado se escribe con la fecha del dia. Sin cobertura, si hoy aun no
+    // se sintetizo, no habia nada que pintar: se busca el mas reciente.
+    if(!st || typeof st.ctl !== 'number'){
+      try{
+        // `limit(7)`: hay un documento de estado por dia, asi que sin tope se
+        // descargaba el historial entero (~365 lecturas al año) para usar solo
+        // el primero. Con una semana sobra para encontrar el ultimo valido.
+        const q = query(collection(dbf, `users/${currentUser.uid}/state`), orderBy('__name__','desc'), limit(7));
+        const qs = await getDocs(q);
+        for(const d of qs.docs){
+          const c = d.data();
+          if(c && typeof c.ctl === 'number'){ st = c; break; }
+        }
+      }catch(e){ /* nada guardado */ }
+    }
+    if(!st || typeof st.ctl !== 'number') return false;
+
+    lastState = st;
+    document.getElementById('m-ctl').textContent = st.ctl;
+    document.getElementById('m-atl').textContent = st.atl;
+    document.getElementById('m-tsb').textContent = (st.tsb>0?'+':'')+st.tsb;
+    pintarNivel('sc-ctl','lv-ctl',nivelBase(st.ctl));
+    pintarNivel('sc-atl','lv-atl',nivelFatiga(st.atl));
+    pintarNivel('sc-tsb','lv-tsb',nivelRecup(st.tsb));
+
+    const lec = document.getElementById('lectura-estado');
+    if(lec){ lec.innerHTML = lecturaDelEstado(st.ctl, st.atl, st.tsb); lec.style.display='block'; }
+
+    if(psnap.exists()){
+      window._planData = psnap.data();
+      renderReadiness(psnap.data());
+    }
+
+    document.getElementById('state-loading').style.display='none';
+    document.getElementById('state-result').style.display='block';
+
+    // Aviso discreto: los datos son los de la última síntesis, no de ahora.
+    const sub = document.getElementById('state-sub');
+    if(sub){
+      sub.innerHTML = navigator.onLine
+        ? 'Tu último estado calculado. <span style="color:var(--faint)">Actualizando…</span>'
+        : 'Sin conexión · mostrando tus últimos datos guardados.';
+    }
+    return true;
+  }catch(e){ return false; }
+}
+
 window.loadState = async () => {
-  document.getElementById('state-loading').style.display='block';
-  document.getElementById('state-result').style.display='none';
+  // Primero lo guardado: la pantalla se llena al instante.
+  const habiaCache = await pintarEstadoCache();
+  if(!habiaCache){
+    document.getElementById('state-loading').style.display='block';
+    document.getElementById('state-result').style.display='none';
+  }
   msg('','');
+  // Al volver la conexion, refrescar solo. Se registra SIEMPRE, tambien sin
+  // datos guardados: es justo el caso que mas lo necesita, porque ahi la
+  // pantalla esta vacia y antes habia que recargar la app a mano.
+  const alVolverLaRed = function(){
+    window.removeEventListener('online', alVolverLaRed);
+    loadState();
+  };
+  // Sin cobertura no tiene sentido llamar al motor: ya se pinto lo guardado y
+  // el error solo taparia esos datos con un mensaje de fallo.
+  if(!navigator.onLine){
+    window.addEventListener('online', alVolverLaRed);
+    if(habiaCache) return;
+    document.getElementById('state-loading').style.display='none';
+    msg('Sin conexión. Se mostrarán tus datos en cuanto vuelvas a tener señal.','err');
+    return;
+  }
   try {
     const computeState = httpsCallable(functions,'computeState');
     const res = await computeState();
@@ -1581,6 +1997,7 @@ window.loadState = async () => {
     }catch(e){ /* silencioso: el estado se muestra igual */ }
 
     renderPlanActivoCard();
+    renderHistMini();
     renderHoySesion();
     renderResumenSemana();
     renderTendencia();
@@ -1591,6 +2008,14 @@ window.loadState = async () => {
     renderOnboarding();
   } catch(e){
     document.getElementById('state-loading').style.display='none';
+    // Si se cayo la red a mitad y ya habia datos pintados, dejarlos: taparlos
+    // con un error seria peor que mostrar algo ligeramente desactualizado.
+    if(!navigator.onLine){
+      window.addEventListener('online', alVolverLaRed);
+      if(habiaCache) return;
+      msg('Sin conexión. Se mostrarán tus datos en cuanto vuelvas a tener señal.','err');
+      return;
+    }
     // Si falta una precondición (Strava O Intervals), NO mandar a una pantalla
     // con mensaje fijo: mostrar el estado con el checklist de onboarding, que
     // guía exactamente lo que falta. El e.message real explica la causa.
@@ -1738,6 +2163,15 @@ function renderConnections(){
     pillI.textContent='Conectado'; pillI.className='conn-pill on';
     document.getElementById('intervals-form').style.display='none';
     document.getElementById('intervals-connected').style.display='block';
+    // El id de atleta solo se conocia al conectar, asi que en cualquier carga
+    // posterior se quedaba en un guion suelto ("Conectado como atleta —").
+    // Ahora la frase no depende de el: si lo hay se muestra, si no se omite.
+    const at = document.getElementById('intervals-athlete-txt');
+    if(at){
+      at.textContent = window._intervalsAthlete
+        ? ('Conectado como atleta ' + window._intervalsAthlete + '.')
+        : 'Conexión verificada.';
+    }
   } else {
     pillI.textContent='No conectado'; pillI.className='conn-pill off';
     document.getElementById('intervals-form').style.display='block';
@@ -1884,7 +2318,7 @@ window.connectIntervals = async ()=>{
     const res = await fn({ apiKey });
     input.value='';  // no dejar la key en el DOM
     connState.intervals = true;
-    document.getElementById('intervals-athlete').textContent = res.data.athleteId || '—';
+    if(res.data.athleteId) window._intervalsAthlete = res.data.athleteId;
     renderConnections();
     msg('¡Intervals.icu conectado! Ya puedes enviar tus entrenos al reloj.','ok');
   }catch(e){
@@ -1894,6 +2328,50 @@ window.connectIntervals = async ()=>{
 };
 
 // ---- Enviar a mi reloj ----
+/**
+ * Envía UNA sesión al reloj.
+ *
+ * El envío automático cubre el caso normal; este botón es para reenviar un día
+ * concreto si lo cambiaste a mano en el reloj. `enviarAReloj` acepta ahora una
+ * fecha, así que no reescribe los 45 días para un solo entreno.
+ */
+window.enviarSesionAReloj = async (ev, fecha)=>{
+  ev.stopPropagation();
+  const btn = ev.currentTarget;
+  if(btn.classList.contains('load')) return;
+
+  if(!connState.intervals){
+    try{
+      const r = await httpsCallable(functions,'estadoConexiones')();
+      connState = { strava: !!r.data.strava, intervals: !!r.data.intervals };
+    }catch(e){}
+    if(!connState.intervals){
+      msg('Primero conecta Intervals.icu para enviar entrenos a tu reloj.','err');
+      setTimeout(()=>{ navTo('connections'); }, 1200);
+      return;
+    }
+  }
+
+  btn.classList.add('load'); btn.classList.remove('ok');
+  try{
+    const res = await httpsCallable(functions,'enviarAReloj')({ fecha });
+    btn.classList.remove('load');
+    if(res.data && res.data.enviados > 0){
+      btn.classList.add('ok');
+      btn.title = 'Ya está en tu reloj · toca para reenviar';
+      btn.innerHTML = '<svg viewBox="0 0 24 24" fill="none"><path d="M4.5 12.5l5 5 10-11" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round"/></svg>';
+      msg('Entreno enviado a tu reloj.','ok');
+    } else {
+      msg('Ese día no tiene entreno que enviar.','err');
+    }
+  }catch(e){
+    btn.classList.remove('load');
+    msg(e.code === 'functions/failed-precondition'
+      ? 'Falta un paso: conecta Intervals.icu o genera tu plan primero.'
+      : 'No se pudo enviar: '+e.message, 'err');
+  }
+};
+
 window.sendToWatch = async ()=>{
   msg('','');
   // Verificar conexión primero (evita un error feo del backend)
@@ -2116,6 +2594,33 @@ function tiempoRelativo(fechaStr){
   if(dias<30) return `hace ${Math.floor(dias/7)} sem`;
   return new Date(fechaStr).toLocaleDateString('es');
 }
+/**
+ * Grafica semanal en la pantalla Estado, como puerta al historial.
+ *
+ * El historial estaba escondido tras Progreso: dos toques para llegar a lo que
+ * responde "cuanto llevo". Aca se ve sin buscarlo, y la tarjeta entera lleva a
+ * la pantalla completa.
+ */
+async function renderHistMini(){
+  const card = document.getElementById('hist-mini-card');
+  if(!card) return;
+  try{
+    // Misma fuente cacheada que el historial completo: una sola consulta por
+    // sesion de uso, en vez de dos en cada render de Estado.
+    const items = await traerHistorial();
+    if(!items.length){ card.style.display='none'; return; }
+
+    // 8 semanas aca (12 en la pantalla completa): en Estado hay menos ancho y
+    // las barras quedaban demasiado finas para leerse.
+    const graf = graficaSemanal(items, 8);
+    if(!graf){ card.style.display='none'; return; }
+
+    card.innerHTML = '<div onclick="navTo(\'historial\')" style="cursor:pointer">' + graf
+      + '<div style="font-size:12px;font-weight:700;color:var(--accent-ink);margin:-10px 0 16px;text-align:center">Ver todo mi historial \u2192</div></div>';
+    card.style.display='block';
+  }catch(e){ card.style.display='none'; }
+}
+
 async function renderPlanActivoCard(){
   try{
     const ref = doc(dbf, `users/${currentUser.uid}/plan/current`);
@@ -2409,7 +2914,7 @@ async function renderFranjaPlan(){
     } else {
       tipo = 'Forma'; meta = META_LABEL[o.metaForma] || o.metaForma || '';
     }
-    const hoyStr = new Date().toISOString().slice(0,10);
+    const hoyStr = isoLocal();
     const sesHoy = (window._sesiones||[]).find(x => x.fecha === hoyStr);
     let hoyHtml;
     if(sesHoy && sesHoy.prescripcion){
@@ -2528,9 +3033,102 @@ window.cePlantilla = function(p){
 window.ceSetFoto = function(file){
   if(!file) return;
   const r = new FileReader();
-  r.onload = function(e){ ceEstado.foto = e.target.result; ceRender(); };
+  r.onload = function(e){
+    // Una foto de iPhone son varios MB en data: URL, y Safari la descartaba al
+    // capturar a 1080x1920: la tarjeta salia con el fondo negro. Se reduce a
+    // 1080px de ancho y se pasa a JPEG antes de usarla.
+    const img = new Image();
+    img.onload = function(){
+      try{
+        const maxW = 1080, maxH = 1920;
+        let w = img.naturalWidth, h = img.naturalHeight;
+        const esc = Math.min(1, maxW/w, maxH/h);
+        w = Math.round(w*esc); h = Math.round(h*esc);
+        const cv = document.createElement('canvas');
+        cv.width = w; cv.height = h;
+        cv.getContext('2d').drawImage(img, 0, 0, w, h);
+        ceEstado.foto = cv.toDataURL('image/jpeg', 0.85);
+      }catch(err){
+        ceEstado.foto = e.target.result;   // si algo falla, la original
+      }
+      ceRender();
+    };
+    img.onerror = function(){ ceEstado.foto = e.target.result; ceRender(); };
+    img.src = e.target.result;
+  };
   r.readAsDataURL(file);
 };
+/**
+ * Compone la imagen final: foto abajo, tarjeta encima.
+ *
+ * La librería de captura no sabe dibujar <img> en Safari (las mete en un
+ * <foreignObject> y salen vacías), así que se le pide solo la parte de DOM
+ * —textos, degradados, logo— con la foto oculta, y la foto la dibujamos
+ * nosotros en el canvas.
+ *
+ * Se usa la posición REAL de la <img> dentro de la tarjeta, no una suposición
+ * de pantalla completa: en la plantilla B la foto solo ocupa la mitad de
+ * arriba.
+ */
+async function ceComponer(card, img){
+  const W = 1080, H = 1920;
+  const lienzo = document.createElement('canvas');
+  lienzo.width = W; lienzo.height = H;
+  const ctx = lienzo.getContext('2d');
+
+  // Fondo de marca: si la foto no cubre todo, el resto no queda transparente.
+  ctx.fillStyle = '#0B0C0E';
+  ctx.fillRect(0, 0, W, H);
+
+  if(img && img.naturalWidth > 0){
+    const rc = card.getBoundingClientRect();
+    const ri = img.getBoundingClientRect();
+    const k = W / rc.width;                       // pantalla -> 1080 px
+    const dx = (ri.left - rc.left) * k;
+    const dy = (ri.top  - rc.top ) * k;
+    const dw = ri.width  * k;
+    const dh = ri.height * k;
+
+    // object-fit: cover a mano — recortar el sobrante del lado más largo.
+    const escala = Math.max(dw / img.naturalWidth, dh / img.naturalHeight);
+    const sw = dw / escala, sh = dh / escala;
+    const sx = (img.naturalWidth  - sw) / 2;
+    const sy = (img.naturalHeight - sh) / 2;
+    ctx.drawImage(img, sx, sy, sw, sh, dx, dy, dw, dh);
+  }
+
+  // La tarjeta sin la foto: transparente donde ella iba.
+  //
+  // Ojo con el fondo: .ce-card lleva `background:#0B0C0E` opaco, asi que la
+  // capa capturada tapaba la foto por completo (salia todo negro). Se pone
+  // transparente durante la captura; el color de marca ya lo pinta el lienzo
+  // como base, asi que las zonas sin foto siguen viendose igual.
+  const visPrev = img ? img.style.visibility : null;
+  const bgPrev = card.style.background;
+  if(img) img.style.visibility = 'hidden';
+  card.style.background = 'transparent';
+  let capa;
+  try{
+    capa = await htmlToImage.toPng(card, {
+      width:W, height:H, pixelRatio:1, backgroundColor:null,
+    });
+  } finally {
+    if(img) img.style.visibility = visPrev || '';
+    card.style.background = bgPrev;
+  }
+
+  await new Promise(function(res, rej){
+    const sobre = new Image();
+    sobre.onload = function(){ ctx.drawImage(sobre, 0, 0, W, H); res(); };
+    sobre.onerror = function(){ rej(new Error('capa')); };
+    sobre.src = capa;
+  });
+
+  return await new Promise(function(res){
+    lienzo.toBlob(function(b){ res(b); }, 'image/png');
+  });
+}
+
 window.ceDescargar = async function(){
   const btn = document.getElementById('ce-download');
   const card = document.getElementById('ce-card');
@@ -2543,7 +3141,41 @@ window.ceDescargar = async function(){
     // Safari iOS ignora el atributo `download` en data/blob URLs y además el
     // clic ocurre tras un await (fuera del gesto del usuario). Por eso usamos
     // la hoja de compartir nativa, que permite "Guardar en Fotos".
-    const blob = await htmlToImage.toBlob(card,{width:1080,height:1920,pixelRatio:1,cacheBust:true});
+    // OJO con cacheBust: le añade "?t=…" a cada src, lo que CORROMPE las URLs
+    // `data:` — y la foto del usuario es exactamente eso. Con él activado la
+    // imagen no cargaba en la captura y la tarjeta salía negra.
+    // Antes de capturar, esperamos a que la foto esté decodificada.
+    const img = card.querySelector('img.ce-photo');
+    if(img && !img.complete){
+      await new Promise(function(res){ img.onload = res; img.onerror = res; });
+    }
+    if(img && img.decode){
+      // NUNCA esperar decode() a secas: en Chromium devuelve una promesa que
+      // puede no resolverse jamas si el elemento se re-maqueta o se le cambia
+      // la visibilidad (justo lo que hace ceComponer). Un try/catch no rescata
+      // una promesa que nunca se asienta: el boton quedaba en "Generando..."
+      // para siempre. Con data: URL img.complete ya es true, asi que decode()
+      // no aporta nada; se corre con red de seguridad y se sigue.
+      await Promise.race([
+        img.decode().catch(function(){}),
+        new Promise(function(r){ setTimeout(r, 1500); }),
+      ]);
+    }
+
+    // La librería mete el DOM en un <foreignObject> de SVG y en Safari las
+    // <img> salen VACÍAS en esa conversión: por eso la tarjeta llegaba con
+    // textos pero sin foto. No es tamaño ni formato, es la librería.
+    //
+    // Solución: no dejar que ella dibuje la foto. Se captura la tarjeta con la
+    // foto oculta (queda transparente) y luego se compone a mano en un canvas:
+    // primero la foto, encima la captura. Deterministra en cualquier navegador.
+    const blob = await Promise.race([
+      ceComponer(card, img),
+      // Si algo se atasca, que salga como error y no como boton muerto.
+      new Promise(function(_, rej){
+        setTimeout(function(){ rej(new Error('tiempo agotado')); }, 20000);
+      }),
+    ]);
     if(!blob) throw new Error('sin blob');
     const file = new File([blob], 'threshold-entreno.png', { type:'image/png' });
     card.style.transform=prev;
@@ -2564,6 +3196,9 @@ window.ceDescargar = async function(){
     btn.textContent = (err && err.name==='AbortError') ? (btn.dataset.label||'Descargar imagen') : 'No se pudo generar';
   }
   card.style.transform=prev;
+  // Reactivar SIEMPRE: sin esto, un fallo dejaba el boton inservible y el
+  // atleta no podia reintentar.
+  btn.disabled = false;
   setTimeout(function(){ btn.textContent = (btn.dataset.label || 'Descargar imagen'); btn.style.width=''; },1800);
   btn.disabled=false;
 };
@@ -2657,6 +3292,8 @@ window.openSesion = async (fecha)=>{
     `;
 
     if(a){
+      // Reparto en zonas antes de la prosa: primero el dato, luego la lectura.
+      html += zonasEjecutadasHTML(a, e.movingTimeS);
       // La lectura del motor, en prosa
       html += `<div class="sh-analisis"><div class="sh-analisis-txt">${a.explicacion}</div></div>`;
 
@@ -2879,7 +3516,7 @@ function renderTendencia(){
 function renderHoySesion(){
   const box=document.getElementById('hoy-sesion-card');
   if(!box) return;
-  const hoyISO=new Date().toISOString().slice(0,10);
+  const hoyISO=isoLocal();
   const s=(window._sesiones||[]).find(x=>x.fecha===hoyISO);
   if(!s || !s.prescripcion){ box.style.display='none'; return; }
   const d=s.prescripcion;
@@ -2910,85 +3547,271 @@ function renderHoySesion(){
   box.style.display='block';
 }
 
-function graficaPMC(pmc){
-  if(!pmc || pmc.length < 7) return '';
+/**
+ * Sueño y HRV desde Intervals.icu.
+ *
+ * El backend sincroniza el "wellness" del atleta en users/{uid}/wellness/{YYYY-MM-DD}
+ * con los campos que devuelve la API de Intervals: sleepSecs, sleepScore, hrv,
+ * restingHR. Aquí solo se lee: si la colección no existe (usuario sin reloj que
+ * registre sueño), la gráfica simplemente no pinta ese panel.
+ */
+window._wellness = window._wellness || null;
+async function cargarWellness(){
+  // Un objeto vacío es truthy: si la primera lectura no encontró nada (el
+  // backend aún no había sincronizado), había que poder reintentar.
+  if(window._wellness && Object.keys(window._wellness).length) return window._wellness;
+  try{
+    // Sin orderBy: ordenar por __name__ descendente exigiría un índice y la
+    // colección es pequeña (un documento por día).
+    const qs = await getDocs(collection(dbf, `users/${currentUser.uid}/wellness`));
+    const mapa = {};
+    qs.forEach(function(d){
+      const w = d.data() || {};
+      const horas = w.sleepSecs ? w.sleepSecs/3600 : (w.horasSueno || null);
+      if(horas || w.sleepScore) mapa[d.id] = { horas: horas, score: w.sleepScore || null, hrv: w.hrv || null };
+    });
+    console.log('wellness: leidos', Object.keys(mapa).length, 'dias');
+    window._wellness = mapa;
+  }catch(e){ console.warn('wellness: fallo la lectura', e && e.code, e && e.message); window._wellness = {}; }
+  return window._wellness;
+}
+window.cargarWellness = cargarWellness;
 
-  // Viewbox más alto (antes 120): con preserveAspectRatio="none" el SVG se
-  // estira al ancho de la pantalla y el contenido se aplastaba en vertical.
-  const W = 320, H = 160, pad = 8;
+/**
+ * El panel de sueño mide dos cosas a la vez, que no son lo mismo:
+ *   · CANTIDAD → la altura de la barra (horas dormidas).
+ *   · CALIDAD  → el color, en rampa azul → morado → rojo (sleepScore 0-100 de
+ *                Intervals; si el reloj no lo da, se estima con las horas).
+ * Así una noche de 8 h mal dormida sale alta pero roja, y se distingue de una
+ * de 8 h reparadoras.
+ */
+function colorSueno(pct){
+  const paradas = [
+    [0,   [192, 57, 43]],
+    [50,  [155, 66, 156]],
+    [75,  [111, 86, 224]],
+    [100, [58, 124, 232]],
+  ];
+  const v = Math.max(0, Math.min(100, pct));
+  for(let i=0; i<paradas.length-1; i++){
+    const [p0,c0] = paradas[i], [p1,c1] = paradas[i+1];
+    if(v <= p1){
+      const t = (v - p0)/(p1 - p0);
+      return 'rgb(' + c0.map(function(c,j){ return Math.round(c + (c1[j]-c)*t); }).join(',') + ')';
+    }
+  }
+  return 'rgb(58,124,232)';
+}
+/** Sin sleepScore del reloj, la calidad se aproxima con las horas (7.5h = 80). */
+function calidadSueno(w){
+  if(w && w.score) return w.score;
+  if(!w || !w.horas) return null;
+  return Math.max(0, Math.min(100, Math.round((w.horas/8.5)*100)));
+}
+
+window._pmcRango = window._pmcRango || '1m';
+window.pmcRango = function(r){
+  window._pmcRango = r;
+  const box = document.getElementById('pmc-box');
+  if(box && window._pmc) box.innerHTML = '<div class="pmc-head">Tu evolución</div>' + graficaPMC(window._pmc);
+};
+
+/**
+ * Evolución, en dos paneles que comparten eje X.
+ *
+ * Antes eran tres series encima de la misma caja de 160px: las curvas de carga
+ * peleaban con el área de recuperación y no se leía ninguna. Ahora:
+ *   · Arriba  — Base aeróbica (área) + Fatiga reciente (línea), con su escala.
+ *   · Abajo   — Recuperación como barras ± sobre el cero: verde arriba,
+ *               rojo abajo. Se lee de un vistazo si estás fresco o cargado.
+ * Y por defecto se muestran 6 semanas, no 90 días: a 90 días cada punto medía
+ * menos de 2px y la tendencia útil (la del último mes) quedaba comprimida.
+ */
+function graficaPMC(pmcFull){
+  if(!pmcFull || pmcFull.length < 7) return '';
+  const rango = window._pmcRango || '1m';
+  let pmc;
+  if(rango === 'ytd'){
+    const ene1 = new Date().getFullYear() + '-01-01';
+    pmc = pmcFull.filter(function(p){ return p.day >= ene1; });
+    if(pmc.length < 7) pmc = pmcFull.slice(-7);
+  }else{
+    const DIAS = { '7d':7, '1m':30, '3m':90, '6m':180 };
+    pmc = pmcFull.slice(-(DIAS[rango] || 30));
+  }
   const n = pmc.length;
 
+  const W = 320, H = 150, pad = 10;
   const ctls = pmc.map(p=>p.ctl), atls = pmc.map(p=>p.atl), tsbs = pmc.map(p=>p.tsb);
-  const maxCarga = Math.max(...ctls, ...atls, 10) * 1.1;   // 10% de aire arriba
-
+  const maxCarga = Math.max(...ctls, ...atls, 10) * 1.12;
   const x = i => pad + (i/(n-1)) * (W - pad*2);
-  // Carga (CTL/ATL): 0 abajo, máximo arriba. Ocupan TODO el alto.
-  const yCarga = v => H - pad - (v/maxCarga) * (H - pad*2);
+  const y = v => H - pad - (v/maxCarga) * (H - pad*2);
 
-  // El TSB va DETRÁS, en una banda del 45% central. Antes ocupaba todo el alto
-  // y el área verde tapaba las líneas.
-  const bandaTop = H * 0.14, bandaBot = H * 0.59;
-  const minTsb = Math.min(...tsbs, -5), maxTsb = Math.max(...tsbs, 5);
-  const rangoTsb = Math.max(maxTsb - minTsb, 10);
-  const yTsb = v => bandaBot - ((v - minTsb)/rangoTsb) * (bandaBot - bandaTop);
-  const yCero = yTsb(0);
+  const linea = vals => vals.map((v,i)=> (i?'L':'M') + x(i).toFixed(1) + ',' + y(v).toFixed(1)).join(' ');
 
-  const linea = (vals, fn) => vals.map((v,i)=>
-    (i?'L':'M') + x(i).toFixed(1) + ',' + fn(v).toFixed(1)).join(' ');
+  // --- Límites de control sobre la fatiga (ratio agudo:crónico) ---
+  const ACR_LO = 0.8, ACR_HI = 1.3;
+  const lcl = ctls.map(v=> v*ACR_LO), ucl = ctls.map(v=> v*ACR_HI);
+  const corredor =
+    ucl.map((v,i)=> (i?'L':'M') + x(i).toFixed(1) + ',' + y(v).toFixed(1)).join(' ') +
+    ' ' + lcl.map((v,i)=> 'L' + x(n-1-i).toFixed(1) + ',' + y(lcl[n-1-i]).toFixed(1)).join(' ') + ' Z';
+  const fueraAlto = hoy => hoy.atl > hoy.ctl*ACR_HI;
+  const acr = ctls[n-1] > 0 ? atls[n-1]/ctls[n-1] : 1;
+  const area  = linea(ctls) + ` L${x(n-1).toFixed(1)},${(H-pad).toFixed(1)} L${x(0).toFixed(1)},${(H-pad).toFixed(1)} Z`;
 
-  // Área del TSB: se parte en el cero para colorear positivo/negativo distinto.
-  const areaTsb = (positivo) => {
-    let d = '', abierto = false;
-    tsbs.forEach((v,i)=>{
-      const dentro = positivo ? v >= 0 : v < 0;
-      if(dentro && !abierto){ d += `M${x(i).toFixed(1)},${yCero.toFixed(1)} L${x(i).toFixed(1)},${yTsb(v).toFixed(1)}`; abierto = true; }
-      else if(dentro){ d += ` L${x(i).toFixed(1)},${yTsb(v).toFixed(1)}`; }
-      else if(abierto){ d += ` L${x(i-1).toFixed(1)},${yCero.toFixed(1)} Z`; abierto = false; }
-    });
-    if(abierto) d += ` L${x(n-1).toFixed(1)},${yCero.toFixed(1)} Z`;
-    return d;
-  };
-
-  const hoy = pmc[n-1];
-  const primero = pmc[0];
-
-  // Rejilla horizontal con sus valores. Sin referencias numéricas las curvas
-  // eran una forma bonita de la que no se podía leer nada.
-  const pasosY = [0, 0.25, 0.5, 0.75, 1];
+  const pasosY = [0, 0.5];
   const grid = pasosY.map(f=>{
     const yy = (H - pad) - f*(H - pad*2);
-    return `<line x1="${pad}" y1="${yy.toFixed(1)}" x2="${W-pad}" y2="${yy.toFixed(1)}"
-                  stroke="var(--line)" stroke-width="0.5" vector-effect="non-scaling-stroke"/>`;
+    return `<line x1="${pad}" y1="${yy.toFixed(1)}" x2="${W-pad}" y2="${yy.toFixed(1)}" stroke="var(--line)" stroke-width="0.5" vector-effect="non-scaling-stroke"/>`;
   }).join('');
-  const etiquetasY = pasosY.slice(1).reverse().map(f=>
-    `<span style="bottom:${(f*100).toFixed(0)}%">${Math.round(maxCarga*f)}</span>`
-  ).join('');
+  const etiquetasY = [1, 0.5].map(f=>
+    `<span style="bottom:${(f*100).toFixed(0)}%">${Math.round(maxCarga*f)}</span>`).join('');
+
+  // --- Panel inferior: recuperación (TSB) en barras ± ---
+  const SW = 320, SH = 46, sp = 6;
+  // Rango óptimo de TSB: entre -10 (cargado pero productivo) y +5 (fresco sin
+  // perder estímulo). Declarado aquí porque las barras ya lo necesitan.
+  const OPT_MIN = -10, OPT_MAX = 5;
+  const maxAbs = Math.max(10, ...tsbs.map(v=>Math.abs(v)));
+  const cero = SH/2;
+  const bw = Math.max(1.2, (SW - sp*2)/n - (n > 60 ? 0.6 : 2));
+  const barras = tsbs.map((v,i)=>{
+    const bx = sp + (i/n) * (SW - sp*2);
+    const alto = Math.abs(v)/maxAbs * (SH/2 - 4);
+    const by = v >= 0 ? cero - alto : cero;
+    const dentro = v >= OPT_MIN && v <= OPT_MAX;
+    const col = dentro ? 'var(--good)' : (v < OPT_MIN ? '#c0392b' : '#e0a83a');
+    const op  = i === n-1 ? 1 : (dentro ? .35 : .75);
+    const r = `<rect x="${bx.toFixed(1)}" y="${by.toFixed(1)}" width="${bw.toFixed(1)}" height="${Math.max(alto,1.5).toFixed(1)}" fill="${col}" fill-opacity="${op}" rx="${Math.min(1.2, bw/2).toFixed(1)}"/>`;
+    return i === n-1
+      ? r + `<circle cx="${(bx+bw/2).toFixed(1)}" cy="${(v>=0?by-2.5:by+alto+2.5).toFixed(1)}" r="1.8" fill="${col}"/>`
+      : r;
+  }).join('');
+
+  // --- Panel de sueño (si hay datos de Intervals) ---
+  const wl = window._wellness || {};
+  const sue = pmc.map(function(p){
+    const w = wl[p.day];
+    if(!w || !w.horas) return null;
+    return { horas: w.horas, calidad: calidadSueno(w), real: !!w.score };
+  });
+  const conSueno = sue.filter(function(v){ return v; }).length;
+  const haySueno = conSueno >= Math.max(4, Math.round(n*0.25));
+  const SU_H = 46, SU_MAX = 10;   // 10 h de escala: casi nadie pasa de ahí
+  const REF = 7;                  // referencia: 7 h de sueño
+  const ySue = v => SU_H - 4 - (Math.min(v, SU_MAX)/SU_MAX) * (SU_H - 8);
+  const barrasSueno = sue.map(function(v,i){
+    if(!v) return '';
+    const bx = sp + (i/n) * (SW - sp*2);
+    const yy = ySue(v.horas), alto = (SU_H - 4) - yy;
+    const col = colorSueno(v.calidad != null ? v.calidad : 60);
+    return `<rect x="${bx.toFixed(1)}" y="${yy.toFixed(1)}" width="${bw.toFixed(1)}" height="${Math.max(alto,1.5).toFixed(1)}" fill="${col}" fill-opacity="${i===n-1?1:.6}" rx="${Math.min(1.2, bw/2).toFixed(1)}"/>`;
+  }).join('');
+  const mediaSueno = conSueno ? sue.reduce(function(a,v){ return a + (v ? v.horas : 0); },0)/conSueno : 0;
+  const conCalidad = sue.filter(function(v){ return v && v.calidad != null; });
+  const mediaCalidad = conCalidad.length
+    ? Math.round(conCalidad.reduce(function(a,v){ return a + v.calidad; },0)/conCalidad.length) : null;
+  const calidadReal = sue.some(function(v){ return v && v.real; });
+  // Lectura: ¿cómo se paga la deuda de sueño al día siguiente?
+  let notaSueno = '';
+  if(haySueno){
+    const cortas = [], largas = [];
+    sue.forEach(function(v,i){
+      if(!v || i === n-1) return;
+      (v.horas < REF ? cortas : largas).push(pmc[i+1].tsb);
+    });
+    const prom = a => a.length ? a.reduce(function(x,y){ return x+y; },0)/a.length : null;
+    const pc = prom(cortas), pl = prom(largas);
+    notaSueno = `Media de <b>${mediaSueno.toFixed(1)} h</b>`
+      + (mediaCalidad != null ? ` y calidad <b>${mediaCalidad}/100</b>${calidadReal?'':' (estimada)'}.` : '.');
+    if(pc !== null && pl !== null && Math.abs(pl - pc) >= 2){
+      notaSueno += ` Tras las noches de menos de ${REF} h tu recuperación del día siguiente fue <b>${(pl-pc).toFixed(1)} puntos peor</b>.`;
+    }
+  }
+
+  const hoy = pmc[n-1], primero = pmc[0];
+  // Eje X: 4-5 marcas repartidas + "hoy". Con una sola fecha al inicio no se
+  // sabía dónde caía cada pico.
+  const nMarcas = n <= 10 ? 3 : n <= 40 ? 4 : 5;
+  const marcasX = [];
+  for(let k=0; k<nMarcas; k++){
+    marcasX.push(fechaCorta(pmc[Math.round(k*(n-1)/nMarcas)].day));
+  }
+  const estado = hoy.tsb > 15 ? 'Muy fresco · perdiendo estímulo'
+    : hoy.tsb > OPT_MAX ? 'Fresco · listo para competir'
+    : hoy.tsb >= OPT_MIN ? 'En rango óptimo'
+    : hoy.tsb >= -25 ? 'Cargado · vigila la fatiga'
+    : 'Sobrecarga · toca aflojar';
+  const estadoColor = (hoy.tsb > OPT_MAX || hoy.tsb < OPT_MIN)
+    ? (hoy.tsb < OPT_MIN ? '#c0392b' : '#e0a83a') : 'var(--good)';
+  const yTsb = v => cero - (v/maxAbs) * (SH/2 - 4);
+  const bandaY = yTsb(OPT_MAX), bandaH = Math.max(2, yTsb(OPT_MIN) - yTsb(OPT_MAX));
 
   return `
     <div class="pmc-wrap">
+      <div class="pmc-range">
+        ${[['7d','7 días'],['1m','1 mes'],['3m','3 meses'],['6m','6 meses'],['ytd','Año']]
+          .map(function(r){ return '<button class="'+(rango===r[0]?'on':'')+'" onclick="pmcRango(\''+r[0]+'\')">'+r[1]+'</button>'; }).join('')}
+      </div>
       <div class="pmc-legend">
         <span><i style="background:var(--accent)"></i>Base aeróbica</span>
         <span><i style="background:#e07a3a"></i>Fatiga reciente</span>
-        <span><i class="pmc-area"></i>Recuperación</span>
+        <span><i style="background:linear-gradient(to bottom,transparent 40%,var(--muted) 40%,var(--muted) 60%,transparent 60%);height:8px;opacity:.7"></i>Corredor seguro (0.8–1.3×)</span>
       </div>
+      <div class="pmc-card">
       <div class="pmc-plot">
         <div class="pmc-yaxis">${etiquetasY}</div>
         <svg class="pmc-chart" viewBox="0 0 ${W} ${H}" preserveAspectRatio="none" role="img"
-             aria-label="Evolución de tu carga en 90 días">
+             aria-label="Base aeróbica y fatiga reciente">
+          <defs>
+            <linearGradient id="pmcFade" x1="0" y1="0" x2="0" y2="1">
+              <stop offset="0%" stop-color="var(--accent)" stop-opacity="0.28"/>
+              <stop offset="100%" stop-color="var(--accent)" stop-opacity="0"/>
+            </linearGradient>
+          </defs>
           ${grid}
-          <path d="${areaTsb(true)}"  fill="var(--good)" fill-opacity="0.16"/>
-          <path d="${areaTsb(false)}" fill="#c0392b" fill-opacity="0.16"/>
-          <line x1="${pad}" y1="${yCero.toFixed(1)}" x2="${W-pad}" y2="${yCero.toFixed(1)}"
-                stroke="var(--line2)" stroke-width="0.5" stroke-dasharray="2 3" vector-effect="non-scaling-stroke"/>
-          <path d="${linea(atls, yCarga)}" fill="none" stroke="#e07a3a" stroke-width="1.3"
-                stroke-linejoin="round" stroke-opacity="0.9" vector-effect="non-scaling-stroke"/>
-          <path d="${linea(ctls, yCarga)}" fill="none" stroke="var(--accent)" stroke-width="2"
-                stroke-linejoin="round" vector-effect="non-scaling-stroke"/>
+          <path d="${area}" fill="url(#pmcFade)"/>
+          <path d="${corredor}" fill="var(--muted)" fill-opacity="0.07"/>
+          <path d="${linea(ucl)}" fill="none" stroke="#e07a3a" stroke-width="0.8" stroke-opacity="0.45" stroke-dasharray="2 4" vector-effect="non-scaling-stroke"/>
+          <path d="${linea(lcl)}" fill="none" stroke="var(--text)" stroke-width="0.9" stroke-opacity="0.35" stroke-dasharray="2 4" vector-effect="non-scaling-stroke"/>
+          <path d="${linea(ctls)}" fill="none" stroke="var(--accent)" stroke-width="2.2" stroke-linejoin="round" vector-effect="non-scaling-stroke"/>
+          <path d="${linea(atls)}" fill="none" stroke="#e07a3a" stroke-width="1.4" stroke-dasharray="3 2.5" stroke-linejoin="round" vector-effect="non-scaling-stroke"/>
+          <circle cx="${x(n-1).toFixed(1)}" cy="${y(hoy.ctl).toFixed(1)}" r="6" fill="var(--accent)" fill-opacity="0.22"/>
+          <circle cx="${x(n-1).toFixed(1)}" cy="${y(hoy.ctl).toFixed(1)}" r="2.6" fill="var(--accent)"/>
         </svg>
       </div>
+      <div class="pmc-divider"></div>
+      <div class="pmc-striplbl"><b>Recuperación</b><span style="color:${estadoColor};font-weight:700">${estado}</span></div>
+      <div class="pmc-bandnote">Zona verde: rango óptimo (${OPT_MIN} a +${OPT_MAX})</div>
+      <div class="pmc-plot">
+        <div class="pmc-yaxis"></div>
+        <svg class="pmc-strip" viewBox="0 0 ${SW} ${SH}" preserveAspectRatio="none" role="img"
+             aria-label="Recuperación día a día">
+          <rect x="${sp}" y="${bandaY.toFixed(1)}" width="${SW-sp*2}" height="${bandaH.toFixed(1)}" fill="var(--good)" fill-opacity="0.10"/>
+          <line x1="${sp}" y1="${bandaY.toFixed(1)}" x2="${SW-sp}" y2="${bandaY.toFixed(1)}" stroke="var(--good)" stroke-width="0.5" stroke-opacity="0.5" stroke-dasharray="3 3" vector-effect="non-scaling-stroke"/>
+          <line x1="${sp}" y1="${(bandaY+bandaH).toFixed(1)}" x2="${SW-sp}" y2="${(bandaY+bandaH).toFixed(1)}" stroke="var(--good)" stroke-width="0.5" stroke-opacity="0.5" stroke-dasharray="3 3" vector-effect="non-scaling-stroke"/>
+          <line x1="${sp}" y1="${cero}" x2="${SW-sp}" y2="${cero}" stroke="var(--line2)" stroke-width="0.5" vector-effect="non-scaling-stroke"/>
+          ${barras}
+        </svg>
+      </div>
+      ${haySueno ? `
+      <div class="pmc-divider"></div>
+      <div class="pmc-striplbl"><b>Sueño</b><span>${mediaSueno.toFixed(1)} h${mediaCalidad!=null?' · calidad '+mediaCalidad+'/100':''}</span></div>
+      <div class="pmc-bandnote">Alto = horas · color = calidad
+        <i style="display:inline-block;width:34px;height:5px;border-radius:3px;margin-left:6px;vertical-align:middle;background:linear-gradient(to right,rgb(192,57,43),rgb(155,66,156),rgb(111,86,224),rgb(58,124,232))"></i>
+      </div>
+      <div class="pmc-plot">
+        <div class="pmc-yaxis"><span style="bottom:${(((SU_H-4-ySue(REF))/(SU_H-8))*100).toFixed(0)}%">${REF}h</span></div>
+        <svg class="pmc-strip" viewBox="0 0 ${SW} ${SU_H}" preserveAspectRatio="none" role="img" aria-label="Horas de sueño">
+          <line x1="${sp}" y1="${ySue(REF).toFixed(1)}" x2="${SW-sp}" y2="${ySue(REF).toFixed(1)}" stroke="#6f56e0" stroke-width="0.5" stroke-opacity="0.35" vector-effect="non-scaling-stroke"/>
+          ${barrasSueno}
+          <line x1="${sp}" y1="${ySue(REF).toFixed(1)}" x2="${SW-sp}" y2="${ySue(REF).toFixed(1)}" stroke="var(--text)" stroke-width="1" stroke-opacity="0.55" stroke-dasharray="3 3" vector-effect="non-scaling-stroke"/>
+        </svg>
+      </div>` : ''}
+      </div>
       <div class="pmc-axis">
-        <span>${fechaCorta(primero.day)}</span>
-        <span>hoy</span>
+        ${marcasX.map(function(m){ return '<span>'+m+'</span>'; }).join('')}
+        <span style="color:var(--muted);font-weight:700">hoy</span>
       </div>
       <div class="pmc-now">
         <div class="pmc-now-item">
@@ -3000,11 +3823,18 @@ function graficaPMC(pmc){
           <div class="pmc-now-lbl">Fatiga reciente</div>
         </div>
         <div class="pmc-now-item">
-          <div class="pmc-now-val" style="color:${hoy.tsb>=0?'var(--good)':'#c0392b'}">${hoy.tsb>0?'+':''}${hoy.tsb.toFixed(1)}</div>
+          <div class="pmc-now-val" style="color:${hoy.tsb>OPT_MAX?'#e0a83a':hoy.tsb<OPT_MIN?'#c0392b':'var(--good)'}">${hoy.tsb>0?'+':''}${hoy.tsb.toFixed(1)}</div>
           <div class="pmc-now-lbl">Recuperación</div>
         </div>
       </div>
-      <div class="pmc-read">${lecturaPMC(pmc)}</div>
+      <div class="pmc-read">
+        <b style="color:${acr>ACR_HI?'#c0392b':acr<ACR_LO?'#e0a83a':'var(--good)'}">Carga aguda:crónica ${acr.toFixed(2)}</b> —
+        ${acr>ACR_HI ? 'por encima del límite: estás subiendo la carga más rápido de lo que la aguanta tu base.'
+          : acr<ACR_LO ? 'por debajo del límite: la carga reciente no da estímulo suficiente para seguir construyendo.'
+          : 'dentro del corredor seguro.'}
+      </div>
+      ${notaSueno ? `<div class="pmc-read">Sueño: ${notaSueno}</div>` : ''}
+      <div class="pmc-read">${lecturaPMC(pmcFull)}</div>
     </div>`;
 }
 
@@ -3027,14 +3857,326 @@ function lecturaPMC(pmc){
   return t;
 }
 
+/**
+ * CONDICIÓN FÍSICA — la evolución vive aquí, no mezclada con el detalle del plan.
+ */
+/** Pide sitio en la beta. Idempotente: el backend ignora repeticiones. */
+window.pedirAcceso = async function(){
+  const btn = document.getElementById('gate-btn');
+  btn.disabled = true; btn.textContent = 'Enviando…';
+  try{
+    await httpsCallable(functions,'solicitarAcceso')({
+      motivo: document.getElementById('gate-motivo').value || '',
+    });
+    document.getElementById('gate-pedir').style.display = 'none';
+    document.getElementById('gate-hecho').style.display = 'block';
+  }catch(e){
+    btn.disabled = false; btn.textContent = 'Pedir acceso a la beta';
+    document.getElementById('gate-error').style.display = 'block';
+  }
+};
+
+/**
+ * Rellena las zonas de FC de las carreras antiguas.
+ *
+ * Se llama en bucle porque el backend devuelve tandas de 30 (limite de Strava).
+ * El progreso se escribe en la propia fila: abrir un modal para una tarea que
+ * puede tardar dos minutos obligaria al atleta a esperar mirando.
+ */
+window.rellenarZonas = async function(){
+  const fila = document.getElementById('row-zonas');
+  const txt = document.getElementById('rd-zonas');
+  if(fila.dataset.corriendo) return;
+  fila.dataset.corriendo = '1';
+  fila.style.opacity = '.75';
+
+  let total = 0, sinPulso = 0;
+  try{
+    for(let tanda = 0; tanda < 40; tanda++){
+      txt.textContent = total ? 'Procesadas ' + total + ' carreras…' : 'Leyendo tu historial…';
+      const r = await httpsCallable(functions,'rellenarZonas')();
+      const d = r.data || {};
+      if(d.motivo === 'sin-fcmax'){
+        txt.textContent = 'Necesitas una FC máxima en tu perfil para calcular zonas.';
+        break;
+      }
+      total += d.hechas || 0;
+      sinPulso += d.sinPulso || 0;
+      if(!d.quedan){
+        txt.textContent = total
+          ? 'Listo: ' + total + ' carreras con zonas'
+            + (sinPulso ? ' · ' + sinPulso + ' sin pulsómetro' : '')
+          : 'Todas tus carreras ya tenían zonas';
+        // Invalidar la cache del historial para que las zonas se vean ya.
+        invalidarHistorial();
+        break;
+      }
+    }
+  }catch(e){
+    txt.textContent = 'No se pudo completar. Inténtalo más tarde.';
+  }
+  fila.style.opacity = '';
+  delete fila.dataset.corriendo;
+};
+
+window.loadFitness = async ()=>{
+  const cont = document.getElementById('fit-results');
+  document.getElementById('fit-empty').style.display='none';
+  if(!cont.innerHTML) document.getElementById('fit-loading').style.display='block';
+  try{
+    if(!window._pmc || window._pmc.length < 7){
+      try{ await httpsCallable(functions,'computeState')(); }catch(e){}
+    }
+    await cargarWellness();
+    document.getElementById('fit-loading').style.display='none';
+    if(!window._pmc || window._pmc.length < 7){
+      cont.innerHTML=''; document.getElementById('fit-empty').style.display='block'; return;
+    }
+    cont.innerHTML = '<div id="pmc-box">' + graficaPMC(window._pmc) + '</div>';
+  }catch(e){
+    document.getElementById('fit-loading').style.display='none';
+    document.getElementById('fit-empty').style.display='block';
+  }
+};
+
+/**
+ * PROGRESO — el plan como calendario, no como lista de fichas.
+ *
+ * Tres lecturas encadenadas: la semana en curso (lo inmediato), el mes
+ * completo (el ritmo del bloque) y lo que viene (los próximos días). Se
+ * pintan TODAS las actividades, no solo las prescritas: una carrera libre o
+ * una sesión de fuerza también son entrenamiento y el calendario mentía si
+ * las dejaba en blanco.
+ */
+window._calMes = 0;
+window.calMes = function(delta){ window._calMes += delta; renderProgreso(); };
+
+const CAL_DOW = ['L','M','X','J','V','S','D'];
+const iso = d => isoLocal(d);
+/** Lunes de la semana de una fecha. */
+function lunesDe(d){
+  const x = new Date(d.getTime());
+  const dow = (x.getDay() + 6) % 7;
+  x.setDate(x.getDate() - dow);
+  x.setHours(12,0,0,0);
+  return x;
+}
+/** Tipo de actividad libre → etiqueta y color del punto. */
+function tipoActividad(t){
+  const s = String(t||'').toLowerCase();
+  // El cruzado llega ya clasificado por el backend; sin esto caia en el caso
+  // por defecto y una sesion de pesas se rotulaba "Carrera libre".
+  if(s === 'fuerza') return { lbl:'Fuerza', color:'#c98bdb' };
+  if(s === 'bici') return { lbl:'Bici', color:'#3a7ce8' };
+  if(s === 'natacion') return { lbl:'Natación', color:'#3ecf8e' };
+  if(s === 'caminata') return { lbl:'Caminata', color:'#9AA09A' };
+  if(s === 'movilidad') return { lbl:'Movilidad', color:'#c98bdb' };
+  if(s === 'cardio') return { lbl:'Cardio', color:'#e0a83a' };
+  if(s.includes('weight') || s.includes('workout') || s.includes('strength')) return { lbl:'Fuerza', color:'#c98bdb' };
+  if(s.includes('ride') || s.includes('bike') || s.includes('cycl')) return { lbl:'Bici', color:'#3a7ce8' };
+  if(s.includes('swim')) return { lbl:'Natación', color:'#3ecf8e' };
+  if(s.includes('walk') || s.includes('hike')) return { lbl:'Caminata', color:'#9AA09A' };
+  return { lbl:'Carrera libre', color:'#6f56e0' };
+}
+
+async function renderProgreso(){
+  const cont = document.getElementById('cal-box');
+  if(!cont) return;
+
+  const hoyD = new Date(); hoyD.setHours(12,0,0,0);
+  const hoyISO = iso(hoyD);
+  const base = new Date(hoyD.getFullYear(), hoyD.getMonth() + window._calMes, 1, 12);
+  const ini = new Date(base.getFullYear(), base.getMonth(), 1, 12);
+  const fin = new Date(base.getFullYear(), base.getMonth()+1, 0, 12);
+
+  // Sesiones del mes + un margen para "lo que sigue".
+  let sesiones = [];
+  try{
+    const qs = await getDocs(query(collection(dbf, `users/${currentUser.uid}/sessions`),
+      where('fecha','>=', iso(new Date(ini.getTime()-7*86400000))),
+      where('fecha','<=', iso(new Date(fin.getTime()+21*86400000))), orderBy('fecha')));
+    sesiones = qs.docs.map(function(d){ return d.data(); });
+  }catch(e){ sesiones = (window._sesiones||[]); }
+
+  // Actividades reales (incluye libres, fuerza, bici…).
+  let libres = [];
+  try{
+    libres = (await traerHistorial()).filter(function(it){ return !it.planeado; });
+  }catch(e){}
+
+  const porDia = {};
+  sesiones.forEach(function(s){
+    if(!s.prescripcion || s.prescripcion.familia === 'descanso') return;
+    (porDia[s.fecha] = porDia[s.fecha] || { ses:null, act:[] }).ses = s;
+  });
+  libres.forEach(function(a){
+    (porDia[a.fecha] = porDia[a.fecha] || { ses:null, act:[] }).act.push(a);
+  });
+
+  const claseDia = function(f){
+    const d = porDia[f];
+    if(!d) return '';
+    if(d.ses && d.ses.estado === 'ejecutada') return 'done';
+    // El cruzado no marca el dia como cumplido: no es la sesion prescrita.
+    if(d.act.some(function(a){ return !a.cruzado; })) return 'done';
+    if(d.ses && d.ses.estado === 'saltada') return 'skip';
+    return '';
+  };
+  // Color por familia del plan: el mismo lenguaje que usa el resto de la app.
+  const COLOR_FAM = { facil:'#3ecf8e', largo:'#B8FF2E', tempo:'#e0a83a',
+                      intervalos:'#e05c4c', cuestas:'#c98bdb', test:'#B8FF2E' };
+  /** Etiquetas del día: qué fue, no un punto de color. */
+  const etiquetasDia = function(f, compacto){
+    const d = porDia[f]; if(!d) return '';
+    const tags = [];
+    if(d.ses){
+      const pr = d.ses.prescripcion;
+      const col = COLOR_FAM[pr.familia] || 'var(--muted)';
+      const hecho = d.ses.estado === 'ejecutada';
+      const km = hecho && d.ses.ejecucion
+        ? (d.ses.ejecucion.distanciaM/1000).toFixed(1)+'k'
+        : (kmEstimados(pr) ? kmEstimados(pr)+'k' : pr.duracionMin+'′');
+      const nombre = compacto ? km : (FAM_LABEL[pr.familia]||pr.familia)+' '+km;
+      tags.push('<span class="cal-tag'+(hecho?'':' plan')+'" style="'
+        + (hecho ? 'background:'+col+'22;color:'+col : 'color:'+col) + '">'+nombre+'</span>');
+    }
+    d.act.slice(0, d.ses ? 1 : 2).forEach(function(a){
+      const t = tipoActividad(a.tipo);
+      const km = a.ej && a.ej.distanciaM ? (a.ej.distanciaM/1000).toFixed(1)+'k'
+        : (a.ej && a.ej.movingTimeS ? Math.round(a.ej.movingTimeS/60)+'′' : '');
+      const nombre = compacto ? (km || t.lbl.slice(0,4)) : (t.lbl+(km?' '+km:''));
+      tags.push('<span class="cal-tag" style="background:'+t.color+'22;color:'+t.color+'">'+nombre+'</span>');
+    });
+    return tags.join('');
+  };
+
+  // --- Semana en curso ---
+  const lun = lunesDe(hoyD);
+  let semana = '', hechos = 0, previstos = 0, kmSem = 0;
+  for(let i=0;i<7;i++){
+    const d = new Date(lun.getTime() + i*86400000);
+    const f = iso(d), reg = porDia[f];
+    if(reg && reg.ses) previstos++;
+    const corrio = reg && reg.act.some(function(a){ return !a.cruzado; });
+    if(reg && (corrio || (reg.ses && reg.ses.estado==='ejecutada'))) hechos++;
+    if(reg){
+      if(reg.ses && reg.ses.ejecucion) kmSem += (reg.ses.ejecucion.distanciaM||0)/1000;
+      reg.act.forEach(function(a){ kmSem += (a.ej.distanciaM||0)/1000; });
+    }
+    semana += '<button class="wk-cell '+claseDia(f)+(f===hoyISO?' hoy':'')+'" onclick="abrirDiaCal(\''+f+'\')">'
+      + CAL_DOW[i] + '<span class="wkd">' + d.getDate() + '</span>'
+      + '<span class="wktag">' + (etiquetasDia(f, true) || '&nbsp;') + '</span></button>';
+  }
+
+  // --- Rejilla del mes ---
+  const primerDow = (ini.getDay() + 6) % 7;
+  let celdas = '';
+  for(let i=0;i<primerDow;i++) celdas += '<div class="cal-day vacio"></div>';
+  for(let dia=1; dia<=fin.getDate(); dia++){
+    const d = new Date(ini.getFullYear(), ini.getMonth(), dia, 12);
+    const f = iso(d);
+    celdas += '<button class="cal-day '+claseDia(f)+(f===hoyISO?' hoy':'')+'" onclick="abrirDiaCal(\''+f+'\')">'
+      + '<span class="cal-num">' + dia + '</span>' + etiquetasDia(f, window.innerWidth < 480) + '</button>';
+  }
+
+  // --- Lo que sigue ---
+  const proximas = sesiones.filter(function(s){
+    return s.fecha > hoyISO && s.prescripcion && s.prescripcion.familia !== 'descanso' && s.estado !== 'ejecutada';
+  }).slice(0,4);
+  const siguiente = proximas.map(function(s){
+    const d = new Date(s.fecha+'T12:00:00');
+    const et = d.toLocaleDateString('es',{weekday:'short', day:'numeric'});
+    return '<div class="next-item" onclick="openSesion(\''+s.fecha+'\')">'
+      + '<span class="next-fecha">'+et+'</span>'
+      + '<span class="fam fam-'+s.prescripcion.familia+'"></span>'
+      + '<span class="next-tit">'+limpiaTitulo(s.prescripcion.titulo)+(s.origen==='coach_externo'?'<span class="coach-pill">COACH</span>':'')+'</span>'
+      + '<span class="next-dur">'+s.prescripcion.duracionMin+'′</span></div>';
+  }).join('');
+
+  let nombreMes = ini.toLocaleDateString('es',{month:'long', year:'numeric'});
+  nombreMes = nombreMes.charAt(0).toUpperCase() + nombreMes.slice(1);
+
+  cont.innerHTML =
+    '<div class="pmc-head">Esta semana</div>'
+    + '<div class="wk-strip">'+semana+'</div>'
+    + '<div class="wk-resumen"><b>'+hechos+'</b> de <b>'+Math.max(previstos,hechos)+'</b> sesiones hechas'
+      + (kmSem ? ' · <b>'+kmSem.toFixed(1)+'</b> km' : '') + '</div>'
+    + '<div class="cal-nav"><button class="cal-arrow" onclick="calMes(-1)" aria-label="Mes anterior">‹</button>'
+      + '<span class="cal-mes">'+nombreMes+'</span>'
+      + '<button class="cal-arrow" onclick="calMes(1)" aria-label="Mes siguiente"'+(window._calMes>=0?' disabled':'')+'>›</button></div>'
+    + '<div class="cal-grid">' + CAL_DOW.map(function(d){ return '<div class="cal-dow">'+d+'</div>'; }).join('') + celdas + '</div>'
+    + '<div class="cal-leg">'
+      + '<span><i style="background:var(--accent)"></i>Sesión del plan</span>'
+      + '<span><i style="background:#6f56e0"></i>Carrera libre</span>'
+      + '<span><i style="background:#c98bdb"></i>Fuerza</span>'
+      + '<span><i style="background:#3a7ce8"></i>Bici</span>'
+      + '<span><i style="background:#3ecf8e"></i>Natación</span>'
+      + '</div>'
+    + (siguiente ? '<div class="pmc-head" style="margin-top:22px">Lo que sigue</div>'+siguiente : '');
+}
+
+/**
+ * Abre el DETALLE de lo que haya ese día — nunca la hoja de compartir.
+ *
+ * Tocar un entreno viejo y encontrarte de golpe con el editor de la tarjeta
+ * era desconcertante: primero se lee lo que hiciste, y desde ahí se comparte
+ * si te apetece.
+ */
+window.abrirDiaCal = async function(fecha){
+  const s = (window._sesiones||[]).find(function(x){ return x.fecha===fecha; });
+  if(s){ openSesion(fecha); return; }
+  try{
+    const it = (await traerHistorial()).find(function(x){ return x.fecha===fecha && !x.planeado; });
+    if(it) openActividad(it);
+  }catch(e){}
+};
+
+/** Detalle de una carrera o entreno fuera del plan, con su botón de compartir. */
+window.openActividad = function(it){
+  const sheet = document.getElementById('workout-sheet');
+  const content = document.getElementById('sheet-content');
+  if(!sheet || !content) return;
+  const e = it.ej || {};
+  const t = tipoActividad(it.tipo);
+  const pace = e.movingTimeS && e.distanciaM ? Math.round(e.movingTimeS/(e.distanciaM/1000)) : null;
+
+  let html = '<div class="sh-fam" style="color:'+t.color+'">'
+    + '<span style="display:inline-block;width:8px;height:8px;border-radius:50%;background:'+t.color+';margin-right:7px"></span>'
+    + t.lbl.toUpperCase() + ' · FUERA DEL PLAN</div>'
+    + '<div class="sh-title">' + (limpiaTitulo(it.nombre) || t.lbl) + '</div>'
+    + '<div class="sh-estado" style="color:var(--muted)">' + fechaLarga(it.fecha) + '</div>'
+    + '<div class="sh-stats">'
+    + '<div class="sh-stat"><div class="sh-stat-val">' + (e.movingTimeS ? Math.round(e.movingTimeS/60)+'′' : '—') + '</div><div class="sh-stat-lbl">Tiempo</div></div>'
+    + '<div class="sh-stat"><div class="sh-stat-val">' + (e.distanciaM ? (e.distanciaM/1000).toFixed(1) : '—') + '</div><div class="sh-stat-lbl">km</div></div>'
+    + '<div class="sh-stat"><div class="sh-stat-val">' + (pace ? fmtPaceSeg(pace) : '—') + '</div><div class="sh-stat-lbl">Ritmo</div></div>'
+    + '</div>';
+
+  const extra = [];
+  if(e.fcMedia)  extra.push('<span class="chip">FC media <b>'+e.fcMedia+'</b> ppm</span>');
+  if(e.desnivelM) extra.push('<span class="chip">Desnivel <b>'+Math.round(e.desnivelM)+'</b> m</span>');
+  if(extra.length) html += '<div class="sh-chips">'+extra.join('')+'</div>';
+
+  if(it.distribZonas) html += zonasEjecutadasHTML({ distribZonas: it.distribZonas }, e.movingTimeS);
+
+  html += '<button class="sh-share" onclick="compartirActividad(' + JSON.stringify({
+    nombre: it.nombre, fecha: it.fecha, movingTimeS: e.movingTimeS,
+    distanciaM: e.distanciaM, fcMedia: e.fcMedia, desnivelM: e.desnivelM,
+  }).replace(/"/g, '&quot;') + ')">'
+    + '<svg width="16" height="16" viewBox="0 0 24 24" fill="none"><path d="M12 3v13M12 3l-4 4M12 3l4 4" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/><path d="M4 15v4a2 2 0 002 2h12a2 2 0 002-2v-4" stroke="currentColor" stroke-width="2" stroke-linecap="round"/></svg>'
+    + 'Compartir esta carrera</button>';
+
+  content.innerHTML = html;
+  sheet.classList.add('open');
+};
+
 window.loadComparison = async ()=>{
   document.getElementById('cmp-loading').style.display='block';
   document.getElementById('cmp-empty').style.display='none';
   document.getElementById('cmp-results').innerHTML='';
   try{
     const hoy = new Date();
-    const desde = new Date(hoy.getTime() - 30*86400000).toISOString().slice(0,10);
-    const hasta = hoy.toISOString().slice(0,10);
+    const desde = isoLocal(new Date(hoy.getTime() - 30*86400000));
+    const hasta = isoLocal(hoy);
     const q = query(collection(dbf, `users/${currentUser.uid}/sessions`),
                     where('fecha','>=',desde), where('fecha','<=',hasta), orderBy('fecha','desc'));
     const qs = await getDocs(q);
@@ -3042,18 +4184,23 @@ window.loadComparison = async ()=>{
       .filter(s => s.prescripcion && s.prescripcion.familia !== 'descanso');
 
     document.getElementById('cmp-loading').style.display='none';
-    if(sesiones.length === 0 && !(window._pmc||[]).length){
+    let hayLibres = false;
+    try{ hayLibres = (await traerHistorial()).some(function(it){ return !it.planeado; }); }catch(e){}
+    if(sesiones.length === 0 && !hayLibres){
       document.getElementById('cmp-empty').style.display='block'; return;
     }
 
     const cont = document.getElementById('cmp-results');
+    const calBox = document.createElement('div');
+    calBox.id = 'cal-box';
+    cont.appendChild(calBox);
+    await renderProgreso();
 
-    // El PMC arriba: la evolución antes que el detalle.
-    if(window._pmc && window._pmc.length >= 7){
-      const pmcBox = document.createElement('div');
-      pmcBox.innerHTML = `<div class="pmc-head">Tu evolución</div>` + graficaPMC(window._pmc);
-      cont.appendChild(pmcBox);
-    }
+    const detHead = document.createElement('div');
+    detHead.className = 'pmc-head';
+    detHead.style.marginTop = '24px';
+    detHead.textContent = 'Detalle de los últimos 30 días';
+    cont.appendChild(detHead);
 
     const GRADO_LBL = { completo:'Completo', parcial:'Parcial', diferente:'Diferente',
                         excedido:'Excedido', no_ejecutado:'Sin correr' };
@@ -3096,6 +4243,7 @@ window.loadComparison = async ()=>{
           if(a.nombreClase) chips.push(`<span class="chip chip-clase">${a.nombreClase}</span>`);
           if(chips.length) html += `<div class="sh-chips">${chips.join('')}</div>`;
           if(a.razon) html += `<div class="cmp-razon">${a.razon}</div>`;
+          html += zonasEjecutadasHTML(a, e && e.movingTimeS);
         }
       } else if(s.estado === 'saltada'){
         html += `<div class="cmp-expl">No apareció ninguna actividad para esta sesión en las 48 horas siguientes.</div>`;
@@ -3107,7 +4255,7 @@ window.loadComparison = async ()=>{
       cont.appendChild(card);
     }
 
-    renderHuerfanas(cont);
+    await renderHuerfanas(cont);
   }catch(err){
     document.getElementById('cmp-loading').style.display='none';
     document.getElementById('cmp-empty').style.display='block';
@@ -3122,8 +4270,407 @@ window.loadComparison = async ()=>{
  * en el CTL), pero antes no aparecían en ningún lado: hacías tu tirada más
  * larga en meses y la app no la mostraba.
  */
-function renderHuerfanas(cont){
-  const hs = window._huerfanas || [];
+/**
+ * Carreras fuera del plan, desde Firestore.
+ *
+ * `window._huerfanas` solo trae las de los ultimos 30 dias, asi que el
+ * historial perdia las libres viejas. La coleccion `actividades` las tiene
+ * todas. Si aun no hay nada guardado (backend sin desplegar), se cae al
+ * comportamiento anterior en vez de mostrar menos.
+ */
+let _histCache = null;
+window.invalidarHistorial = function(){ _histCache = null; };
+
+/**
+ * Carga UNA vez las carreras del atleta y las deja en cache.
+ *
+ * Antes cada render de Estado y cada entrada al historial repetian dos
+ * consultas completas (`sessions` + `actividades`). Firestore cobra por
+ * documento leido, asi que el coste crecia sin techo con el historial.
+ *
+ * Devuelve la lista fusionada y SIN DUPLICADOS: una carrera libre puede pasar
+ * a estar reclamada por una sesion al regenerar el plan, y entonces existia a
+ * la vez como sesion y como doc en `actividades` — se contaba dos veces en los
+ * km, las horas y las barras.
+ */
+/** Etiqueta e icono por tipo de entreno cruzado. */
+const CRUZ_LABEL = { fuerza:'Fuerza', bici:'Bici', natacion:'Natación',
+  caminata:'Caminata', movilidad:'Movilidad', cardio:'Cardio', otro:'Otro' };
+const CRUZ_ICO = {
+  fuerza:'<path d="M4 9v6M20 9v6M7 7v10M17 7v10M7 12h10" stroke="currentColor" stroke-width="2" stroke-linecap="round"/>',
+  bici:'<circle cx="6" cy="17" r="3.4" stroke="currentColor" stroke-width="1.9"/><circle cx="18" cy="17" r="3.4" stroke="currentColor" stroke-width="1.9"/><path d="M9 17l3.5-7H16m-6.5 7L14 8" stroke="currentColor" stroke-width="1.9" stroke-linecap="round"/>',
+  natacion:'<path d="M3 15c2-1.6 3.5-1.6 5.5 0s3.5 1.6 5.5 0 3.5-1.6 5.5 0M3 19c2-1.6 3.5-1.6 5.5 0s3.5 1.6 5.5 0 3.5-1.6 5.5 0" stroke="currentColor" stroke-width="1.9" stroke-linecap="round"/><circle cx="16" cy="7" r="2" stroke="currentColor" stroke-width="1.9"/>',
+  caminata:'<circle cx="12" cy="5" r="2" stroke="currentColor" stroke-width="1.9"/><path d="M12 8v5l-3 7m3-7l3 4v3" stroke="currentColor" stroke-width="1.9" stroke-linecap="round"/>',
+  movilidad:'<circle cx="12" cy="5" r="2" stroke="currentColor" stroke-width="1.9"/><path d="M12 8v6m0 0l-4 6m4-6l4 6M7 11h10" stroke="currentColor" stroke-width="1.9" stroke-linecap="round"/>',
+  cardio:'<path d="M3 12h4l2-5 3 10 2.5-6 2 3h4" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/>',
+  otro:'<circle cx="12" cy="12" r="8" stroke="currentColor" stroke-width="1.9"/><path d="M12 8v4l3 2" stroke="currentColor" stroke-width="1.9" stroke-linecap="round"/>'
+};
+const cruzIco = function(t){ return CRUZ_ICO[t] || CRUZ_ICO.otro; };
+/** Color del cruzado, tomado de la misma paleta del calendario. */
+const CRUZ_COL = { fuerza:'#c98bdb', bici:'#3a7ce8', natacion:'#3ecf8e',
+  caminata:'#9AA09A', movilidad:'#c98bdb', cardio:'#e0a83a', otro:'#9AA09A' };
+
+async function traerHistorial(){
+  if(_histCache) return _histCache;
+
+  const items = [];
+  const usados = new Set();
+  // Solo el fallo de `sessions` bloquea la cache: es el que deja al atleta con
+  // cero carreras. Si falla `actividades` (subcoleccion nueva, reglas que aun
+  // no la cubren) se cae a `window._huerfanas` justo abajo, que es un resultado
+  // legitimo y SI se puede cachear; marcarlo tambien desactivaba la cache para
+  // siempre y devolvia el coste de dos consultas en cada render.
+  let falloSesiones = false;
+  try{
+    const qs = await getDocs(query(collection(dbf, `users/${currentUser.uid}/sessions`), orderBy('fecha','desc')));
+    qs.forEach(function(d){
+      const s = d.data();
+      if(s.estado !== 'ejecutada' || !s.ejecucion) return;
+      if(s.ejecucion.stravaId) usados.add(String(s.ejecucion.stravaId));
+      items.push({
+        fecha: s.fecha,
+        nombre: limpiaTitulo(s.prescripcion && s.prescripcion.titulo) || FAM_LABEL[s.prescripcion && s.prescripcion.familia] || 'Entreno',
+        familia: (s.prescripcion && s.prescripcion.familia) || null,
+        ej: s.ejecucion,
+        planeado: true,
+      });
+    });
+  }catch(e){ falloSesiones = true; }
+
+  const anadir = function(a, id){
+    if(id && usados.has(String(id))) return;   // ya la reclamo una sesion
+    if(id) usados.add(String(id));
+    items.push({
+      fecha: String(a.fecha||'').slice(0,10),
+      nombre: a.nombre || 'Carrera',
+      familia: null,
+      planeado: false,
+      tipo: a.sport || a.tipo || a.type || 'Run',
+      // El backend guarda el reparto por zonas junto a la carrera libre; sin
+      // arrastrarlo aqui, el front no tenia con que pintarlo.
+      distribZonas: a.distribZonas || null,
+      ej: { movingTimeS:a.movingTimeS||0, distanciaM:a.distanciaM||0,
+            fcMedia:a.fcMedia||null, desnivelM:a.desnivelM||null },
+    });
+  };
+
+  let deFirestore = false;
+  try{
+    const qs = await getDocs(query(collection(dbf, `users/${currentUser.uid}/actividades`), orderBy('fecha','desc')));
+    if(!qs.empty){
+      deFirestore = true;
+      qs.forEach(function(d){ const a = d.data(); anadir(a, a.stravaId || d.id); });
+    }
+  }catch(e){ /* sin permisos o sin coleccion: se usa el respaldo de abajo */ }
+
+  // Respaldo mientras el backend no persista: lo que trajo computeState.
+  if(!deFirestore){
+    for(const a of (window._huerfanas || [])) anadir(a, a.id);
+  }
+
+  // Fuerza, bici, natacion. Van marcadas con `cruzado` porque NO cuentan para
+  // la carga: el historial las muestra, pero los km y las horas del resumen
+  // seguirian siendo solo de carrera.
+  try{
+    const qs = await getDocs(query(collection(dbf, `users/${currentUser.uid}/crossTraining`), orderBy('fecha','desc')));
+    qs.forEach(function(d){
+      const c = d.data();
+      items.push({
+        fecha: String(c.fecha||'').slice(0,10),
+        nombre: c.nombre || 'Entreno',
+        familia: null,
+        planeado: false,
+        cruzado: true,
+        tipo: c.tipo || c.sport || 'otro',
+        deporte: c.sport || null,
+        distribZonas: null,
+        ej: { movingTimeS:c.movingTimeS||0, distanciaM:c.distanciaM||0,
+              fcMedia:c.fcMedia||null, desnivelM:c.desnivelM||null },
+      });
+    });
+  }catch(e){ /* sin coleccion todavia */ }
+
+  items.sort(function(x, y){ return y.fecha.localeCompare(x.fecha); });
+  if(!falloSesiones) _histCache = items;
+  return items;
+}
+
+/**
+ * Historial completo: todo lo corrido, agrupado por mes.
+ *
+ * Lee las sesiones ejecutadas del plan Y las carreras fuera de plan, las
+ * fusiona en una sola línea de tiempo y añade una lectura por mes. Cada
+ * carrera se puede compartir, esté o no en el plan.
+ */
+window.loadHistorial = async ()=>{
+  const load = document.getElementById('hist-loading');
+  const vacio = document.getElementById('hist-empty');
+  const cont = document.getElementById('hist-results');
+  if(!cont) return;
+  load.style.display='block'; vacio.style.display='none'; cont.innerHTML='';
+
+  try{
+    // Sesiones ejecutadas + carreras libres, ya fusionadas y sin duplicados.
+    const items = await traerHistorial();
+    load.style.display='none';
+    if(!items.length){ vacio.style.display='block'; return; }
+
+    // Las cifras de cabecera son de carrera: una hora de pesas sin distancia
+    // hundiria el ritmo medio y las horas dejarian de cuadrar con los km.
+    const corridos = items.filter(function(it){ return !it.cruzado; });
+    const cruzados = items.filter(function(it){ return it.cruzado; });
+
+    let mT=0, sT=0;
+    for(const it of corridos){ mT += (it.ej.distanciaM||0); sT += (it.ej.movingTimeS||0); }
+    const paceMedio = mT > 0 ? Math.round(sT/(mT/1000)) : null;
+    const minCruz = cruzados.reduce(function(a,it){ return a + Math.round((it.ej.movingTimeS||0)/60); }, 0);
+    const res = document.createElement('div');
+    res.className = 'hist-resumen';
+    res.innerHTML = '<div class="hist-cifras">'
+      + '<div class="hist-cifra"><div class="l">Carreras</div><div class="v">'+corridos.length+'</div></div>'
+      + '<div class="hist-cifra"><div class="l">Distancia</div><div class="v">'+(mT/1000).toFixed(0)+' <span style="font-size:12px;color:var(--muted);font-weight:600">km</span></div></div>'
+      + '<div class="hist-cifra"><div class="l">Tiempo</div><div class="v">'+Math.floor(sT/3600)+' <span style="font-size:12px;color:var(--muted);font-weight:600">h</span></div></div>'
+      + '<div class="hist-cifra"><div class="l">Ritmo medio</div><div class="v" style="font-size:16px">'+(paceMedio?fmtPaceSeg(paceMedio):'—')+'</div></div>'
+      + '</div><div class="hist-lectura">'+lecturaHistorial(corridos)
+      + (minCruz >= 60
+          ? '<div class="hist-cruz-nota">Además ' + Math.round(minCruz/60) + ' h de otro deporte'
+            + (cruzados.length ? ' en ' + cruzados.length + ' sesiones' : '')
+            + '. No cuenta para tu carga de carrera.</div>'
+          : '')
+      + '</div>';
+    cont.appendChild(res);
+
+    // Grafica semanal: es la vista que responde "cuanto llevo" de un vistazo.
+    const graf = document.createElement('div');
+    graf.innerHTML = graficaSemanal(corridos, 12);
+    if(graf.firstChild) cont.appendChild(graf.firstChild);
+
+    const meses = new Map();
+    for(const it of items){
+      const k = it.fecha.slice(0,7);
+      if(!meses.has(k)) meses.set(k, []);
+      meses.get(k).push(it);
+    }
+
+    for(const par of meses){
+      const k = par[0], lista = par[1];
+      let m=0, s=0, nCorr=0;
+      for(const it of lista){
+        if(it.cruzado) continue;
+        nCorr++; m += (it.ej.distanciaM||0); s += (it.ej.movingTimeS||0);
+      }
+      const nombreMes = new Date(k + '-15T12:00:00Z').toLocaleDateString('es',{month:'long',year:'numeric'});
+
+      const head = document.createElement('div');
+      head.className = 'hist-mes';
+      head.innerHTML = '<span class="hist-mes-n">'+nombreMes+'</span>'
+        + '<span class="hist-mes-t">'+nCorr+' · '+(m/1000).toFixed(0)+' km · '+Math.round(s/3600)+' h</span>';
+      cont.appendChild(head);
+
+      const caja = document.createElement('div');
+      caja.className = 'cmp-card';
+      caja.style.padding = '4px 12px';
+      for(const it of lista){
+        const pace = it.ej.movingTimeS && it.ej.distanciaM
+          ? Math.round(it.ej.movingTimeS/(it.ej.distanciaM/1000)) : null;
+        const fd = new Date(it.fecha + 'T12:00:00Z');
+        const color = it.familia ? 'var(--fam-'+it.familia+', var(--muted))' : 'var(--muted)';
+        const fila = document.createElement('div');
+        fila.className = 'hist-fila';
+        const cCol = it.cruzado ? (CRUZ_COL[it.tipo] || CRUZ_COL.otro) : null;
+        const etq = it.cruzado
+          ? '<span class="hist-cruz" style="color:'+cCol+'">· ' + (CRUZ_LABEL[it.tipo] || 'Otro') + '</span>'
+          : (it.planeado ? '' : '<span class="hist-libre">· libre</span>');
+        const marca = it.cruzado
+          ? '<svg class="hist-ico" viewBox="0 0 24 24" fill="none" aria-hidden="true" style="color:'+cCol+'">' + cruzIco(it.tipo) + '</svg>'
+          : '<i style="background:'+color+'"></i>';
+        fila.innerHTML = '<div class="hist-dia">'+fd.toLocaleDateString('es',{weekday:'short'}).slice(0,3)+'<b>'+fd.getDate()+'</b></div>'
+          + '<div class="hist-body"><div class="hist-nom">'+marca+it.nombre + etq
+          + '</div><div class="hist-datos">'+Math.round((it.ej.movingTimeS||0)/60)+'′'
+          + (it.ej.distanciaM?' · '+(it.ej.distanciaM/1000).toFixed(1)+' km':'')
+          + (pace?' · '+fmtPaceSeg(pace):'')
+          + (it.ej.fcMedia?' · '+it.ej.fcMedia+' ppm':'')
+          + '</div></div>'
+          + (it.cruzado ? '' : '<button class="hist-share" aria-label="Compartir esta carrera"><svg viewBox="0 0 24 24" fill="none"><path d="M12 16V4m0 0L8 8m4-4l4 4M5 15v3a2 2 0 002 2h10a2 2 0 002-2v-3" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></svg></button>');
+        if(it.cruzado) fila.classList.add('cruz');
+        if(!it.cruzado) fila.querySelector('.hist-share').addEventListener('click', function(ev){
+          ev.stopPropagation();
+          compartirActividad({
+            nombre: it.nombre, fecha: it.fecha,
+            movingTimeS: it.ej.movingTimeS, distanciaM: it.ej.distanciaM,
+            fcMedia: it.ej.fcMedia, desnivelM: it.ej.desnivelM,
+          });
+        });
+        caja.appendChild(fila);
+      }
+      cont.appendChild(caja);
+    }
+  }catch(e){
+    load.style.display='none';
+    vacio.style.display='block';
+  }
+};
+
+/**
+ * Kilometros y horas por semana, en barras.
+ *
+ * Las cifras acumuladas no muestran el ritmo de construccion; la forma de las
+ * barras si. Se pintan las ultimas `nSem` semanas, incluidas las vacias: un
+ * hueco es informacion (una semana sin correr), no algo que deba ocultarse.
+ */
+function graficaSemanal(items, nSem){
+  if(!items || !items.length) return '';
+  const dia = 86400000;
+
+  // Lunes de la semana en curso, en local.
+  const hoy = new Date();
+  const lunesHoy = new Date(hoy.getFullYear(), hoy.getMonth(), hoy.getDate());
+  lunesHoy.setDate(lunesHoy.getDate() - ((lunesHoy.getDay()+6)%7));
+
+  const semanas = [];
+  for(let i = nSem-1; i >= 0; i--){
+    const ini = new Date(lunesHoy.getTime() - i*7*dia);
+    semanas.push({ ini, m:0, s:0, n:0 });
+  }
+  const primera = semanas[0].ini.getTime();
+
+  for(const it of items){
+    const t = new Date(it.fecha + 'T12:00:00').getTime();
+    if(t < primera) continue;
+    const idx = Math.floor((t - primera) / (7*dia));
+    if(idx < 0 || idx >= semanas.length) continue;
+    semanas[idx].m += (it.ej.distanciaM||0);
+    semanas[idx].s += (it.ej.movingTimeS||0);
+    semanas[idx].n++;
+  }
+
+  const maxKm = Math.max.apply(null, semanas.map(function(w){ return w.m/1000; }).concat([1]));
+  let mT=0, sT=0, conDatos=0;
+  for(const w of semanas){ mT += w.m; sT += w.s; if(w.n) conDatos++; }
+
+  const barras = semanas.map(function(w, i){
+    const km = w.m/1000;
+    const alto = km > 0 ? Math.max(4, Math.round((km/maxKm)*88)) : 0;
+    const ultima = i === semanas.length-1;
+    const horas = w.s/3600;
+    // La etiqueta solo en las semanas con algo: si no, es ruido visual.
+    const etiqueta = km > 0
+      ? '<span class="hs-km">'+(km >= 10 ? Math.round(km) : km.toFixed(1))+'</span>'
+      : '';
+    const titulo = km > 0
+      ? km.toFixed(1)+' km en '+(horas >= 1 ? horas.toFixed(1)+' h' : Math.round(w.s/60)+' min')+' \u00b7 '+w.n+(w.n===1?' carrera':' carreras')
+      : 'Sin carreras esta semana';
+    return '<div class="hs-col" title="'+titulo+'">'+etiqueta
+      + '<div class="hs-bar'+(ultima?' act':'')+'" style="height:'+alto+'px"></div></div>';
+  }).join('');
+
+  const ejes = semanas.map(function(w, i){
+    // Una etiqueta cada dos columnas: con 12 semanas no caben todas.
+    if(i % 2 !== 0 && i !== semanas.length-1) return '<span></span>';
+    return '<span>'+w.ini.getDate()+'/'+(w.ini.getMonth()+1)+'</span>';
+  }).join('');
+
+  const hT = sT/3600;
+  const mediaKm = conDatos > 0 ? (mT/1000)/conDatos : 0;
+
+  return '<div class="hs-wrap">'
+    + '<div class="hs-head"><span class="hs-t">Por semana</span>'
+    + '<span class="hs-sub">\u00faltimas '+nSem+' semanas</span></div>'
+    + '<div class="hs-plot">'+barras+'</div>'
+    + '<div class="hs-x">'+ejes+'</div>'
+    + '<div class="hs-tot">'
+    + '<div><div class="l">Total</div><div class="v">'+(mT/1000).toFixed(0)+' <span style="font-size:11px;color:var(--muted);font-weight:600">km</span></div></div>'
+    + '<div><div class="l">Horas</div><div class="v">'+(hT >= 10 ? hT.toFixed(0) : hT.toFixed(1))+' <span style="font-size:11px;color:var(--muted);font-weight:600">h</span></div></div>'
+    + '<div><div class="l">Media semanal</div><div class="v">'+mediaKm.toFixed(1)+' <span style="font-size:11px;color:var(--muted);font-weight:600">km</span></div></div>'
+    + '</div></div>';
+}
+
+/**
+ * Lectura del historial: los últimos 30 días frente a los 30 anteriores.
+ *
+ * Un montón de cifras no dice nada por sí solo; lo que importa es si vas
+ * subiendo o bajando, y a qué ritmo.
+ */
+function lecturaHistorial(items){
+  const hoy = Date.now(), dia = 86400000;
+  let m30=0, m60=0, s30=0, s60=0, n30=0;
+  for(const it of items){
+    const edad = (hoy - new Date(it.fecha + 'T12:00:00Z').getTime()) / dia;
+    if(edad <= 30){ m30 += (it.ej.distanciaM||0); s30 += (it.ej.movingTimeS||0); n30++; }
+    else if(edad <= 60){ m60 += (it.ej.distanciaM||0); s60 += (it.ej.movingTimeS||0); }
+  }
+  if(n30 === 0) return 'No hay carreras en los últimos 30 días. Abajo está todo lo anterior.';
+
+  const km30 = m30/1000, km60 = m60/1000;
+  const p30 = m30 > 0 ? s30/(m30/1000) : null;
+  const p60 = m60 > 0 ? s60/(m60/1000) : null;
+  const partes = ['En los últimos 30 días: <b style="color:var(--text)">'+n30+' carreras</b> y '+km30.toFixed(0)+' km.'];
+
+  if(km60 > 0){
+    const dif = Math.round(((km30 - km60)/km60)*100);
+    if(dif >= 15)       partes.push('Un <b style="color:var(--accent-ink)">'+dif+'% más</b> que el mes anterior: hay construcción.');
+    else if(dif <= -15) partes.push('Un <b style="color:var(--warn)">'+Math.abs(dif)+'% menos</b> que el mes anterior.');
+    else                partes.push('El volumen se mantiene estable respecto al mes anterior.');
+  }
+  if(p30 && p60){
+    const seg = Math.round(p60 - p30);
+    if(seg >= 5)       partes.push('Y el ritmo medio mejoró <b style="color:var(--good)">'+seg+' s/km</b>.');
+    else if(seg <= -5) partes.push('El ritmo medio bajó '+Math.abs(seg)+' s/km, normal si subió el volumen.');
+  }
+  return partes.join(' ');
+}
+
+/**
+ * Comparte una actividad cualquiera de Strava, esté o no en el plan.
+ *
+ * Antes solo se podían compartir las sesiones prescritas: si salías a correr
+ * por tu cuenta, no había forma de sacar la tarjeta. Ahora cualquier carrera
+ * usa la misma plantilla.
+ */
+window.compartirActividad = function(a){
+  const pace = a.movingTimeS && a.distanciaM
+    ? Math.round(a.movingTimeS / (a.distanciaM/1000)) : null;
+  const bloques = [];
+  if(a.fcMedia)  bloques.push({ nombre:'FC media',   detalle:a.fcMedia + ' ppm' });
+  if(a.desnivelM) bloques.push({ nombre:'Desnivel',  detalle:Math.round(a.desnivelM) + ' m' });
+  window.abrirCompartir({
+    tipo: 'Carrera',
+    titulo: limpiaTitulo(a.nombre) || 'Carrera',
+    pace: pace ? fmtPaceSeg(pace) : '',
+    duracion: Math.round((a.movingTimeS||0)/60) + '′',
+    distancia: a.distanciaM ? (a.distanciaM/1000).toFixed(1).replace('.',',') + ' km' : '',
+    fechaCorta: fechaCortaMayus(a.fecha),
+    bloques,
+  });
+};
+
+/** "24 JUL" para la esquina de la tarjeta. */
+function fechaCortaMayus(iso){
+  try{
+    const d = new Date(iso);
+    const mes = d.toLocaleDateString('es',{month:'short'}).replace('.','').toUpperCase();
+    return d.getDate() + ' ' + mes;
+  }catch(e){ return ''; }
+}
+
+async function renderHuerfanas(cont){
+  // Desde la fuente persistida (no `window._huerfanas`, que solo trae 30 dias
+  // y viene sin el reparto por zonas).
+  let hs = [];
+  try{
+    // Ventana de 30 dias, como hacia `window._huerfanas`. Al cambiar de fuente
+    // se perdio ese tope y Progreso pasaba a listar la historia completa, que
+    // es justo lo que muestra la pantalla de historial.
+    const desde = isoLocal(new Date(Date.now() - 30*86400000));
+    hs = (await traerHistorial()).filter(function(x){
+      return !x.planeado && x.fecha >= desde;
+    });
+  }catch(e){
+    hs = (window._huerfanas || []).map(function(a){
+      return { fecha:String(a.fecha||'').slice(0,10), nombre:a.nombre, distribZonas:null,
+        ej:{ movingTimeS:a.movingTimeS, distanciaM:a.distanciaM, fcMedia:a.fcMedia } };
+    });
+  }
   if(!hs.length) return;
 
   const sec = document.createElement('div');
@@ -3131,7 +4678,8 @@ function renderHuerfanas(cont){
     <div class="huerf-sub">Corriste esto fuera del plan. Cuenta para tu carga, aunque no estuviera prescrito.</div>`;
   cont.appendChild(sec);
 
-  for(const a of hs){
+  for(const it of hs){
+    const a = it.ej || it;
     const pace = a.movingTimeS && a.distanciaM
       ? Math.round(a.movingTimeS / (a.distanciaM/1000)) : null;
     const card = document.createElement('div');
@@ -3139,17 +4687,25 @@ function renderHuerfanas(cont){
     card.innerHTML = `
       <div class="cmp-head">
         <div>
-          <div class="cmp-title">${a.nombre||'Carrera'}</div>
-          <div class="cmp-date">${fechaLarga(a.fecha)}</div>
+          <div class="cmp-title">${it.nombre||'Carrera'}</div>
+          <div class="cmp-date">${fechaLarga(it.fecha)}</div>
         </div>
         <span class="cmp-grado" style="color:var(--muted)">Fuera del plan</span>
       </div>
       <div class="cmp-metrics">
         <span><b>${Math.round(a.movingTimeS/60)}′</b></span>
         <span><b>${(a.distanciaM/1000).toFixed(1)}</b> km</span>
-        ${pace?`<span><b>${fmtPaceSeg(pace)}</b>/km</span>`:''}
+        ${pace?`<span><b>${fmtPaceSeg(pace)}</b></span>`:''}
         ${a.fcMedia?`<span><b>${a.fcMedia}</b> ppm</span>`:''}
-      </div>`;
+      </div>
+      ${zonasEjecutadasHTML(it, a.movingTimeS)}
+      <button class="btn btn-ghost btn-sm" style="margin-top:12px;width:100%">Compartir esta carrera</button>`;
+    card.querySelector('button').addEventListener('click', function(ev){
+      ev.stopPropagation();
+      compartirActividad({ nombre:it.nombre, fecha:it.fecha,
+        movingTimeS:a.movingTimeS, distanciaM:a.distanciaM,
+        fcMedia:a.fcMedia, desnivelM:a.desnivelM });
+    });
     cont.appendChild(card);
   }
 }
@@ -3196,7 +4752,7 @@ function zonasRitmoHTML(zonaActiva){
       : `${p(z.desde)} – ${p(z.hasta)}`;
     const on = zonaActiva && String(zonaActiva).toUpperCase().includes(z.id) ? ' on' : '';
     return `<div class="zr-row${on}">
-      <span class="zr-id" style="color:${z.color};border:1px solid ${z.color}">${z.id}</span>
+      <span class="zr-id" style="border:1px solid ${z.color}">${z.id}</span>
       <span class="zr-name">${z.lbl}</span>
       <span class="zr-rango">${rango}</span>
       <span class="zr-bar"><i style="width:${z.barra}%;background:${z.color}"></i></span>
@@ -3210,6 +4766,43 @@ function zonasRitmoHTML(zonaActiva){
 }
 
 /** Formatea seg/km a "m:ss/km". */
+/**
+ * Reparto del tiempo en zonas de FC, como en un reloj.
+ *
+ * El backend ya lo calcula y lo guarda en `analisis.distribZonas` (porcentaje
+ * por zona), pero no se mostraba en ninguna parte. Es el dato que responde
+ * "¿corri suave o me pase?", asi que aqui se ve con tiempo y porcentaje.
+ */
+const ZONA_META = {
+  Z1:{ lbl:'Recuperación', color:'var(--paso-recuperacion)' },
+  Z2:{ lbl:'Aeróbico',    color:'var(--paso-enfriamiento)' },
+  Z3:{ lbl:'Tempo',       color:'var(--paso-calentamiento)' },
+  Z4:{ lbl:'Umbral',      color:'var(--paso-trabajo)' },
+  Z5:{ lbl:'VO₂ máx',     color:'var(--danger)' },
+};
+function zonasEjecutadasHTML(analisis, segTotal){
+  const d = analisis && analisis.distribZonas;
+  if(!d) return '';
+  const zs = ['Z1','Z2','Z3','Z4','Z5'];
+  const total = zs.reduce(function(a,z){ return a + (Number(d[z])||0); }, 0);
+  if(total <= 0) return '';
+
+  const filas = zs.map(function(z){
+    const pct = Number(d[z]) || 0;
+    if(pct <= 0) return '';
+    const m = segTotal ? Math.round((segTotal * pct/total)/60) : null;
+    const meta = ZONA_META[z];
+    return '<div class="ze-row">'
+      + '<span class="ze-id" style="border-color:'+meta.color+'">'+z+'</span>'
+      + '<span class="ze-name">'+meta.lbl+'</span>'
+      + '<span class="ze-bar"><i style="width:'+Math.max(2, Math.round(100*pct/total))+'%;background:'+meta.color+'"></i></span>'
+      + '<span class="ze-num">'+(m!==null?m+'′ · ':'')+Math.round(100*pct/total)+'%</span>'
+      + '</div>';
+  }).join('');
+
+  return '<div class="ze"><div class="ze-lbl">Tiempo en zonas</div>'+filas+'</div>';
+}
+
 function fmtPaceSeg(seg){
   if(!seg || seg<=0) return null;
   const m = Math.floor(seg/60), s = Math.round(seg%60);
@@ -3382,10 +4975,10 @@ function renderResumenSemana(){
   // Tira lun-dom: un hueco por día, con su letra. Antes solo se veía el
   // contador y no se sabía en qué días caen los entrenos.
   const LETRAS = ['L','M','X','J','V','S','D'];
-  const hoyISO = new Date().toISOString().slice(0,10);
+  const hoyISO = isoLocal();
   const tira = LETRAS.map((letra, i) => {
     const dia = new Date(lunes); dia.setDate(lunes.getDate()+i);
-    const iso = dia.toISOString().slice(0,10);
+    const iso = isoLocal(dia);
     const s = dela.find(x => x.fecha === iso && x.familia !== 'descanso');
     let alto = 7, color = 'var(--line2)', cls = 'descanso';
     if(s){
@@ -3502,7 +5095,7 @@ function renderETP(plan){
         <div class="etp-val" style="color:var(--muted)">Sin datos suficientes</div>
         <div class="etp-razon" style="margin-top:8px">${plan.etpRazon || plan.umbralMotivo || ''}</div>
         <div class="etp-mejora">
-          <b>Necesito conocerte mejor.</b><br>
+          <b>Hace falta más información.</b><br>
           ${plan.etpRecomendacion || 'Corre un esfuerzo sostenido de 20-30 minutos para calibrar tus ritmos.'}
         </div>
       </div>`;
@@ -3516,21 +5109,65 @@ function renderETP(plan){
   const hayRango = r && r.sigmaSegKm > 2;
 
   // Proyección: qué ganaría con un test.
+  //
+  // Antes esto prometía el test SIEMPRE que la precisión fuera baja, sin mirar
+  // si el motor lo iba a agendar. Con base aérobica baja (CTL bajo) el motor
+  // NO agenda un test máximo — y con razón: sería arriesgado y daría un
+  // resultado no representativo. El resultado era una app que prometía un test
+  // que nunca aparecía en el plan. Ahora el mensaje sigue a la decisión real.
   let mejora = '';
   if(conf !== null && conf < 0.60){
-    mejora = `
-      <div class="etp-mejora">
-        <b>Podemos afinar tu ritmo</b> para que tus entrenos sean aún más precisos. Un test de 30 min lo lograría.
+    const agendable = !!(plan.testPropuesto && plan.testPropuesto.decision && plan.testPropuesto.decision.agendar);
+    const proyRow = `
         <div class="etp-proy">
           <span>Precisión ahora: ${cPct}%</span>
           <span class="flecha">→</span>
           <span>Con un test de 30 min:</span>
           <span class="destino">≈85%</span>
-        </div>
+        </div>`;
+    if(agendable){
+      mejora = `
+      <div class="etp-mejora">
+        <b>Tu ritmo se puede afinar</b> para que tus entrenos sean aún más precisos. Un test de 30 min bastaría.
+        ${proyRow}
         <div style="font-size:11px;color:var(--muted);margin-top:8px;line-height:1.5">
           ${plan.etpRecomendacion || ''}
         </div>
       </div>`;
+    } else {
+      const dec = (plan.testPropuesto && plan.testPropuesto.decision) || {};
+      const motivo = dec.explicacion
+        || plan.etpRecomendacion
+        || 'Tu base aeróbica todavía es baja para un esfuerzo máximo de 30 minutos: el resultado no sería representativo. Unas semanas de volumen y quedará disponible.';
+
+      // Cuando el bloqueo es por base, el motor manda cuánto CTL falta. Verlo
+      // como barra cambia el mensaje: "te falta poco" en vez de "no puedes".
+      let progreso = '';
+      if(dec.motivoNo === 'base_insuficiente' && dec.ctlRequerido > 0){
+        const act = dec.ctlActual || 0;
+        const pct = Math.max(4, Math.min(100, Math.round(100*act/dec.ctlRequerido)));
+        progreso = `
+        <div style="margin-top:11px">
+          <div style="display:flex;justify-content:space-between;align-items:baseline;margin-bottom:6px">
+            <span style="font-size:10.5px;color:var(--muted);font-weight:600">Base aeróbica</span>
+            <span style="font-size:11.5px;font-weight:700;font-variant-numeric:tabular-nums"><b style="color:var(--accent-ink)">${act}</b><span style="color:var(--faint)"> / ${dec.ctlRequerido}</span></span>
+          </div>
+          <div style="height:6px;border-radius:99px;background:var(--line2);overflow:hidden">
+            <div style="height:100%;border-radius:99px;background:var(--accent-ink);width:${pct}%"></div>
+          </div>
+        </div>`;
+      }
+
+      mejora = `
+      <div class="etp-mejora">
+        <b>El test aún no está disponible</b> — y eso es a propósito.
+        <div style="font-size:11px;color:var(--muted);margin-top:6px;line-height:1.5">${motivo}</div>
+        ${progreso}
+        <div style="font-size:11px;color:var(--muted);margin-top:10px;line-height:1.5">
+          Mientras tanto, un <b style="color:var(--text)">tempo bien ejecutado</b> o una carrera de 5–10 K también afinan tu ritmo, sin el riesgo del esfuerzo máximo.
+        </div>
+      </div>`;
+    }
   }
 
   function estrellasDeConf(c){
@@ -3649,8 +5286,8 @@ window.loadPlan = async ()=>{
       const hoy = new Date();
       const lunes = new Date(hoy);
       lunes.setDate(hoy.getDate() - ((hoy.getDay()+6)%7));
-      const desde = lunes.toISOString().slice(0,10);
-      const hasta = new Date(lunes.getTime() + 35*86400000).toISOString().slice(0,10);
+      const desde = isoLocal(lunes);
+      const hasta = isoLocal(new Date(lunes.getTime() + 35*86400000));
 
       for(let intento = 0; intento < 3; intento++){
         if(intento > 0) await new Promise(r => setTimeout(r, 600 * intento));
@@ -3672,6 +5309,77 @@ window.loadPlan = async ()=>{
   }
 };
 
+/**
+ * Repinta TODAS las pantallas tras cambiar el plan.
+ *
+ * El bug: `generatePlan` invalidaba las sesiones y repintaba la tarjeta de
+ * disponibilidad, pero dejaba intactas la sesión de hoy, la tarjeta de semana
+ * y las zonas de ritmo — que leen `window._sesiones` y `window._planData`.
+ * `actualizarPlan` solo refrescaba la pantalla de Plan. En ambos casos había
+ * que salir y volver a entrar para ver los cambios.
+ *
+ * Relee las sesiones de Firestore y vuelve a pintar todo lo que depende de
+ * ellas, esté visible o no: así al cambiar de pestaña ya está correcto.
+ */
+async function refrescarPantallas(planData){
+  if(!currentUser) return;
+  try{
+    // El plan recién escrito manda; si no lo tenemos, se relee.
+    if(planData) window._planData = planData;
+    else {
+      const ps = await getDoc(doc(dbf, `users/${currentUser.uid}/plan/current`));
+      if(ps.exists()) window._planData = ps.data();
+    }
+
+    // Las sesiones se acaban de reescribir en batches: reintentamos porque la
+    // primera lectura puede llegar antes de que Firestore propague.
+    const hoy = new Date();
+    const lunes = new Date(hoy);
+    lunes.setDate(hoy.getDate() - ((hoy.getDay()+6)%7));
+    const desde = isoLocal(lunes);
+    const hasta = isoLocal(new Date(lunes.getTime() + 35*86400000));
+    for(let intento = 0; intento < 3; intento++){
+      if(intento > 0) await new Promise(r => setTimeout(r, 500 * intento));
+      const q = query(collection(dbf, `users/${currentUser.uid}/sessions`),
+                      where('fecha','>=',desde), where('fecha','<=',hasta), orderBy('fecha'));
+      const qs = await getDocs(q);
+      const ses = qs.docs.map(d=>d.data());
+      if(ses.length > 0){ window._sesiones = ses; break; }
+    }
+
+    if(window._planData) renderReadiness(window._planData);
+    if(typeof renderHoySesion === 'function') renderHoySesion();
+    if(typeof renderResumenSemana === 'function') renderResumenSemana();
+    if(typeof renderPlanActivoCard === 'function') renderPlanActivoCard();
+    if(typeof renderHistMini === 'function') renderHistMini();
+    if(typeof renderPropuestaTest === 'function' && window._planData) renderPropuestaTest(window._planData);
+    if(typeof renderETP === 'function' && window._planData) renderETP(window._planData);
+  }catch(e){ /* silencioso: no bloquear al usuario por un refresco */ }
+}
+
+/**
+ * Envia el plan al reloj sin intervencion del usuario.
+ *
+ * Antes habia que acordarse de pulsar "Enviar al reloj" despues de cada cambio
+ * de plan: si no, el reloj quedaba con los entrenos viejos y el atleta corria
+ * lo que ya no estaba prescrito. Ahora se dispara solo tras regenerar.
+ *
+ * Silencioso a proposito: si Intervals no esta conectado no molesta con un
+ * error, porque el atleta no pidio nada.
+ */
+async function autoEnviarAReloj(){
+  try{
+    if(!connState.intervals){
+      const r = await httpsCallable(functions,'estadoConexiones')();
+      connState = { strava: !!r.data.strava, intervals: !!r.data.intervals };
+    }
+    if(!connState.intervals) return;
+    const res = await httpsCallable(functions,'enviarAReloj')();
+    const n = (res.data && res.data.enviados) || 0;
+    if(n > 0) msg('Plan actualizado y '+n+' entreno(s) enviados a tu reloj.','ok');
+  }catch(e){ /* el envio manual sigue disponible */ }
+}
+
 // Actualizar plan: MANTIENE la ventana rodante (no reinicia el ciclo).
 window.actualizarPlan = async ()=>{
   const loading=document.getElementById("plan-loading");
@@ -3682,7 +5390,10 @@ window.actualizarPlan = async ()=>{
     await fn();
     if(loading) loading.style.display="none";
     msg("Plan actualizado con tu estado actual.","ok");
+    window._sesiones = null; if(window.invalidarHistorial) window.invalidarHistorial();
     if(typeof loadPlan==="function") await loadPlan();
+    await refrescarPantallas(null);
+    autoEnviarAReloj();
   }catch(e){
     if(loading) loading.style.display="none";
     msg("Error actualizando: "+(e.message||e),"err");
@@ -3725,9 +5436,12 @@ window.generatePlan = async ()=>{
     });
     // Las sesiones se acaban de reescribir: invalidar la caché para que
     // loadPlan las relea de Firestore, no use las viejas.
-    window._sesiones = null;
-    // El estado también cambia: refrescar la tarjeta de disponibilidad
-    renderReadiness(d);
+    window._sesiones = null; if(window.invalidarHistorial) window.invalidarHistorial();
+    // Y repintar TODAS las pantallas: antes solo se refrescaba la tarjeta de
+    // disponibilidad, así que la sesión de hoy y la semana quedaban viejas
+    // hasta que el usuario salía y volvía a entrar.
+    await refrescarPantallas(res.data || null);
+    autoEnviarAReloj();
   }catch(e){
     document.getElementById('plan-loading').style.display='none';
     if(e.code==='functions/failed-precondition'){
@@ -3772,7 +5486,7 @@ function fechaCorta(iso){
   return `${d.getDate()} ${MES_ES[d.getMonth()]}`;
 }
 function esHoyISO(iso){
-  return iso === new Date().toISOString().slice(0,10);
+  return iso === isoLocal();
 }
 function rangoSemanaSesiones(ses){
   if(!ses.length) return '';
@@ -3833,7 +5547,7 @@ function renderPropuestaTest(plan){
   // El motor seguía proponiendo el test aunque YA hubiera uno agendado en el
   // plan (el backend no apaga `agendar` al programarlo). Guarda en el front:
   // si existe un test pendiente de hoy en adelante, no volvemos a proponerlo.
-  const hoyISO = new Date().toISOString().slice(0,10);
+  const hoyISO = isoLocal();
   const yaAgendado = (window._sesiones||[]).some(function(s){
     const fam = s && s.prescripcion && s.prescripcion.familia;
     return fam === 'test' && s.estado !== 'ejecutada' && s.fecha >= hoyISO;
@@ -3847,7 +5561,7 @@ function renderPropuestaTest(plan){
   box.innerHTML = `
     <div class="test-card">
       <div class="test-tag">Recalibración</div>
-      <div class="test-title">Podemos afinar tu ritmo</div>
+      <div class="test-title">Tu ritmo se puede afinar</div>
       <div class="test-body">${d.explicacion}</div>
 
       <div class="test-proy">
@@ -3887,7 +5601,7 @@ window.aceptarTest = async ()=>{
       <div class="test-title">Test agendado para el ${fechaLarga(res.data.fecha)}</div>
       <div class="test-body">Lo verás en tu plan. Cuando lo corras, el motor recalibrará tu ritmo umbral.</div>
     </div>`;
-    window._sesiones = null;   // forzar relectura
+    window._sesiones = null; if(window.invalidarHistorial) window.invalidarHistorial();   // forzar relectura
     setTimeout(()=>loadPlan(), 1200);
   }catch(e){
     msg('No se pudo agendar: '+(e.message||''),'err');
@@ -3949,7 +5663,7 @@ function renderPlan(data){
   cont.innerHTML = '';
 
   // Solo de hoy en adelante: el pasado vive en Progreso.
-  const hoy = new Date().toISOString().slice(0,10);
+  const hoy = isoLocal();
   const futuras = window._sesiones.filter(s => s.fecha >= hoy);
 
   if(futuras.length === 0){
@@ -3998,6 +5712,8 @@ function renderPlan(data){
                                 : (d.guiaRitmo?.objetivoAtleta || d.estructura?.ejecucion || '')}</div>
             </div>
             <div class="day-dur">${d.duracionMin}′${(()=>{const k=kmEstimados(d); return k?`<br><span class="day-km">${k} km</span>`:'';})()}<span class="day-zona">${d.zona}</span></div>
+            ${s.estado==='ejecutada' && s.ejecucion ? `<button class="day-share" title="Compartir esta carrera" aria-label="Compartir esta carrera" onclick="event.stopPropagation();compartirSesion('${s.fecha}')"><svg viewBox="0 0 24 24" fill="none"><path d="M12 16V4m0 0L8 8m4-4l4 4M5 15v3a2 2 0 002 2h10a2 2 0 002-2v-3" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></svg></button>` : ''}
+            ${s.estado==='pendiente' ? `<button class="day-watch" title="Reenviar este entreno al reloj" onclick="enviarSesionAReloj(event,'${s.fecha}')"><svg viewBox="0 0 24 24" fill="none"><circle cx="12" cy="13.5" r="7.5" stroke="currentColor" stroke-width="2"/><path d="M9 2.5h6M12 10.5v3.5l2.5 1.5" stroke="currentColor" stroke-width="2" stroke-linecap="round"/></svg></button>` : ''}
             <div class="day-chevron">›</div>
           </div>`;}).join('')}
       </div>`;
@@ -4074,6 +5790,23 @@ syncThemeBtn();
 })();
 
 const params = new URLSearchParams(location.search);
+const betaRechazada = new URLSearchParams(location.search).get('beta') === 'no';
+/**
+ * Token de invitacion del enlace (?i=k7f2xq).
+ *
+ * Se guarda en sessionStorage porque el login con redirect (iOS/PWA) recarga la
+ * pagina y se perderia el parametro: la persona volveria del login sin su
+ * invitacion y veria la puerta cerrada justo despues de aceptarla.
+ */
+let tokenInvit = new URLSearchParams(location.search).get('i');
+if(tokenInvit){
+  try{ sessionStorage.setItem('th_invit', tokenInvit); }catch(e){}
+  // Limpiar la URL: el token no debe quedar en el historial ni compartirse
+  // por accidente al copiar la direccion.
+  history.replaceState(null, '', location.pathname);
+}else{
+  try{ tokenInvit = sessionStorage.getItem('th_invit'); }catch(e){}
+}
 const backFromStrava = params.get('strava')==='ok' || params.get('code');
 
 /**
@@ -4106,6 +5839,49 @@ onAuthStateChanged(auth, async (user) => {
     show('login');
     return;
   }
+  // Beta cerrada: se pregunta al backend ANTES de pintar nada de la app. Si
+  // la comprobación falla (red caída), se deja pasar: el backend rechaza las
+  // llamadas de todos modos y bloquear por un fallo de red sería peor.
+  // Si trae invitacion, canjearla primero: puede ser justo lo que le da acceso.
+  if(tokenInvit){
+    try{
+      const rc = await httpsCallable(functions,'canjearInvitacion')({ token: tokenInvit });
+      if(rc.data && rc.data.ok){
+        try{ sessionStorage.removeItem('th_invit'); }catch(e){}
+        tokenInvit = null;
+      }else{
+        window._invitFallo = (rc.data && rc.data.motivo) || 'no-existe';
+      }
+    }catch(e){ window._invitFallo = 'error'; }
+  }
+
+  try{
+    const rb = await httpsCallable(functions,'estadoBeta')();
+    if(!rb.data.permitido){
+      document.getElementById('gate-email').textContent = rb.data.email || (user.email||'');
+      const MOTIVO = {
+        'agotada':  'Ese enlace de invitación ya se usó el número máximo de veces.',
+        'caducada': 'Ese enlace de invitación ha caducado.',
+        'no-existe':'Ese enlace de invitación no es válido.',
+        'error':    'No se pudo validar el enlace de invitación. Inténtalo de nuevo.',
+      };
+      if(window._invitFallo && MOTIVO[window._invitFallo]){
+        document.getElementById('gate-error').textContent = MOTIVO[window._invitFallo];
+        document.getElementById('gate-error').style.display = 'block';
+      }
+      if(betaRechazada){
+        document.getElementById('gate-error').textContent =
+          'Tu cuenta de Strava no se conectó: la beta está cerrada por ahora.';
+        document.getElementById('gate-error').style.display = 'block';
+      }
+      const hecho = !!rb.data.solicitado;
+      document.getElementById('gate-pedir').style.display = hecho ? 'none' : 'block';
+      document.getElementById('gate-hecho').style.display = hecho ? 'block' : 'none';
+      show('gate');
+      return;
+    }
+  }catch(e){ /* sin red: seguir, el backend es la puerta real */ }
+
   const nm = user.displayName || 'Usuario', ml = user.email || '';
   document.getElementById('u-avatar').textContent = initials(nm);
   document.getElementById('u-avatar').title = nm + (ml?` · ${ml}`:'');
@@ -4119,6 +5895,8 @@ onAuthStateChanged(auth, async (user) => {
     const fn = httpsCallable(functions,'estadoConexiones');
     const res = await fn();
     connState = { strava: !!res.data.strava, intervals: !!res.data.intervals };
+    // Si el backend manda el id de atleta, guardarlo para la frase de arriba.
+    if(res.data.athleteId) window._intervalsAthlete = res.data.athleteId;
     if(connState.strava){
       // Onboarding solo la primera vez: si ya hay Strava pero aún no hay plan,
       // llevamos a configurar; si ya está todo, directo al estado.

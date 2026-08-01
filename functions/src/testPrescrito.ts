@@ -113,6 +113,7 @@ export function tieneExperiencia(h: HistorialAtleta): boolean {
 export type MotivoNoTest =
   | "confianza_suficiente"
   | "readiness_insuficiente"
+  | "base_insuficiente"
   | "evidencia_reciente"
   | "test_demasiado_pronto";
 
@@ -125,6 +126,10 @@ export interface DecisionTest {
   motivoNo: MotivoNoTest | null;
   /** Explicación honesta para el atleta. */
   explicacion: string;
+  /** CTL actual del atleta, para poder decirle cuánto le falta. */
+  ctlActual?: number;
+  /** CTL mínimo requerido (CTL_MIN_SEGURIDAD). */
+  ctlRequerido?: number;
   /** Confianza proyectada si ejecuta el test bien. */
   confianzaProyectada: number;
 }
@@ -205,13 +210,17 @@ export function decidirTest(ctx: ContextoDecision): DecisionTest {
 
   // 4. SEGURIDAD: base aeróbica mínima para un esfuerzo máximo.
   if (ctx.ctl < CTL_MIN_SEGURIDAD) {
+    const falta = Math.round((CTL_MIN_SEGURIDAD - ctx.ctl) * 10) / 10;
     return {
-      agendar: false, duracionMin: duracion, motivoNo: "readiness_insuficiente",
-      explicacion: "Tu base aeróbica todavía es muy baja para un esfuerzo máximo. " +
-        "Construye unas semanas de rodaje antes de medir tu capacidad. " +
-        "Mientras tanto, un tempo bien ejecutado (ritmo sostenido, frecuencia cardíaca en rango) " +
-        "también aporta evidencia y afina la estimación sin exponerte a un esfuerzo máximo.",
-      confianzaProyectada: ctx.evidenceConfidence,
+      agendar: false, duracionMin: duracion, motivoNo: "base_insuficiente",
+      ctlActual: Math.round(ctx.ctl * 10) / 10,
+      ctlRequerido: CTL_MIN_SEGURIDAD,
+      explicacion: falta <= 1
+        ? `Estas a ${falta} puntos de base de poder hacer el test con seguridad. ` +
+          `Sigue con tu plan esta semana y lo desbloquearas en pocos dias.`
+        : `Tu base aerobica todavia es baja para un esfuerzo maximo de 30 minutos: ` +
+          `el resultado no seria representativo. Construye volumen unas semanas y quedara disponible.`,
+      confianzaProyectada: 0.85,
     };
   }
 

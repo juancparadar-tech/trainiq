@@ -3,7 +3,9 @@
  * OAuth por usuario + ingesta + estado + generación de plan (motor determinista).
  */
 import { onRequest, onCall, HttpsError } from "firebase-functions/v2/https";
+import { onSchedule } from "firebase-functions/v2/scheduler";
 import { defineSecret } from "firebase-functions/params";
+import { getMessaging } from "firebase-admin/messaging";
 import { db } from "./lib/firestore";
 import { encrypt, decrypt } from "./lib/crypto";
 import { exchangeCode, ensureFresh, listActivities, activityMeanAltitude, activityHrStream, activityHrVelStream, StravaTokens } from "./strava/client";
@@ -14,10 +16,19 @@ import { votoDivergenciaExterna } from "./incertidumbre";
 import { migrarObjetivo, validarObjetivo } from "./objetivo";
 import { generarBloque, PlanConfig, EntrenoDia, zonasDesdeFCmax,
   validarPlanConfig, ConfigInvalidaError } from "./planner";
+import { estrategiaPrescripcion } from "./prescripcion";
 import { compararEntreno, ActividadEjecutada } from "./comparador";
 import { detectarDesvio } from "./comparador/desvio";
 import { entrenoAIntervals, prefijoTrainIQ } from "./intervals/format";
 import { pushEvent, deleteTrainIQEvents, verifyCredentials, resolveAthleteId } from "./intervals/client";
+import { sincronizarWellness } from "./intervals/wellness";
+import { assertBeta, puedePasar } from "./betaGate";
+import { parseEntreno, describirBloques, duracionEstimada } from "./parseEntreno";
+export { estadoBeta, solicitarAcceso } from "./betaGate";
+export { adminPanel, adminInvitar, adminRevocar, adminRechazar, adminModoBeta } from "./adminApi";
+export { adminCrearInvitacion, adminBorrarInvitacion, canjearInvitacion } from "./invitaciones";
+export { avisarSolicitud, avisarCanje } from "./avisosAdmin";
+export { adminAtletaDetalle } from "./adminAtleta";
 export { estadoConexiones } from "./connections";
 export { historicoUmbral } from "./historico";
 import { guardarSnapshotUmbral } from "./historico";
@@ -40,6 +51,25 @@ const STRAVA_CLIENT_ID = defineSecret("STRAVA_CLIENT_ID");
 const STRAVA_CLIENT_SECRET = defineSecret("STRAVA_CLIENT_SECRET");
 const TOKEN_ENC_KEY = defineSecret("TOKEN_ENC_KEY");
 const ANTHROPIC_API_KEY = defineSecret("ANTHROPIC_API_KEY");
+
+/**
+ * El "hoy" del ATLETA, no el del servidor.
+ *
+ * Cloud Functions corre en UTC. Con isoDay(new Date()) el dia cambiaba a las
+ * 7pm de Bogota (medianoche UTC), asi que el estado del atardecer se guardaba
+ * ya con la fecha de mañana y la app mostraba el entreno del dia siguiente.
+ *
+ * TZ_APP es la zona de referencia de la beta. Cuando haya atletas en varios
+ * husos, esto debe leer la zona que el front guarda en connections/push.
+ */
+const TZ_APP = "America/Bogota";
+function hoyLocal(tz: string = TZ_APP): string {
+  // en-CA da directamente YYYY-MM-DD.
+  return new Intl.DateTimeFormat("en-CA", {
+    timeZone: tz, year: "numeric", month: "2-digit", day: "2-digit",
+  }).format(new Date());
+}
+
 const secrets = [STRAVA_CLIENT_ID, STRAVA_CLIENT_SECRET, TOKEN_ENC_KEY];
 const secretsIA = [STRAVA_CLIENT_ID, STRAVA_CLIENT_SECRET, TOKEN_ENC_KEY, ANTHROPIC_API_KEY];
 
@@ -63,6 +93,9 @@ export const stravaCallback = onRequest({ secrets, cors: true }, async (req, res
   const code = String(req.query.code ?? "");
   const uid = String(req.query.state ?? "");
   if (!code || !uid) { res.status(400).send("Falta code o state"); return; }
+  // Beta cerrada: sin invitacion no se conecta Strava. Se comprueba aqui y no
+  // solo en el front, porque este endpoint es publico (Strava lo llama).
+  if (!(await puedePasar(uid))) { res.redirect("https://runthreshold.web.app/?beta=no"); return; }
   try {
     const tokens = await exchangeCode(code);
     await db.doc(`users/${uid}/connections/strava`).set({
@@ -260,14 +293,11 @@ function hacerDepsStrava(token: string): DepsStrava {
   };
 }
 
-export const computeState = onCall({ secrets }, async (req) => {
-  const uid = req.auth?.uid;
-  if (!uid) throw new HttpsError("unauthenticated", "Requiere sesión");
-
+async function computeStateCore(uid: string) {
   const { pmc, acts, ultima, fcmaxObs, tokens, raw, iCred } = await traerYCalcular(uid);
   const today = pmc[pmc.length - 1];
   const interp = interpretTSB(today.tsb);
-  const hoy = isoDayT(new Date());
+  const hoy = hoyLocal();
 
   await db.doc(`users/${uid}/state/${hoy}`).set({
     ctl: today.ctl, atl: today.atl, tsb: today.tsb, categoria: interp.categoria, at: Date.now(),
@@ -357,7 +387,13 @@ export const computeState = onCall({ secrets }, async (req) => {
         (b?.tipo === "intensidad_insuficiente" || b?.tipo === "divergencia_externa"),
     );
 
-    if (cfg && !validarPlanConfig(cfg)) {
+    // MODO COACH EXTERNO: si un coach humano prescribe, el motor NO genera plan.
+    // Solo observa (estado/ejecucion se calculan igual, mas abajo). Las sesiones
+    // del coach son la fuente de verdad y se cargan por otra via.
+    const modoEntrenamiento = (cfg as any)?.modoEntrenamiento ?? "motor";
+    const motorPrescribe = modoEntrenamiento !== "coach_externo";
+
+    if (cfg && !validarPlanConfig(cfg) && motorPrescribe) {
       const genSemanas = (base: number, n: number): SemanaGenerada[] => {
         const out: SemanaGenerada[] = [];
         for (let k = 0; k < n; k++) {
@@ -371,6 +407,7 @@ export const computeState = onCall({ secrets }, async (req) => {
             umbralSegPorKm: etpNuevo, tsb: today.tsb,
             evidenceConfidence: plan.evidenceConfidence ?? null,
             sesgoInfraestimacion: sesgoInfraComputeState });
+
           out.push({ semanaIdx: k, dias: bloque[0].dias as any });
         }
         return out;
@@ -382,6 +419,16 @@ export const computeState = onCall({ secrets }, async (req) => {
         await batch.commit();
       }
 
+      // --- Diagnostico del ETP (log auditable, NO cambia ninguna decision) ---
+      const _estrategiaNivel = estrategiaPrescripcion(
+        plan.evidenceConfidence ?? 0, sesgoInfraComputeState).nivel;
+      const diagnosticoETP = {
+        etpSegPorKm: plan.etpSegPorKm ?? null,
+        evidenceConfidence: plan.evidenceConfidence ?? null,
+        estrategiaNivel: _estrategiaNivel,
+        sesgoInfraestimacion: sesgoInfraComputeState,
+        at: Date.now(),
+      };
       // Actualizar el estado del plan rodante.
       await db.doc(`users/${uid}/plan/current`).set({
         etpSegPorKm: etpNuevo,
@@ -390,6 +437,7 @@ export const computeState = onCall({ secrets }, async (req) => {
         proximaSemanaIdx: vent.proximaSemanaIdx,
         readiness: calcularReadiness(today.tsb, ctlActual).readiness,
         tsb: today.tsb, ctlActual, actualizadoEn: Date.now(),
+        diagnosticoETP,
       }, { merge: true });
     }
 
@@ -430,7 +478,15 @@ export const computeState = onCall({ secrets }, async (req) => {
     sesionesVisibles = await leerVentana(uid, hoy);
     // Actividades que corriste pero que ninguna sesión reclamó. Cuentan para el
     // CTL pero antes no se veían en ningún lado.
-    try { huerfanas = await actividadesHuerfanas(uid, actividades, hoy); } catch (e) { /* no crítico */ }
+    try {
+      huerfanas = await actividadesHuerfanas(uid, actividades, hoy);
+      // Persistir: actividadesHuerfanas solo mira 30 dias atras, asi que el
+      // historial perdia las carreras libres viejas. Se guardan una vez, con
+      // el id de Strava como clave: idempotente, no duplica.
+      await guardarHuerfanas(uid, huerfanas, tokens, fcmaxObs);
+    } catch (e) { /* no crítico */ }
+    // Fuerza, bici, natacion: se registran para verlas, no entran en la carga.
+    try { await guardarCruzado(uid, raw); } catch (e) { /* no crítico */ }
     resumenFaseT = {
       etpSegPorKm: etpNuevo, etpCambio,
       ejecutadasNuevas: proc.actualizadas.filter((s) => s.estado === "ejecutada").length,
@@ -445,17 +501,96 @@ export const computeState = onCall({ secrets }, async (req) => {
     day: p.day, ctl: p.ctl, atl: p.atl, tsb: p.tsb,
   }));
 
+  // Sueño y HRV desde Intervals: alimentan el panel de Condición física.
+  // Va FUERA del bloque del plan a propósito — el sueño existe con plan o sin él.
+  // Nunca crítico: si el atleta no tiene reloj que registre sueño, no pasa nada.
+  try {
+    const n = await sincronizarWellness(uid, iCred);
+    console.log("wellness:", uid, n, "dias guardados");
+  } catch (e: any) { console.error("wellness:", e?.message); }
+
   return {
     state: today, interpretation: interp, activities: acts.length, ultima,
     sesiones: sesionesVisibles, faseT: resumenFaseT, huerfanas,
     pmc: pmcSerie,
   };
+}
+
+
+/** Reparto del tiempo en zonas de FC, desde la serie de pulsaciones. */
+function repartoZonas(hr: number[], zonas: Record<string, [number, number]>): Record<string, number> {
+  const out: Record<string, number> = {};
+  for (const m of hr) {
+    for (const [z, [lo, hi]] of Object.entries(zonas)) {
+      if (m >= lo && m <= hi) { out[z] = (out[z] || 0) + 1; break; }
+    }
+  }
+  const total = Object.values(out).reduce((a, b) => a + b, 0) || 1;
+  for (const z of Object.keys(out)) out[z] = Math.round((out[z] / total) * 1000) / 10;
+  return out;
+}
+
+/** Guarda las carreras fuera del plan para que el historial no dependa de la
+ *  ventana de 30 dias de actividadesHuerfanas.
+ *
+ *  COSTE: escribe SOLO las que faltan, y pide la serie de pulsaciones UNA vez
+ *  por carrera (queda guardada). El comparador ya hacia esto para las sesiones
+ *  del plan, pero las libres no pasan por ahi y se quedaban sin zonas. */
+async function guardarHuerfanas(
+  uid: string, lista: any[], tokens?: StravaTokens, fcmax?: number,
+): Promise<void> {
+  if (!lista || !lista.length) return;
+
+  const fechas = lista.map((a) => a.fecha).sort();
+  const yaEstan = new Set<string>();
+  const snap = await db.collection(`users/${uid}/actividades`)
+    .where("fecha", ">=", fechas[0])
+    .select("stravaId")
+    .get();
+  snap.forEach((d) => yaEstan.add(String((d.data() as any).stravaId || d.id)));
+
+  const faltan = lista.filter((a) => a && a.id && !yaEstan.has(String(a.id)));
+  if (!faltan.length) return;
+
+  const zonasFC = (fcmax && fcmax > 120) ? zonasDesdeFCmax(fcmax) : null;
+
+  const lote = db.batch();
+  for (const a of faltan) {
+    let distribZonas: Record<string, number> | null = null;
+    if (zonasFC && tokens?.access_token) {
+      try {
+        const hr = await activityHrStream(tokens.access_token, a.id);
+        if (hr && hr.length > 30) distribZonas = repartoZonas(hr, zonasFC as any);
+      } catch (e) { /* sin pulsometro o sin permiso: se guarda igual */ }
+    }
+    lote.set(db.doc(`users/${uid}/actividades/${a.id}`), {
+      stravaId: String(a.id),
+      fecha: a.fecha,
+      nombre: a.nombre || "Carrera",
+      movingTimeS: a.movingTimeS || 0,
+      distanciaM: a.distanciaM || 0,
+      fcMedia: a.fcMedia || null,
+      desnivelM: a.desnivelM || null,
+      sport: a.sport || "Run",
+      ...(distribZonas ? { distribZonas } : {}),
+      at: Date.now(),
+    }, { merge: true });
+  }
+  await lote.commit();
+}
+
+export const computeState = onCall({ secrets }, async (req) => {
+  const uid = req.auth?.uid;
+  if (!uid) throw new HttpsError("unauthenticated", "Requiere sesion");
+  await assertBeta(uid);
+  return computeStateCore(uid);
 });
 
 /** 3) Generar plan: lee config + estado real + pico histórico, corre el motor. */
 export const generatePlan = onCall({ secrets }, async (req) => {
   const uid = req.auth?.uid;
   if (!uid) throw new HttpsError("unauthenticated", "Requiere sesión");
+  await assertBeta(uid);
 
   // Config del plan (la que guarda el configurador)
   const cfg = await leerConfigMigrada(uid);
@@ -493,7 +628,7 @@ export const generatePlan = onCall({ secrets }, async (req) => {
   // Esa evidencia debe actuar como límite inferior.»
   let volumenMinimoLargo: number | null = null;
   try {
-    const hoyCap = isoDayT(new Date());
+    const hoyCap = hoyLocal();
     const snapSes = await db.collection(`users/${uid}/sessions`).get();
     const sesionesEjec = snapSes.docs.map((d: FirebaseFirestore.QueryDocumentSnapshot) => d.data() as Sesion);
     // Las huérfanas cuentan igual: el atleta las corrió.
@@ -535,7 +670,7 @@ export const generatePlan = onCall({ secrets }, async (req) => {
   // ===== FASE T: escribir SESIONES individuales, no un blob =====
   // Regeneración limpia (decisión del atleta): borrar sesiones futuras previas y
   // reconstruir. Las PASADAS no se tocan: su historia es inmutable.
-  const hoy = isoDayT(new Date());
+  const hoy = hoyLocal();
   const inicioPlan = isoDayT(mondayOfT(new Date(hoy + "T12:00:00Z")));
 
   // Borrar sesiones futuras (>= hoy) para regenerar limpio; conservar el pasado.
@@ -601,7 +736,7 @@ export const generatePlan = onCall({ secrets }, async (req) => {
   });
 
   // Histórico: snapshot del día. La serie arranca cuando se despliega esto y crece.
-  await guardarSnapshotUmbral(uid, isoDay(new Date()), {
+  await guardarSnapshotUmbral(uid, hoyLocal(), {
     umbralSegPorKm: etp.etpSegPorKm ?? null,
     fcUmbral: null,   // el ETP ya no depende de una FC umbral
     ctl: ctlActual ?? null,
@@ -637,6 +772,7 @@ export const generatePlan = onCall({ secrets }, async (req) => {
 export const compararPlan = onCall({ secrets }, async (req) => {
   const uid = req.auth?.uid;
   if (!uid) throw new HttpsError("unauthenticated", "Requiere sesión");
+  await assertBeta(uid);
 
   // Traer el plan actual
   const planSnap = await db.doc(`users/${uid}/plan/current`).get();
@@ -709,6 +845,7 @@ export const compararPlan = onCall({ secrets }, async (req) => {
 export const conectarIntervals = onCall({ secrets }, async (req) => {
   const uid = req.auth?.uid;
   if (!uid) throw new HttpsError("unauthenticated", "Requiere sesión");
+  await assertBeta(uid);
   const apiKey = String(req.data?.apiKey ?? "").trim();
   if (!apiKey) throw new HttpsError("invalid-argument", "Falta la API Key");
 
@@ -728,6 +865,7 @@ export const conectarIntervals = onCall({ secrets }, async (req) => {
 export const guardarObjetivo = onCall({ secrets }, async (req) => {
   const uid = req.auth?.uid;
   if (!uid) throw new HttpsError("unauthenticated", "Requiere sesión");
+  await assertBeta(uid);
 
   const objetivoIn = req.data?.objetivo;
   const dispIn = req.data?.disponibilidad;
@@ -794,15 +932,22 @@ export const guardarObjetivo = onCall({ secrets }, async (req) => {
 export const enviarAReloj = onCall({ secrets }, async (req) => {
   const uid = req.auth?.uid;
   if (!uid) throw new HttpsError("unauthenticated", "Requiere sesión");
+  await assertBeta(uid);
 
   const cSnap = await db.doc(`users/${uid}/connections/intervals`).get();
   if (!cSnap.exists) throw new HttpsError("failed-precondition", "Conecta Intervals.icu primero");
   const { apiKey, athleteId } = JSON.parse(decrypt(cSnap.data()!.enc as string));
 
+  // Con `fecha` se envia UNA sesion; sin ella, el plan entero. El boton por
+  // entreno necesitaba esto: antes solo existia el envio completo, que borra y
+  // reescribe los 45 dias en Intervals para reenviar un solo dia.
+  const soloFecha: string | null = (req.data && typeof req.data.fecha === "string")
+    ? req.data.fecha : null;
+
   const hoy = new Date(); hoy.setHours(0, 0, 0, 0);
-  const hoyStr = hoy.toISOString().slice(0, 10);
+  const hoyStr = soloFecha || hoy.toISOString().slice(0, 10);
   const finRango = new Date(hoy); finRango.setDate(finRango.getDate() + 45);
-  const newest = finRango.toISOString().slice(0, 10);
+  const newest = soloFecha || finRango.toISOString().slice(0, 10);
 
   // ===== FASE T: enviar desde las SESIONES, no del blob =====
   const snap = await db.collection(`users/${uid}/sessions`)
@@ -818,7 +963,9 @@ export const enviarAReloj = onCall({ secrets }, async (req) => {
   const sesiones = snap.docs.map((d: FirebaseFirestore.QueryDocumentSnapshot) => d.data() as Sesion).sort((a: Sesion, b: Sesion) => a.fecha.localeCompare(b.fecha));
   for (const s of sesiones) {
     if (s.prescripcion.familia === "descanso") continue;
-    if (s.estado === "ejecutada" || s.estado === "saltada") continue;  // ya pasó: no reenviar
+    // Al pedir una fecha concreta el atleta sabe lo que hace (p. ej. la cambio
+    // a mano en el reloj), asi que ahi si se permite reenviar.
+    if (!soloFecha && (s.estado === "ejecutada" || s.estado === "saltada")) continue;
     // Reconstruir el EntrenoDia que espera entrenoAIntervals desde la prescripción.
     const d: EntrenoDia = {
       dia: s.dia, familia: s.prescripcion.familia as any, titulo: s.prescripcion.titulo,
@@ -836,6 +983,7 @@ export const enviarAReloj = onCall({ secrets }, async (req) => {
 export const revisarDesvio = onCall({ secrets }, async (req) => {
   const uid = req.auth?.uid;
   if (!uid) throw new HttpsError("unauthenticated", "Requiere sesión");
+  await assertBeta(uid);
 
   const planSnap = await db.doc(`users/${uid}/plan/current`).get();
   if (!planSnap.exists) throw new HttpsError("failed-precondition", "No hay plan");
@@ -887,6 +1035,7 @@ export const revisarDesvio = onCall({ secrets }, async (req) => {
 export const coachChat = onCall({ secrets: secretsIA }, async (req) => {
   const uid = req.auth?.uid;
   if (!uid) throw new HttpsError("unauthenticated", "Requiere sesión");
+  await assertBeta(uid);
   const pregunta = String(req.data?.pregunta ?? "").trim();
   if (!pregunta) throw new HttpsError("invalid-argument", "Falta la pregunta");
 
@@ -904,10 +1053,10 @@ export const coachChat = onCall({ secrets: secretsIA }, async (req) => {
   } : null;
 
   const system = [
-    "Eres el coach de TrainIQ, un entrenador de running cercano pero riguroso. Respondes en español, breve y claro.",
+    "Eres el coach de Threshold, un entrenador de running cercano pero riguroso. Respondes en español, breve y claro.",
     "REGLA CRÍTICA: solo puedes usar los datos del CONTEXTO que se te da. NUNCA inventes números, ritmos, zonas ni fechas.",
     "Si te preguntan algo que no está en el contexto, dilo con honestidad y sugiere dónde verlo en la app.",
-    "El motor de TrainIQ ya calculó el plan; tu trabajo es EXPLICARLO y motivar, no rediseñarlo.",
+    "El motor de Threshold ya calculó el plan; tu trabajo es EXPLICARLO y motivar, no rediseñarlo.",
     `CONTEXTO DEL ATLETA (JSON): ${JSON.stringify(ctx)}`,
   ].join("\n");
 
@@ -938,6 +1087,7 @@ export const coachChat = onCall({ secrets: secretsIA }, async (req) => {
 export const aceptarTest = onCall({ secrets }, async (req) => {
   const uid = req.auth?.uid;
   if (!uid) throw new HttpsError("unauthenticated", "Requiere sesión");
+  await assertBeta(uid);
 
   const planSnap = await db.doc(`users/${uid}/plan/current`).get();
   const plan = planSnap.data() || {};
@@ -967,7 +1117,8 @@ export const aceptarTest = onCall({ secrets }, async (req) => {
 export const aplazarTestPrescrito = onCall({ secrets }, async (req) => {
   const uid = req.auth?.uid;
   if (!uid) throw new HttpsError("unauthenticated", "Requiere sesión");
-  const hoy = isoDayT(new Date());
+  await assertBeta(uid);
+  const hoy = hoyLocal();
   await aplazarTest(uid, hoy);
   return { ok: true };
 });
@@ -982,7 +1133,354 @@ export const aplazarTestPrescrito = onCall({ secrets }, async (req) => {
 export const leerEtpLedger = onCall({ secrets }, async (req) => {
   const uid = req.auth?.uid;
   if (!uid) throw new HttpsError("unauthenticated", "Requiere sesión");
+  await assertBeta(uid);
   const entradas = await ledger.leerLedger(uid);
   return { entradas };
 });
 export { avisoNocturno } from "./avisoNocturno";
+
+
+async function uidsConStrava(): Promise<string[]> {
+  const users = await db.collection("users").listDocuments();
+  const out: string[] = [];
+  for (const u of users) {
+    const c = await u.collection("connections").doc("strava").get();
+    if (c.exists) out.push(u.id);
+  }
+  return out;
+}
+
+export const recalcularPeriodico = onSchedule(
+  { schedule: "0 */3 * * *", timeZone: "America/Bogota", region: "us-central1", secrets, timeoutSeconds: 540 },
+  async () => {
+    const uids = await uidsConStrava();
+    let ok = 0; let err = 0;
+    for (const uid of uids) {
+      try { await computeStateCore(uid); ok++; }
+      catch (e: any) { err++; console.error("recalcularPeriodico: fallo con", uid, e?.message); }
+    }
+    console.log(`recalcularPeriodico: ${ok} recalculados, ${err} con error`);
+  }
+);
+
+
+/**
+ * Resumen push tras subir una actividad.
+ *
+ * El atleta acaba de correr: es el momento en que mas quiere ver el resultado.
+ * Se manda una sola notificacion con lo que hizo y como quedo su estado.
+ *
+ * Silencioso a proposito si no hay token: no todos activan recordatorios.
+ */
+async function avisarResultado(uid: string, actividadId: number) {
+  const userRef = db.collection("users").doc(uid);
+  const pushSnap = await userRef.collection("connections").doc("push").get();
+  const push = pushSnap.exists ? (pushSnap.data() as any) : null;
+  if (!push?.activo || !push?.token) return;
+
+  // No repetir si ya avisamos de ESTA actividad (Strava manda create y update).
+  if (push.ultimaActividadAvisada === actividadId) return;
+
+  const hoy = new Date().toISOString().slice(0, 10);
+  const st = await userRef.collection("state").doc(hoy).get();
+  const ctl = (st.data() as any)?.ctl;
+  const tsb = (st.data() as any)?.tsb;
+
+  const ses = await userRef.collection("sessions").doc(hoy).get();
+  const d = ses.exists ? (ses.data() as any) : null;
+  const ej = d?.ejecucion;
+
+  let titulo = "Actividad registrada";
+  let cuerpo = "";
+
+  if (ej) {
+    const min = Math.round((ej.movingTimeS || 0) / 60);
+    const km = ej.distanciaM ? (ej.distanciaM / 1000).toFixed(1) : null;
+    const paceS = ej.movingTimeS && ej.distanciaM
+      ? Math.round(ej.movingTimeS / (ej.distanciaM / 1000)) : null;
+    const pace = paceS ? `${Math.floor(paceS / 60)}:${String(paceS % 60).padStart(2, "0")}/km` : null;
+
+    const grado = d?.analisis?.grado || d?.analisis?.cumplimiento;
+    titulo = grado ? `Entreno ${String(grado).toLowerCase()}` : "Entreno registrado";
+    cuerpo = [
+      [min ? `${min} min` : null, km ? `${km} km` : null, pace].filter(Boolean).join(" \u00b7 "),
+      typeof ctl === "number" ? `Base ${Math.round(ctl * 10) / 10}` : null,
+      typeof tsb === "number" ? `frescura ${tsb > 0 ? "+" : ""}${tsb}` : null,
+    ].filter(Boolean).join(". ");
+  } else {
+    cuerpo = typeof ctl === "number"
+      ? `Tu estado ya esta actualizado. Base ${Math.round(ctl * 10) / 10}.`
+      : "Tu estado ya esta actualizado.";
+  }
+
+  try {
+    await getMessaging().send({
+      token: push.token,
+      data: { titulo, cuerpo, tag: "resultado-entreno", url: "/" },
+      webpush: { headers: { Urgency: "high", TTL: "21600" }, fcmOptions: { link: "/" } },
+    });
+    await pushSnap.ref.set({ ultimaActividadAvisada: actividadId }, { merge: true });
+  } catch (e: any) {
+    console.error("avisarResultado:", e?.message);
+  }
+}
+
+export const stravaWebhook = onRequest({ secrets, cors: false }, async (req, res) => {
+  if (req.method === "GET") {
+    const challenge = req.query["hub.challenge"];
+    if (req.query["hub.verify_token"] !== "threshold-verify") { res.status(403).send("token invalido"); return; }
+    res.status(200).json({ "hub.challenge": challenge });
+    return;
+  }
+  res.status(200).send("ok");
+  try {
+    const ev = req.body || {};
+    if (ev.object_type !== "activity") return;
+    if (!["create", "update"].includes(ev.aspect_type)) return;
+    const q = await db.collection("users").where("stravaAthleteId", "==", ev.owner_id).limit(1).get();
+    let uid: string | null = q.empty ? null : q.docs[0].id;
+    if (!uid) {
+      const users = await db.collection("users").listDocuments();
+      for (const u of users) {
+        const c = await u.collection("connections").doc("strava").get();
+        const aid = (c.data() as any)?.athlete?.id ?? (c.data() as any)?.athleteId;
+        if (aid === ev.owner_id) { uid = u.id; break; }
+      }
+    }
+    if (!uid) { console.log("stravaWebhook: sin usuario para athlete", ev.owner_id); return; }
+    await computeStateCore(uid);
+    console.log("stravaWebhook: recalculado", uid, "por actividad", ev.object_id);
+    // Solo al crear: en los "update" el atleta ya fue avisado.
+    if (ev.aspect_type === "create") await avisarResultado(uid, ev.object_id);
+  } catch (e: any) { console.error("stravaWebhook:", e?.message); }
+});
+
+/**
+ * ZONAS DE FC RETROACTIVAS
+ * ---------------------------------------------------------------------------
+ * Las carreras guardadas antes de que existiera el reparto por zonas no tienen
+ * `distribZonas`, asi que su detalle sale en blanco. Esto lo rellena leyendo
+ * la serie de pulsaciones de Strava.
+ *
+ * Va por tandas de 30 y no de golpe por el limite de Strava (100 peticiones
+ * cada 15 minutos): una historia de 300 carreras agotaria la cuota y dejaria al
+ * atleta sin sincronizacion durante un cuarto de hora. El front vuelve a
+ * llamar mientras `quedan` sea mayor que cero.
+ *
+ * De las mas recientes hacia atras: si el atleta se cansa a mitad, se queda con
+ * lo que mas mira.
+ */
+export const rellenarZonas = onCall({ secrets, timeoutSeconds: 540 }, async (req) => {
+  const uid = req.auth?.uid;
+  if (!uid) throw new HttpsError("unauthenticated", "Requiere sesión");
+  await assertBeta(uid);
+
+  const planSnap = await db.doc(`users/${uid}/plan/current`).get();
+  const fcmax = (planSnap.data()?.fcmax as number) || 0;
+  if (!fcmax || fcmax <= 120) {
+    return { ok: false, motivo: "sin-fcmax", hechas: 0, quedan: 0 };
+  }
+  const zonasFC = zonasDesdeFCmax(fcmax);
+
+  const snapTok = await db.doc(`users/${uid}/connections/strava`).get();
+  if (!snapTok.exists) throw new HttpsError("failed-precondition", "Strava no conectado");
+  let tokens = JSON.parse(decrypt(snapTok.data()!.enc as string)) as StravaTokens;
+  tokens = await ensureFresh(tokens);
+  await db.doc(`users/${uid}/connections/strava`).set(
+    { enc: encrypt(JSON.stringify(tokens)) }, { merge: true });
+
+  // Sin where("distribZonas","==",null): los documentos antiguos no tienen el
+  // campo, y Firestore no puede filtrar por ausencia. Se leen y se descartan
+  // en memoria, que para una coleccion de este tamaño es barato.
+  const todas = await db.collection(`users/${uid}/actividades`).orderBy("fecha", "desc").get();
+  const pendientes = todas.docs.filter((d) => {
+    const a = d.data() as any;
+    return !a.distribZonas && a.stravaId;
+  });
+  if (!pendientes.length) return { ok: true, hechas: 0, quedan: 0 };
+
+  const tanda = pendientes.slice(0, 30);
+  const lote = db.batch();
+  let hechas = 0, sinPulso = 0;
+
+  for (const d of tanda) {
+    const a = d.data() as any;
+    try {
+      const hr = await activityHrStream(tokens.access_token, a.stravaId);
+      if (hr && hr.length > 30) {
+        lote.set(d.ref, { distribZonas: repartoZonas(hr, zonasFC as any) }, { merge: true });
+        hechas++;
+      } else {
+        // Marcar que ya se intento: sin esto, cada tanda volveria a pedir las
+        // mismas carreras sin pulsometro y nunca se acabaria la cola.
+        lote.set(d.ref, { distribZonas: {}, sinPulso: true }, { merge: true });
+        sinPulso++;
+      }
+    } catch (e) {
+      lote.set(d.ref, { distribZonas: {}, sinPulso: true }, { merge: true });
+      sinPulso++;
+    }
+  }
+  await lote.commit();
+
+  return { ok: true, hechas, sinPulso, quedan: pendientes.length - tanda.length };
+});
+
+/**
+ * Entrenamiento cruzado: fuerza, bici, natacion, lo que no es correr.
+ *
+ * Se guarda en `crossTraining` y NO en `actividades` a proposito: todo lo que
+ * vive en `actividades` entra en el modelo de carga, y el modelo esta calibrado
+ * en TSS de carrera. Una hora de pesas contada como volumen de rodaje inflaria
+ * la fatiga y el motor recortaria carrera que si toca.
+ *
+ * Aqui solo se registra para que el atleta lo vea en su historial y el coach
+ * pueda explicar piernas cargadas que el motor no ve.
+ */
+async function guardarCruzado(uid: string, raw: StravaActivity[]): Promise<number> {
+  if (!raw || !raw.length) return 0;
+
+  const otros = raw.filter((r) => {
+    const a = r as any;
+    const sp = String(a.sport_type ?? a.type ?? "").toLowerCase();
+    const mt = a.moving_time ?? a.summary?.moving_time ?? 0;
+    // Fuera lo que ya cuenta el motor y los registros de menos de 10 minutos,
+    // que suelen ser arranques por error.
+    if (sp.includes("run")) return false;
+    return mt >= 600;
+  });
+  if (!otros.length) return 0;
+
+  const fechaDe = (r: any) => String(r.start_date_local ?? r.start_date ?? "").slice(0, 10);
+  const fechas = otros.map((r) => fechaDe(r)).filter(Boolean).sort();
+  if (!fechas.length) return 0;
+
+  const yaEstan = new Set<string>();
+  try {
+    const snap = await db.collection(`users/${uid}/crossTraining`)
+      .where("fecha", ">=", fechas[0]).select("stravaId").get();
+    snap.forEach((d) => yaEstan.add(String((d.data() as any).stravaId || d.id)));
+  } catch (e) { /* primera vez */ }
+
+  const faltan = otros.filter((r) => !yaEstan.has(String((r as any).id)));
+  if (!faltan.length) return 0;
+
+  const lote = db.batch();
+  let n = 0;
+  for (const r of faltan.slice(0, 400)) {
+    const a = r as any;
+    lote.set(db.doc(`users/${uid}/crossTraining/${a.id}`), {
+      stravaId: String(a.id),
+      fecha: fechaDe(a),
+      nombre: a.name ?? "Entreno",
+      // `sport_type` distingue WeightTraining de Workout; `type` es mas basto.
+      sport: a.sport_type ?? a.type ?? "Workout",
+      tipo: clasificarCruzado(String(a.sport_type ?? a.type ?? "")),
+      movingTimeS: a.moving_time ?? a.summary?.moving_time ?? 0,
+      distanciaM: a.distance ?? a.summary?.distance ?? null,
+      fcMedia: typeof a.average_heartrate === "number" ? Math.round(a.average_heartrate) : null,
+      fcMax: typeof a.max_heartrate === "number" ? Math.round(a.max_heartrate) : null,
+      desnivelM: a.total_elevation_gain ?? null,
+      kcal: a.calories ?? a.kilojoules ?? null,
+      at: Date.now(),
+    }, { merge: true });
+    n++;
+  }
+  if (!n) return 0;
+  await lote.commit();
+  return n;
+}
+
+/** Agrupa los deportes de Strava en las familias que el atleta reconoce. */
+function clasificarCruzado(sport: string): string {
+  const s = sport.toLowerCase();
+  if (s.includes("weight") || s.includes("crossfit") || s.includes("strength")) return "fuerza";
+  if (s.includes("ride") || s.includes("cycl") || s.includes("bike") || s.includes("spinning")) return "bici";
+  if (s.includes("swim")) return "natacion";
+  if (s.includes("walk") || s.includes("hike")) return "caminata";
+  if (s.includes("yoga") || s.includes("pilates")) return "movilidad";
+  if (s.includes("elliptical") || s.includes("stair")) return "cardio";
+  return "otro";
+}
+
+
+/* ============================================================
+ * MODO COACH EXTERNO — cargar entrenos de un coach humano.
+ * previsualizar: parsea el texto (gramática) y devuelve para revisar. NO guarda.
+ * cargar: guarda la sesión origen:"coach_externo" ya confirmada por la atleta.
+ * El envío al reloj lo hace enviarAReloj({fecha}) — no se duplica aquí.
+ * ============================================================ */
+
+const FAMILIAS_VALIDAS = ["facil", "largo", "tempo", "intervalos", "cuestas", "test"];
+const DOW = ["SU", "MO", "TU", "WE", "TH", "FR", "SA"];
+
+export const previsualizarEntrenoCoach = onCall({ secrets }, async (req) => {
+  const uid = req.auth?.uid;
+  if (!uid) throw new HttpsError("unauthenticated", "Requiere sesión");
+  await assertBeta(uid);
+  const texto = String(req.data?.texto ?? "").trim();
+  if (!texto) throw new HttpsError("invalid-argument", "Falta el texto del entreno");
+
+  const lineas = parseEntreno(texto);
+  const errores = lineas.filter((l) => !l.ok)
+    .map((l) => ({ linea: l.textoOriginal, error: l.error }));
+  const bloques = lineas.filter((l) => l.ok).map((l) => l.bloque!);
+
+  // Si TODO falló, no hay nada que previsualizar.
+  if (!bloques.length) {
+    return { ok: false, errores, bloques: [], descripcion: "", duracionMin: 0 };
+  }
+  return {
+    ok: errores.length === 0,
+    errores,                                   // líneas no reconocidas (la atleta corrige)
+    bloques,                                   // crudos, para el paso de guardar
+    descripcion: describirBloques(bloques),    // legible, para confirmar leyendo
+    duracionMin: duracionEstimada(bloques),
+  };
+});
+
+export const cargarEntrenoCoach = onCall({ secrets }, async (req) => {
+  const uid = req.auth?.uid;
+  if (!uid) throw new HttpsError("unauthenticated", "Requiere sesión");
+  await assertBeta(uid);
+
+  const fecha = String(req.data?.fecha ?? "").trim();
+  const titulo = String(req.data?.titulo ?? "").trim() || "Entreno del coach";
+  const familia = String(req.data?.familia ?? "").trim();
+  const bloques = req.data?.bloques;
+
+  if (!/^\d{4}-\d{2}-\d{2}$/.test(fecha)) {
+    throw new HttpsError("invalid-argument", "Fecha inválida (YYYY-MM-DD)");
+  }
+  if (!FAMILIAS_VALIDAS.includes(familia)) {
+    throw new HttpsError("invalid-argument", "Familia no válida: " + familia);
+  }
+  if (!Array.isArray(bloques) || !bloques.length) {
+    throw new HttpsError("invalid-argument", "Faltan los bloques del entreno");
+  }
+
+  const dia = DOW[new Date(fecha + "T12:00:00Z").getUTCDay()];
+  const duracionMin = duracionEstimada(bloques as any);
+
+  const sesion = {
+    fecha, dia,
+    semanaIdx: 0, cicloIdx: 0, esDescarga: false, esInicioMesociclo: false,
+    estado: "planeada",
+    origen: "coach_externo",
+    puestaPor: uid,
+    puestaEn: Date.now(),
+    fuenteExterna: "coach",
+    prescripcion: {
+      familia, titulo, duracionMin, zona: "-",
+      estructura: { calentamiento: null, ejecucion: describirBloques(bloques as any), enfriamiento: null },
+      bloques,
+    },
+    ejecucion: null,
+    analisis: null,
+    generadaEn: Date.now(),
+    regeneradaEn: null,
+  };
+
+  await db.doc(`users/${uid}/sessions/${fecha}`).set(sesion, { merge: true });
+  return { ok: true, fecha, duracionMin };
+});
