@@ -21,6 +21,9 @@
 import { EntrenoDia, Paso, BloquePasos, Familia } from "../planner";
 import { IntervalsEvent } from "./client";
 
+/** Marca visible en el calendario del reloj. */
+const MARCA = "Threshold - ";
+
 /** Duración a formato Intervals: "8m", "2m30s". */
 function fmtDur(min: number): string {
   const totalSec = Math.round(min * 60);
@@ -122,8 +125,13 @@ export function entrenoAIntervals(e: EntrenoDia, uid: string, fechaISO: string, 
   const description = (e.bloques && e.bloques.length)
     ? descFromBloques(e.bloques, e.familia)
     : descFromProse(e);
+  // El prefijo va en el NOMBRE, no solo en el external_id: es lo único que se
+  // ve en el calendario del reloj, y sin él un entreno de Threshold parece uno
+  // cargado a mano.
+  const titulo = e.titulo.startsWith(MARCA) ? e.titulo : `${MARCA}${e.titulo}`;
+
   return {
-    name: e.titulo,
+    name: titulo,
     category: "WORKOUT",
     start_date_local: `${fechaISO}T06:00:00`,
     type: "Run",

@@ -35,6 +35,7 @@ import {
 } from "./testPrescrito";
 import { HrVelStream } from "./strava/client";
 import * as ledger from "./ledger";
+import { zonasDesdeFCmax } from "./planner";
 
 const db = getFirestore();
 
@@ -126,6 +127,23 @@ export async function procesarEjecuciones(
       const stream = quiereStream ? await deps.traerStream(match.id) : null;
 
       const ejecucion = aEjecucion(match, stream !== null);
+
+      // Reparto Z1-Z5 de la sesión. Sin esto una carrera del plan mostraba
+      // menos que una libre: el stream ya está descargado, solo faltaba
+      // contarlo.
+      if (stream && Array.isArray((stream as any).hr) && fcMax && fcMax > 120) {
+        const z = zonasDesdeFCmax(fcMax);
+        const cuenta: Record<string, number> = { Z1: 0, Z2: 0, Z3: 0, Z4: 0, Z5: 0 };
+        for (const ppm of (stream as any).hr as number[]) {
+          if (typeof ppm !== "number" || ppm < 60 || ppm > 230) continue;
+          const k = ppm <= z.Z1[1] ? "Z1" : ppm <= z.Z2[1] ? "Z2"
+            : ppm <= z.Z3[1] ? "Z3" : ppm <= z.Z4[1] ? "Z4" : "Z5";
+          cuenta[k]++;
+        }
+        const total = Object.values(cuenta).reduce((a, b) => a + b, 0);
+        if (total > 60) (ejecucion as any).distribZonas = cuenta;
+      }
+
       sesion.ejecucion = ejecucion;
       sesion.estado = "ejecutada";
 

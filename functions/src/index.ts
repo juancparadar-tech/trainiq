@@ -16,17 +16,18 @@ import { votoDivergenciaExterna } from "./incertidumbre";
 import { migrarObjetivo, validarObjetivo } from "./objetivo";
 import { generarBloque, PlanConfig, EntrenoDia, zonasDesdeFCmax,
   validarPlanConfig, ConfigInvalidaError } from "./planner";
-import { estrategiaPrescripcion } from "./prescripcion";
 import { compararEntreno, ActividadEjecutada } from "./comparador";
 import { detectarDesvio } from "./comparador/desvio";
 import { entrenoAIntervals, prefijoTrainIQ } from "./intervals/format";
 import { pushEvent, deleteTrainIQEvents, verifyCredentials, resolveAthleteId } from "./intervals/client";
 import { sincronizarWellness } from "./intervals/wellness";
 import { assertBeta, puedePasar } from "./betaGate";
-import { parseEntreno, describirBloques, duracionEstimada } from "./parseEntreno";
 export { estadoBeta, solicitarAcceso } from "./betaGate";
 export { adminPanel, adminInvitar, adminRevocar, adminRechazar, adminModoBeta } from "./adminApi";
 export { adminCrearInvitacion, adminBorrarInvitacion, canjearInvitacion } from "./invitaciones";
+export { medirPerfilAtleta, leerPerfilAtleta } from "./perfil";
+export { brechasAtleta } from "./perfilEvento";
+export { decisionSombra, leerSombra, juzgarSombra, proyectarPlan, activarV3, desactivarV3, regenerarMiPlan, regenerarTodos } from "./motorV3";
 export { avisarSolicitud, avisarCanje } from "./avisosAdmin";
 export { adminAtletaDetalle } from "./adminAtleta";
 export { estadoConexiones } from "./connections";
@@ -387,13 +388,7 @@ async function computeStateCore(uid: string) {
         (b?.tipo === "intensidad_insuficiente" || b?.tipo === "divergencia_externa"),
     );
 
-    // MODO COACH EXTERNO: si un coach humano prescribe, el motor NO genera plan.
-    // Solo observa (estado/ejecucion se calculan igual, mas abajo). Las sesiones
-    // del coach son la fuente de verdad y se cargan por otra via.
-    const modoEntrenamiento = (cfg as any)?.modoEntrenamiento ?? "motor";
-    const motorPrescribe = modoEntrenamiento !== "coach_externo";
-
-    if (cfg && !validarPlanConfig(cfg) && motorPrescribe) {
+    if (cfg && !validarPlanConfig(cfg)) {
       const genSemanas = (base: number, n: number): SemanaGenerada[] => {
         const out: SemanaGenerada[] = [];
         for (let k = 0; k < n; k++) {
@@ -407,28 +402,31 @@ async function computeStateCore(uid: string) {
             umbralSegPorKm: etpNuevo, tsb: today.tsb,
             evidenceConfidence: plan.evidenceConfidence ?? null,
             sesgoInfraestimacion: sesgoInfraComputeState });
-
           out.push({ semanaIdx: k, dias: bloque[0].dias as any });
         }
         return out;
       };
+      // LA VENTANA RODANTE DEL MOTOR VIEJO SOLO CORRE SI EL V3 ESTÁ APAGADO.
+      //
+      // Aquí estaba el fallo de las sesiones sin gráfica ni kilómetros: este
+      // camino —el más frecuente, porque corre en cada «Actualizar plan» y en
+      // cada apertura de la app— escribía sesiones nuevas con el formato del
+      // motor antiguo, sin `bloques` compilados. Convivían con las del v3 y el
+      // resultado era un plan mitad y mitad: unas semanas con perfil y
+      // kilómetros, otras en blanco.
+      //
+      // La política queda explícita: el v3 es la ÚNICA fuente de
+      // prescripciones. El flujo de estado puede marcar ejecuciones —eso es lo
+      // que hace `procesarEjecuciones` más arriba, con merge— pero no inventa
+      // sesiones. Extender el plan es cosa de `escribirPlanV3`.
+      const cfgV3 = (await db.doc(`users/${uid}/planConfig/current`).get()).data() as any;
       const vent = await mantenerVentana(uid, { ...plan, etpSegPorKm: etpNuevo }, hoy, ctx, genSemanas);
-      if (vent.nuevas.length > 0) {
+      if (cfgV3?.motorV3 === false && vent.nuevas.length > 0) {
         const batch = db.batch();
         for (const s of vent.nuevas) batch.set(db.doc(`users/${uid}/sessions/${s.fecha}`), s, { merge: true });
         await batch.commit();
       }
 
-      // --- Diagnostico del ETP (log auditable, NO cambia ninguna decision) ---
-      const _estrategiaNivel = estrategiaPrescripcion(
-        plan.evidenceConfidence ?? 0, sesgoInfraComputeState).nivel;
-      const diagnosticoETP = {
-        etpSegPorKm: plan.etpSegPorKm ?? null,
-        evidenceConfidence: plan.evidenceConfidence ?? null,
-        estrategiaNivel: _estrategiaNivel,
-        sesgoInfraestimacion: sesgoInfraComputeState,
-        at: Date.now(),
-      };
       // Actualizar el estado del plan rodante.
       await db.doc(`users/${uid}/plan/current`).set({
         etpSegPorKm: etpNuevo,
@@ -437,7 +435,6 @@ async function computeStateCore(uid: string) {
         proximaSemanaIdx: vent.proximaSemanaIdx,
         readiness: calcularReadiness(today.tsb, ctlActual).readiness,
         tsb: today.tsb, ctlActual, actualizadoEn: Date.now(),
-        diagnosticoETP,
       }, { merge: true });
     }
 
@@ -691,6 +688,16 @@ export const generatePlan = onCall({ secrets }, async (req) => {
   const existentesPasado = new Map<string, Sesion>();
   const { construirSesiones } = await import("./motorSesiones");
   const { nuevas } = construirSesiones(semanasGen, inicioPlan, 0, hoy, ctxGen, existentesPasado);
+
+  // Si este atleta ya está conmutado al motor v3, el antiguo no escribe: sus
+  // sesiones pisarían las del v3 en cuanto se regenerara el plan, que es
+  // justo lo que pasaba al reconfigurar el objetivo.
+  const cfgMotor = (await db.doc(`users/${uid}/planConfig/current`).get()).data() as any;
+  if (cfgMotor?.motorV3 !== false) {
+    const { escribirPlanV3 } = await import("./motorV3");
+    const r = await escribirPlanV3(uid);
+    return { ok: true, motor: "v3", ...r };
+  }
 
   if (nuevas.length > 0) {
     const chunks: Sesion[][] = [];
@@ -1137,7 +1144,7 @@ export const leerEtpLedger = onCall({ secrets }, async (req) => {
   const entradas = await ledger.leerLedger(uid);
   return { entradas };
 });
-export { avisoNocturno } from "./avisoNocturno";
+export { avisoNocturno, resumenSemanal } from "./avisoNocturno";
 
 
 async function uidsConStrava(): Promise<string[]> {
@@ -1151,12 +1158,23 @@ async function uidsConStrava(): Promise<string[]> {
 }
 
 export const recalcularPeriodico = onSchedule(
-  { schedule: "0 */3 * * *", timeZone: "America/Bogota", region: "us-central1", secrets, timeoutSeconds: 540 },
+  { schedule: "0 5,19 * * *", timeZone: "America/Bogota", region: "us-central1", secrets, timeoutSeconds: 540 },
   async () => {
     const uids = await uidsConStrava();
     let ok = 0; let err = 0;
     for (const uid of uids) {
-      try { await computeStateCore(uid); ok++; }
+      try {
+        await computeStateCore(uid);
+        // Los atletas conmutados al v3 reciben su plan del motor nuevo. Sin
+        // esto, el recálculo periódico devolvía el plan viejo cada tres horas.
+        const c = (await db.doc(`users/${uid}/planConfig/current`).get()).data() as any;
+        if (c?.motorV3 !== false) {
+          const { escribirPlanV3 } = await import("./motorV3");
+          await escribirPlanV3(uid).catch((e: any) =>
+            console.error("v3 falló con", uid, e?.message));
+        }
+        ok++;
+      }
       catch (e: any) { err++; console.error("recalcularPeriodico: fallo con", uid, e?.message); }
     }
     console.log(`recalcularPeriodico: ${ok} recalculados, ${err} con error`);
@@ -1249,6 +1267,16 @@ export const stravaWebhook = onRequest({ secrets, cors: false }, async (req, res
     }
     if (!uid) { console.log("stravaWebhook: sin usuario para athlete", ev.owner_id); return; }
     await computeStateCore(uid);
+    // El plan se reescribe en cuanto llega la actividad: es el momento en que
+    // el estado del atleta ha cambiado de verdad, y así el motor se dispara
+    // desde su carrera y no desde una pantalla de administración.
+    try {
+      const c = (await db.doc(`users/${uid}/planConfig/current`).get()).data() as any;
+      if (c?.motorV3 !== false && c?.objetivo) {
+        const { escribirPlanV3 } = await import("./motorV3");
+        await escribirPlanV3(uid);
+      }
+    } catch (e: any) { console.error("stravaWebhook: v3 falló", e?.message); }
     console.log("stravaWebhook: recalculado", uid, "por actividad", ev.object_id);
     // Solo al crear: en los "update" el atleta ya fue avisado.
     if (ev.aspect_type === "create") await avisarResultado(uid, ev.object_id);
@@ -1297,7 +1325,43 @@ export const rellenarZonas = onCall({ secrets, timeoutSeconds: 540 }, async (req
     const a = d.data() as any;
     return !a.distribZonas && a.stravaId;
   });
-  if (!pendientes.length) return { ok: true, hechas: 0, quedan: 0 };
+  // La salida temprana va DESPUÉS de las sesiones del plan: si no, un atleta
+  // con todas sus carreras libres al día se iba sin rellenar las del plan.
+
+  // Las sesiones del plan ejecutadas también necesitan su reparto: hasta ahora
+  // solo se rellenaban las carreras libres y una sesión del plan mostraba
+  // menos que una suelta.
+  const ses = await db.collection(`users/${uid}/sessions`).get();
+  const sesPend = ses.docs.filter((d) => {
+    const x = d.data() as any;
+    return x.estado === "ejecutada" && x.ejecucion
+      && !x.ejecucion.distribZonas && x.ejecucion.stravaId;
+  });
+
+  let hechasSes = 0;
+  if (sesPend.length) {
+    const loteS = db.batch();
+    for (const d of sesPend.slice(0, 20)) {
+      const x = d.data() as any;
+      try {
+        const hr = await activityHrStream(tokens.access_token, x.ejecucion.stravaId);
+        if (!hr || !hr.length) continue;
+        const cuenta: Record<string, number> = { Z1: 0, Z2: 0, Z3: 0, Z4: 0, Z5: 0 };
+        for (const ppm of hr) {
+          if (typeof ppm !== "number" || ppm < 60 || ppm > 230) continue;
+          const k = ppm <= zonasFC.Z1[1] ? "Z1" : ppm <= zonasFC.Z2[1] ? "Z2"
+            : ppm <= zonasFC.Z3[1] ? "Z3" : ppm <= zonasFC.Z4[1] ? "Z4" : "Z5";
+          cuenta[k]++;
+        }
+        const tot = Object.values(cuenta).reduce((a, b) => a + b, 0);
+        if (tot > 60) {
+          loteS.set(d.ref, { ejecucion: { ...x.ejecucion, distribZonas: cuenta } }, { merge: true });
+          hechasSes++;
+        }
+      } catch (e) { /* sin stream: se salta */ }
+    }
+    if (hechasSes) await loteS.commit();
+  }
 
   const tanda = pendientes.slice(0, 30);
   const lote = db.batch();
@@ -1402,85 +1466,3 @@ function clasificarCruzado(sport: string): string {
   if (s.includes("elliptical") || s.includes("stair")) return "cardio";
   return "otro";
 }
-
-
-/* ============================================================
- * MODO COACH EXTERNO — cargar entrenos de un coach humano.
- * previsualizar: parsea el texto (gramática) y devuelve para revisar. NO guarda.
- * cargar: guarda la sesión origen:"coach_externo" ya confirmada por la atleta.
- * El envío al reloj lo hace enviarAReloj({fecha}) — no se duplica aquí.
- * ============================================================ */
-
-const FAMILIAS_VALIDAS = ["facil", "largo", "tempo", "intervalos", "cuestas", "test"];
-const DOW = ["SU", "MO", "TU", "WE", "TH", "FR", "SA"];
-
-export const previsualizarEntrenoCoach = onCall({ secrets }, async (req) => {
-  const uid = req.auth?.uid;
-  if (!uid) throw new HttpsError("unauthenticated", "Requiere sesión");
-  await assertBeta(uid);
-  const texto = String(req.data?.texto ?? "").trim();
-  if (!texto) throw new HttpsError("invalid-argument", "Falta el texto del entreno");
-
-  const lineas = parseEntreno(texto);
-  const errores = lineas.filter((l) => !l.ok)
-    .map((l) => ({ linea: l.textoOriginal, error: l.error }));
-  const bloques = lineas.filter((l) => l.ok).map((l) => l.bloque!);
-
-  // Si TODO falló, no hay nada que previsualizar.
-  if (!bloques.length) {
-    return { ok: false, errores, bloques: [], descripcion: "", duracionMin: 0 };
-  }
-  return {
-    ok: errores.length === 0,
-    errores,                                   // líneas no reconocidas (la atleta corrige)
-    bloques,                                   // crudos, para el paso de guardar
-    descripcion: describirBloques(bloques),    // legible, para confirmar leyendo
-    duracionMin: duracionEstimada(bloques),
-  };
-});
-
-export const cargarEntrenoCoach = onCall({ secrets }, async (req) => {
-  const uid = req.auth?.uid;
-  if (!uid) throw new HttpsError("unauthenticated", "Requiere sesión");
-  await assertBeta(uid);
-
-  const fecha = String(req.data?.fecha ?? "").trim();
-  const titulo = String(req.data?.titulo ?? "").trim() || "Entreno del coach";
-  const familia = String(req.data?.familia ?? "").trim();
-  const bloques = req.data?.bloques;
-
-  if (!/^\d{4}-\d{2}-\d{2}$/.test(fecha)) {
-    throw new HttpsError("invalid-argument", "Fecha inválida (YYYY-MM-DD)");
-  }
-  if (!FAMILIAS_VALIDAS.includes(familia)) {
-    throw new HttpsError("invalid-argument", "Familia no válida: " + familia);
-  }
-  if (!Array.isArray(bloques) || !bloques.length) {
-    throw new HttpsError("invalid-argument", "Faltan los bloques del entreno");
-  }
-
-  const dia = DOW[new Date(fecha + "T12:00:00Z").getUTCDay()];
-  const duracionMin = duracionEstimada(bloques as any);
-
-  const sesion = {
-    fecha, dia,
-    semanaIdx: 0, cicloIdx: 0, esDescarga: false, esInicioMesociclo: false,
-    estado: "planeada",
-    origen: "coach_externo",
-    puestaPor: uid,
-    puestaEn: Date.now(),
-    fuenteExterna: "coach",
-    prescripcion: {
-      familia, titulo, duracionMin, zona: "-",
-      estructura: { calentamiento: null, ejecucion: describirBloques(bloques as any), enfriamiento: null },
-      bloques,
-    },
-    ejecucion: null,
-    analisis: null,
-    generadaEn: Date.now(),
-    regeneradaEn: null,
-  };
-
-  await db.doc(`users/${uid}/sessions/${fecha}`).set(sesion, { merge: true });
-  return { ok: true, fecha, duracionMin };
-});

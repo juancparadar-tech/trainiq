@@ -89,3 +89,72 @@ export const avisoNocturno = onSchedule(
     console.log(`avisoNocturno: ${enviados} enviados, ${limpiados} dados de baja`);
   },
 );
+
+/** Lunes de la semana en curso y los seis días siguientes, en ISO. */
+function semanaISO(zona: string): string[] {
+  const local = new Date(new Date().toLocaleString("en-US", { timeZone: zona }));
+  const lunes = new Date(local);
+  lunes.setDate(local.getDate() - ((local.getDay() + 6) % 7));
+  const dias: string[] = [];
+  for (let i = 0; i < 7; i++) {
+    const d = new Date(lunes);
+    d.setDate(lunes.getDate() + i);
+    dias.push(`${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}-${String(d.getDate()).padStart(2, "0")}`);
+  }
+  return dias;
+}
+
+/**
+ * Resumen de la semana, los lunes al mediodía.
+ *
+ * Qué le espera —para que la semana empiece con una intención— y una pregunta
+ * abierta sobre la anterior: la única vía por la que el atleta cuenta algo que
+ * Strava no mide.
+ */
+export const resumenSemanal = onSchedule(
+  { schedule: "0 12 * * 1", timeZone: "America/Bogota", region: "us-central1" },
+  async () => {
+    const usuarios = await db.collection("users").listDocuments();
+    let enviados = 0;
+
+    for (const userRef of usuarios) {
+      const pushRef = userRef.collection("connections").doc("push");
+      const pushSnap = await pushRef.get();
+      if (!pushSnap.exists) continue;
+      const push = pushSnap.data() as any;
+      if (!push?.activo || !push?.token) continue;
+
+      const dias = semanaISO(push.zona || "America/Bogota");
+      const ses = await Promise.all(dias.map((f) => userRef.collection("sessions").doc(f).get()));
+      const activas = ses
+        .map((d) => (d.exists ? (d.data() as any) : null))
+        .filter((s: any) => s && s.prescripcion && s.prescripcion.familia !== "descanso");
+      if (!activas.length) continue;
+
+      const min = activas.reduce((a: number, s: any) => a + (s.prescripcion.duracionMin || 0), 0);
+      const tipos = activas
+        .map((s: any) => FAM_LABEL[s.prescripcion.familia] || s.prescripcion.familia)
+        .filter((v: string, i: number, arr: string[]) => arr.indexOf(v) === i);
+
+      try {
+        await admin.messaging().send({
+          token: push.token,
+          data: {
+            titulo: `Tu semana: ${activas.length} entrenos · ${Math.round((min / 60) * 10) / 10} h`,
+            cuerpo: `${tipos.join(" · ")}. ¿Cómo te fue la semana pasada?`,
+            tag: "resumen-semanal", url: "/",
+          },
+          webpush: { headers: { Urgency: "normal", TTL: "86400" }, fcmOptions: { link: "/" } },
+        });
+        enviados++;
+      } catch (e: any) {
+        const muerto = e?.code === "messaging/registration-token-not-registered"
+          || e?.code === "messaging/invalid-registration-token";
+        if (muerto) await pushRef.set({ activo: false }, { merge: true });
+        else console.error("resumenSemanal: fallo con", userRef.id, e?.message);
+      }
+    }
+
+    console.log(`resumenSemanal: ${enviados} enviados`);
+  },
+);

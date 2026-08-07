@@ -266,6 +266,84 @@ td.t-right{font-variant-numeric:tabular-nums}
 
 
 
+/* ---------- Zonas del atleta ---------- */
+.zc-tab{width:100%;border-collapse:collapse;font-size:11.5px}
+.zc-tab th{text-align:left;padding:5px 8px 6px 0;border-bottom:1px solid var(--line);
+  font-size:9px;font-weight:700;letter-spacing:.05em;text-transform:uppercase;color:var(--faint)}
+.zc-tab td{padding:6px 8px 6px 0;border-bottom:1px solid var(--line)}
+.zc-id{display:inline-block;width:24px;text-align:center;border-radius:4px;
+  font-size:9.5px;font-weight:800;padding:1px 0}
+.zc-num{font-family:'Space Mono',monospace;font-variant-numeric:tabular-nums}
+
+/* ---------- Proyección hasta la carrera ---------- */
+.pr-tab{width:100%;border-collapse:collapse;font-size:11px}
+.pr-tab th{text-align:left;padding:5px 6px 6px 0;border-bottom:1px solid var(--line);
+  font-size:9px;font-weight:700;letter-spacing:.05em;text-transform:uppercase;color:var(--faint)}
+.pr-tab td{padding:5px 6px 5px 0;border-bottom:1px solid var(--line)}
+.pr-tab tr.taper td{background:var(--warn-dim)}
+.pr-bar{display:inline-block;height:5px;border-radius:3px;background:var(--accent);vertical-align:middle}
+
+/* ---------- Decisión en sombra · fase 2 ---------- */
+/* Lo que el motor v3 prescribiría esta semana. No toca el plan de nadie: la
+   conmutación llega cuando la comparación la justifique. */
+.so-head{display:flex;align-items:center;justify-content:space-between;gap:12px;flex-wrap:wrap;margin-bottom:9px}
+.so-ver{font-size:10px;font-weight:800;text-transform:uppercase;letter-spacing:.04em;padding:3px 8px;border-radius:5px}
+.so-sem{display:grid;grid-template-columns:repeat(7,1fr);gap:5px;margin:10px 0 0}
+.so-dia{background:var(--surface);border:1px solid var(--line);border-radius:9px;padding:8px 7px;min-height:64px}
+.so-dia.libre{opacity:.4}
+.so-dl{font-size:9px;font-weight:700;letter-spacing:.05em;text-transform:uppercase;color:var(--faint);margin-bottom:5px}
+.so-s{font-size:10.5px;font-weight:700;line-height:1.35;margin-bottom:3px}
+.so-s small{display:block;font-weight:500;color:var(--faint);font-size:9.5px}
+.so-card{background:var(--surface);border:1px solid var(--line);border-radius:var(--r-md);padding:13px 15px;margin-top:9px}
+.so-t{font-family:'Space Grotesk',sans-serif;font-size:13.5px;font-weight:700;margin-bottom:3px}
+.so-ex{font-size:12px;line-height:1.55;color:var(--muted);margin:6px 0 0}
+.so-tec{display:flex;flex-wrap:wrap;gap:5px;margin-top:8px}
+.so-tk{font-size:9.5px;padding:2px 6px;border-radius:4px;background:var(--surface2);color:var(--faint);font-family:'Space Mono',monospace}
+.so-tk.lim{background:var(--danger-dim);color:var(--danger);font-weight:700}
+.so-desc{margin-top:8px;font-size:10.5px;color:var(--faint);line-height:1.5}
+.so-juz{display:flex;gap:7px;align-items:center;margin-top:12px;flex-wrap:wrap}
+.so-juz b{font-size:11px;color:var(--muted);margin-right:3px}
+
+/* ---------- Brechas · fase 1 ---------- */
+/* Destino, estado y distancia por eje. El peso ordena las filas porque es lo
+   que decide qué mira primero el entrenador. */
+.br-head{display:flex;align-items:baseline;justify-content:space-between;gap:12px;flex-wrap:wrap;margin-bottom:9px}
+.br-ctx{font-size:11.5px;color:var(--muted);line-height:1.5}
+.br-ctx b{color:var(--text);font-weight:700}
+.br-tab{width:100%;border-collapse:collapse;font-size:11.5px}
+.br-tab th{text-align:left;padding:6px 8px 7px 0;border-bottom:1px solid var(--line);
+  font-size:9.5px;font-weight:700;letter-spacing:.05em;text-transform:uppercase;color:var(--faint)}
+.br-tab td{padding:8px 8px 8px 0;border-bottom:1px solid var(--line);vertical-align:middle}
+.br-eje{font-weight:700;color:var(--text)}
+.br-num{font-family:'Space Mono',monospace;font-variant-numeric:tabular-nums;color:var(--muted)}
+.br-peso{display:flex;align-items:center;gap:7px;min-width:74px}
+.br-peso i{display:block;height:4px;border-radius:2px;background:var(--accent)}
+.br-gap{display:flex;align-items:center;gap:7px;min-width:78px}
+.br-gap i{display:block;height:6px;border-radius:3px}
+.br-tag{font-size:9px;font-weight:800;text-transform:uppercase;letter-spacing:.03em;
+  padding:2px 5px;border-radius:4px;margin-left:5px;white-space:nowrap}
+
+/* ---------- Perfil fisiológico · fase 0 ---------- */
+/* Fase 0 solo mide: no prescribe ni ordena adaptaciones. El panel existe para
+   validar sobre atletas reales que la deriva aeróbica discrimina y que los
+   cortes del 5 y el 8 % separan de verdad. */
+.pf-head{display:flex;align-items:center;justify-content:space-between;gap:12px;flex-wrap:wrap;margin-bottom:9px}
+.pf-note{font-size:11px;color:var(--faint);line-height:1.5;flex:1;min-width:190px}
+.pf-grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(132px,1fr));gap:9px}
+.pf-c{background:var(--surface);border:1px solid var(--line);border-radius:var(--r-md);padding:12px 13px}
+.pf-c.off{opacity:.55}
+.pf-t{font-size:10px;font-weight:700;letter-spacing:.05em;text-transform:uppercase;color:var(--faint);margin-bottom:6px}
+.pf-v{font-family:'Space Grotesk',sans-serif;font-size:20px;font-weight:800;line-height:1;font-variant-numeric:tabular-nums}
+.pf-u{font-size:9.5px;color:var(--faint);margin-top:4px;line-height:1.35}
+.pf-conf{display:flex;align-items:center;gap:5px;margin-top:8px;font-size:9.5px;color:var(--faint)}
+.pf-bar{flex:1;height:3px;background:var(--surface3);border-radius:2px;overflow:hidden}
+.pf-bar i{display:block;height:100%;border-radius:2px}
+.pf-mem{margin-top:10px;font-size:10.5px;color:var(--muted);line-height:1.5;padding-top:8px;border-top:1px solid var(--line)}
+.pf-mem b{color:var(--text);font-weight:700}
+.pf-der{display:flex;flex-wrap:wrap;gap:6px;margin-top:10px}
+.pf-d{font-size:10px;font-weight:700;padding:3px 7px;border-radius:5px;font-variant-numeric:tabular-nums}
+.pf-diag{margin-top:10px;font-size:10.5px;color:var(--faint);line-height:1.55}
+
 /* ---------- Gráfica de condición (la misma que ve el atleta) ---------- */
 /* Portada de la app: base y fatiga arriba, recuperación y sueño como tiras
    debajo, compartiendo eje X. Se replica tal cual para que cuando el coach y
@@ -467,6 +545,7 @@ html[data-tema="claro"] .ent-r.cruz .ent-t{color:var(--info)}
     <button class="btn" id="btn-tema" onclick="cambiarTema()" title="Cambiar tema" aria-label="Cambiar entre tema claro y oscuro">◐</button>
     <button class="btn" id="btn-modo" onclick="cambiarModo()">—</button>
     <button class="btn" id="btn-ref" onclick="cargar()">Refrescar</button>
+    <button class="btn" onclick="regenerarTodos()" title="Reescribe el plan de todos con la versión actual del motor">Regenerar planes</button>
     <button class="btn" onclick="salir()">Salir</button>
   </div>
 
@@ -522,7 +601,7 @@ html[data-tema="claro"] .ent-r.cruz .ent-t{color:var(--info)}
 </div>
 
 <!-- Revisión del atleta: tablero de coach para auditar el motor -->
-<div class="rev" id="rev" role="dialog" aria-modal="true" aria-label="Revisión del atleta" onclick="if(event.target===this)cerrarRev()">
+<div class="rev" id="rev" role="dialog" aria-modal="true" aria-label="Revisión del atleta" onclick="if(event.target===this&&!window.getSelection().toString())cerrarRev()">
   <div class="rev-in" id="rev-in"></div>
 </div>
 <div class="scrim" id="scrim" onclick="cerrarDrawer()"></div>
@@ -1247,6 +1326,11 @@ function calidadSueno(w){
 }
 
 const MES_CORTO = ['ene','feb','mar','abr','may','jun','jul','ago','sep','oct','nov','dic'];
+/** Fecha corta de un timestamp, en hora LOCAL. */
+function diaCortoLocal(ts){
+  const d = new Date(ts);
+  return d.getDate() + ' ' + MES_CORTO[d.getMonth()];
+}
 function diaCorto(iso){
   const d = new Date(iso + 'T12:00:00');
   return d.getDate() + ' ' + MES_CORTO[d.getMonth()];
@@ -1463,6 +1547,621 @@ function graficaPMC(serie, bien){
     + '</div>';
 }
 
+
+/**
+ * Estructura de un entreno en una linea legible.
+ *
+ * El planner la guarda como objeto o como lista de pasos segun la familia, asi
+ * que se cubren las dos formas y se ignora en silencio lo que no encaje: es una
+ * columna de apoyo, no vale romper la tabla por ella.
+ */
+function textoEstructura(v){
+  if(v == null) return '';
+  if(typeof v === 'string') return v;
+
+  const paso = function(p){
+    if(p == null) return '';
+    if(typeof p === 'string' || typeof p === 'number') return String(p);
+    const min = p.min ?? p.minutos ?? p.duracionMin ?? p.durMin ?? null;
+    const seg = p.seg ?? p.segundos ?? null;
+    const reps = p.reps ?? p.repeticiones ?? p.veces ?? null;
+    const zona = p.zona ?? p.z ?? null;
+    const t = [
+      reps ? reps + '×' : null,
+      min != null ? min + "'" : (seg != null ? seg + '"' : null),
+      zona ? 'Z' + String(zona).replace(/[^0-9]/g,'') : null,
+      p.nombre || p.tipo || p.descripcion || null,
+    ].filter(Boolean).join(' ');
+    return t || '';
+  };
+
+  if(Array.isArray(v)) return v.map(paso).filter(Boolean).join(' · ');
+
+  // Objeto: si trae una lista de pasos, esa manda.
+  const lista = v.pasos || v.steps || v.bloques || v.series;
+  if(Array.isArray(lista)) return lista.map(paso).filter(Boolean).join(' · ');
+
+  // Objeto plano: calentamiento / principal / enfriamiento y similares.
+  return Object.keys(v).map(function(k){
+    const val = v[k];
+    if(val == null || val === '') return null;
+    if(typeof val === 'object') { const s = paso(val); return s ? k + ' ' + s : null; }
+    return k + ' ' + val;
+  }).filter(Boolean).join(' · ');
+}
+
+/* ---------- Zonas del atleta ---------- */
+// Los mismos cinco tramos que ve el atleta: si el coach y él hablan de Z3,
+// tienen que estar mirando el mismo ritmo y el mismo pulso.
+const ZONAS_DEF = [
+  { id:'Z1', lbl:'Suave',    pace:[null,1.18],  fc:[0.50,0.68], col:'#6aa6d8' },
+  { id:'Z2', lbl:'Aeróbico', pace:[1.18,1.08],  fc:[0.68,0.78], col:'#3ecf8e' },
+  { id:'Z3', lbl:'Tempo',    pace:[1.08,1.015], fc:[0.78,0.87], col:'#c9820a' },
+  { id:'Z4', lbl:'Umbral',   pace:[1.015,0.96], fc:[0.87,0.93], col:'#e0a83a' },
+  { id:'Z5', lbl:'VO₂ máx',  pace:[0.96,null],  fc:[0.93,1.00], col:'#c0392b' },
+];
+
+function panelZonas(){
+  const a = (datos && datos.atletas || []).find(x => x.uid === revUid) || {};
+  const rd = revDatos || {};
+  const at = rd.atleta || {};
+  const etp = at.umbralSegPorKm || a.umbralSegPorKm || rd.umbralSegPorKm
+    || (rd.perfil && rd.perfil.umbralSegPorKm) || null;
+  const fcmax = at.fcmax || a.fcmax || rd.fcmax
+    || (rd.perfil && rd.perfil.fcmax) || null;
+  if(!etp && !fcmax){
+    return '<div class="seclbl">Zonas de este atleta</div>'
+      + '<div class="empty">Sin umbral ni FC máxima medidos todavía.</div>';
+  }
+
+  const p = m => etp ? mmss(Math.round(etp*m)) : '—';
+  const filas = ZONAS_DEF.map(function(z){
+    const rango = z.pace[0] === null ? '> ' + p(z.pace[1])
+      : z.pace[1] === null ? '< ' + p(z.pace[0])
+      : p(z.pace[0]) + ' – ' + p(z.pace[1]);
+    const fc = fcmax ? Math.round(fcmax*z.fc[0]) + '–' + Math.round(fcmax*z.fc[1]) : '—';
+    return '<tr>'
+      + '<td><span class="zc-id" style="border:1px solid ' + z.col + ';color:' + z.col + '">' + z.id + '</span></td>'
+      + '<td>' + z.lbl + '</td>'
+      + '<td class="zc-num">' + rango + '/km</td>'
+      + '<td class="zc-num" style="color:var(--muted)">' + fc + ' ppm</td>'
+      + '</tr>';
+  }).join('');
+
+  return '<div class="seclbl">Zonas de este atleta</div>'
+    + '<div class="pf-c" style="padding:4px 14px 10px">'
+    + '<table class="zc-tab"><tr><th></th><th>Zona</th><th>Ritmo</th><th>Pulso</th></tr>'
+    + filas + '</table>'
+    + '<div class="pf-diag" style="margin-top:8px">'
+      + (etp ? 'Umbral ' + mmss(etp) + '/km' : 'Sin umbral medido')
+      + (fcmax ? ' · FC máx ' + fcmax + ' ppm' : ' · sin FC máxima')
+      + ' · se recalculan cuando cambia el umbral</div>'
+    + '</div>';
+}
+
+/* ---------- Proyección hasta la carrera ---------- */
+let proyCache = {};
+
+const EJE_COB = {
+  base:'Aeróbico', umbral:'Umbral', vo2:'VO₂', velocidad:'Velocidad',
+  economia:'Economía', durabilidad:'Durabilidad', resistFatiga:'Resist. fatiga',
+};
+
+/** Cobertura del objetivo, con el desglose y el beneficio de un día más. */
+function panelCobertura(c, mas){
+  if(!c) return '';
+  const col = c.bajoMinimo ? 'var(--danger)'
+    : c.global >= 90 ? 'var(--good)' : c.global >= 70 ? 'var(--warn)' : 'var(--danger)';
+
+  const filas = Object.keys(EJE_COB).map(function(k){
+    const v = c.porEje[k];
+    if(v === undefined) return '';
+    const vc = v >= 90 ? 'var(--good)' : v >= 70 ? 'var(--warn)' : 'var(--danger)';
+    const d = mas && mas.porEje ? mas.porEje[k] - v : 0;
+    return '<div class="fun-row">'
+      + '<div class="fun-et">' + EJE_COB[k] + '</div>'
+      + '<div class="fun-bar"><i style="width:' + v + '%;background:' + vc + '"></i></div>'
+      + '<div class="fun-n">' + v + '%'
+        + (d > 0 ? '<small style="color:var(--good)">+' + d + '</small>' : '') + '</div>'
+      + '</div>';
+  }).join('');
+
+  const r = c.requisito, a = c.actual;
+  return '<div class="seclbl">Cobertura del objetivo</div>'
+    + '<div class="pf-c" style="padding:14px 16px">'
+      + '<div style="display:flex;align-items:baseline;gap:12px;margin-bottom:4px">'
+        + '<span style="font-family:\'Space Grotesk\',sans-serif;font-size:30px;font-weight:800;color:' + col + '">'
+          + c.global + '%</span>'
+        + '<span style="font-size:12px;color:var(--muted);line-height:1.5">'
+          + [['días', a.sesiones, r.sesiones, ''],
+             ['km/sem', a.km, r.km, ''],
+             ['tirada', a.larga, r.larga, ' km']]
+            .map(function(f){
+              const ok = f[1] >= f[2];
+              return '<b style="color:' + (ok ? 'var(--good)' : 'var(--text)') + '">' + f[1] + f[3] + '</b>'
+                + ' ' + f[0] + (ok ? '' : ' <span style="color:var(--faint)">de ' + f[2] + f[3] + '</span>');
+            }).join(' · ')
+          + '</span>'
+      + '</div>'
+      + (c.bajoMinimo
+          ? '<div class="so-desc" style="color:var(--danger)">Por debajo del mínimo viable ('
+            + r.sesionesMin + ' sesiones · ' + r.kmMin + ' km): el objetivo está en riesgo, no solo poco optimizado.</div>'
+          : '')
+      + '<div class="fun" style="border:none;padding:10px 0 0;background:none">' + filas + '</div>'
+      + (mas && mas.global > c.global
+          ? '<div class="so-desc" style="margin-top:10px;padding:10px 12px;border-radius:9px;background:var(--accent-dim)">'
+            + 'Con <b>una sesión más</b> a la semana la cobertura subiría de ' + c.global + '% a <b>' + mas.global + '%</b>.</div>'
+          : '')
+    + '</div>';
+}
+
+function panelProyeccion(){
+  const p = proyCache[revUid];
+  const btn = '<button class="btn btn-sm" id="pr-btn" onclick="proyectar()">'
+    + (p && p.ok ? 'Recalcular' : 'Proyectar plan') + '</button>';
+
+  if(!p) return '<div class="seclbl">Plan completo hasta la carrera</div>'
+    + '<div class="so-head"><div class="pf-note">La trayectoria que seguiría el motor si el atleta cumple.</div>'
+    + btn + '</div><div class="empty">Sin proyectar.</div>';
+
+  if(!p.ok) return '<div class="seclbl">Plan completo hasta la carrera</div>'
+    + '<div class="so-head"><div class="pf-note">La trayectoria que seguiría el motor.</div>' + btn + '</div>'
+    + '<div class="empty">' + esc(p.motivo === 'sin-fecha-de-carrera'
+        ? 'Este atleta no tiene fecha de carrera.' : p.motivo || 'error') + '</div>';
+
+  const maxVol = Math.max.apply(null, p.semanas.map(function(s){ return s.volumen || 0; }).concat([1]));
+  const filas = p.semanas.map(function(s){
+    return '<tr' + (s.enTaper ? ' class="taper"' : '') + '>'
+      + '<td style="font-weight:700">' + s.semana + '</td>'
+      + '<td class="br-num">' + diaCorto(s.desde) + '</td>'
+      + '<td style="font-size:10px;color:var(--faint);text-transform:uppercase">' + esc(s.momento) + '</td>'
+      + '<td style="font-weight:600">' + (s.primario ? EJE_NOM[s.primario.eje] : '—') + '</td>'
+      + '<td style="color:var(--muted)">' + (s.secundario ? EJE_NOM[s.secundario.eje] : '—') + '</td>'
+      + '<td class="br-num">' + s.sesiones + '</td>'
+      + '<td><span class="pr-bar" style="width:' + Math.round((s.volumen/maxVol)*70) + 'px"></span>'
+        + ' <span class="br-num">' + s.volumen + '′</span></td>'
+      + '</tr>';
+  }).join('');
+
+  return panelCobertura(p.cobertura, p.conUnDiaMas)
+    + '<div class="seclbl">Plan completo hasta la carrera</div>'
+    + '<div class="so-head"><div class="pf-note">Cómo evoluciona el foco: cuándo cambia el eje primario, cuándo entra el taper y cómo sube el volumen. Orientativo — el estado real lo reescribe cada semana.</div>' + btn + '</div>'
+    + '<div class="pf-c" style="padding:4px 14px 6px"><table class="pr-tab">'
+    + '<tr><th>#</th><th>Desde</th><th>Momento</th><th>Primario</th><th>Secundario</th><th>Ses.</th><th>Base/sem</th></tr>'
+    + filas + '</table></div>';
+}
+
+window.proyectar = async function(){
+  const btn = document.getElementById('pr-btn');
+  if(btn){ btn.disabled = true; btn.textContent = 'Proyectando…'; }
+  try{
+    const r = await call('proyectarPlan', { uid: revUid });
+    proyCache[revUid] = r.data;
+  }catch(e){ proyCache[revUid] = { ok:false, motivo: e.message || 'error' }; }
+  pintarRevision();
+};
+
+/* ---------- Decisión en sombra · fase 2 ---------- */
+const DIA_NOM = ['Lun','Mar','Mié','Jue','Vie','Sáb','Dom'];
+/** Minutos a h:mm, que es como se lee un tiempo de carrera. */
+function hhmm(min){
+  const m = Math.round(min);
+  return Math.floor(m/60) + 'h' + String(m%60).padStart(2,'0');
+}
+const VER_COL = {
+  'alcanzable': ['var(--good-dim)','var(--good)'],
+  'marginal': ['var(--warn-dim)','var(--warn)'],
+  'no alcanzable': ['var(--danger-dim)','var(--danger)'],
+  'sin datos': ['var(--surface3)','var(--faint)'],
+};
+
+const VERSION_UI = "v3.6 · observación";
+window.dumpSombra = function(){ return JSON.stringify(sombraCache[revUid], null, 1); };
+
+let sombraCache = {};
+
+function panelSombra(){
+  const s = sombraCache[revUid];
+  const btn = '<button class="btn btn-sm btn-primary" id="so-btn" onclick="calcularSombra()">'
+    + (s && s.ok ? 'Recalcular' : 'Calcular') + '</button>';
+
+  if(!s) return '<div class="seclbl">Decisión del motor v3 · en sombra</div>'
+    + '<div class="so-head"><div class="pf-note">Qué prescribiría el motor nuevo esta semana. No toca el plan del atleta.</div>' + btn + '</div>'
+    + '<div class="empty">Sin calcular.</div>';
+
+  if(s.error) return '<div class="seclbl">Decisión del motor v3 · en sombra</div>'
+    + '<div class="so-head"><div class="pf-note">Qué prescribiría el motor nuevo esta semana.</div>' + btn + '</div>'
+    + '<div class="empty" style="color:var(--danger)">' + esc(s.error) + '</div>';
+
+  if(!s.ok) return '<div class="seclbl">Decisión del motor v3 · en sombra</div>'
+    + '<div class="so-head"><div class="pf-note">Qué prescribiría el motor nuevo esta semana.</div>' + btn + '</div>'
+    + '<div class="empty">Mide primero el perfil: sin brechas no hay decisión.</div>';
+
+  const v = (s.alcanzabilidad || {}).veredicto || 'sin datos';
+  const col = VER_COL[v] || VER_COL['sin datos'];
+
+  // El ranking completo: es donde se ve POR QUÉ ganó el eje que ganó.
+  const rank = (s.ranking || []).map(function(r, i){
+    return '<tr>'
+      + '<td class="br-eje">' + (i+1) + '. ' + EJE_NOM[r.eje] + '</td>'
+      + '<td class="br-num">' + r.prioridad.toFixed(3) + '</td>'
+      + '<td class="br-num">' + r.brechaEfectiva.toFixed(2) + '</td>'
+      + '<td class="br-num">' + r.peso.toFixed(2) + '</td>'
+      + '<td class="br-num">' + r.ventana.toFixed(2) + '</td>'
+      + '<td style="color:var(--faint);font-size:10.5px">' + esc(r.porque) + '</td>'
+      + '</tr>';
+  }).join('');
+
+  // La semana repartida. Los días libres se ven, para que se note el hueco.
+  const porDia = {};
+  ((s.semana || {}).colocaciones || []).forEach(function(c){
+    (porDia[c.dia] = porDia[c.dia] || []).push(c);
+  });
+  const infoDias = ((s.semana || {}).dias) || [];
+  const semana = DIA_NOM.map(function(n, i){
+    const ses = porDia[i] || [];
+    const d = infoDias[i] || {};
+    return '<div class="so-dia' + (ses.length ? '' : ' libre') + '">'
+      + '<div class="so-dl">' + n
+        + (d.disp === false ? ' <span style="color:var(--danger)">×</span>'
+            : d.min ? ' <span style="opacity:.55">' + d.min + '′</span>' : '')
+        + '</div>'
+      + ses.map(function(c){
+          return '<div class="so-s"' + (c.embebida ? ' style="opacity:.7"' : '') + '>'
+            + esc(c.sesion) + '<small>' + c.min + '′' + (c.embebida ? ' · dentro' : '') + '</small></div>';
+        }).join('')
+      + '</div>';
+  }).join('');
+
+  // Cada decisión con su sesión, sus techos y la frase del atleta.
+  const dec = (s.decisiones || []).map(function(d, i){
+    if(!d.sesion) return '<div class="so-card"><div class="so-t">' + EJE_NOM[d.eje] + '</div>'
+      + '<div class="so-ex" style="color:var(--warn)">' + esc(d.motivo) + '</div></div>';
+
+    const TIPO_NOM = { calentamiento:'Calentamiento', principal:'', recuperacion:'Recuperación', enfriamiento:'Enfriamiento' };
+    const pasos = (d.sesion.pasos || []).map(function(p){
+      const reps = p.reps && p.reps > 1 ? p.reps + ' × ' : '';
+      const dur = p.min < 1 ? Math.round(p.min * 60) + '″' : p.min + '′';
+      return '<div style="display:flex;gap:9px;padding:4px 0;border-bottom:1px solid var(--line)">'
+        + '<span style="width:96px;flex-shrink:0;font-size:10px;color:var(--faint);'
+          + 'text-transform:uppercase;letter-spacing:.04em;padding-top:2px">'
+          + (TIPO_NOM[p.tipo] || 'Bloque') + '</span>'
+        + '<span style="flex:1;font-size:12px">'
+          + '<b style="font-family:\'Space Mono\',monospace">' + reps + dur + '</b>'
+          + ' <span style="color:var(--muted)">en Z' + p.zona + '</span>'
+          + (p.recuperacionMin ? '<span style="color:var(--faint)"> · recuperando '
+              + (p.recuperacionMin < 1 ? Math.round(p.recuperacionMin*60) + '″' : p.recuperacionMin + '′')
+              + '</span>' : '')
+          + (p.nota ? '<br><span style="font-size:11px;color:var(--faint)">' + esc(p.nota) + '</span>' : '')
+        + '</span></div>';
+    }).join('');
+
+    const techos = (d.techos || []).map(function(t){
+      return '<span class="so-tk' + (t.nombre === d.limitante ? ' lim' : '') + '">'
+        + esc(t.nombre) + ' ' + Math.round(t.valor) + '</span>';
+    }).join('');
+
+    const desc = (d.descartadas || []).slice(0, 3).map(function(x){
+      return esc(x.id) + ': ' + esc(x.porque);
+    }).join(' · ');
+
+    return '<div class="so-card">'
+      + '<div class="so-t">' + (d.observacion ? 'Medición' : i === 0 ? 'Principal' : 'Secundario')
+        + ' · ' + EJE_NOM[d.eje]
+        + (d.observacion ? ' <span class="br-tag" style="background:var(--warn-dim);color:var(--warn)">observar</span>' : '')
+        + ' <span style="font-weight:500;color:var(--faint);font-size:11.5px">' + d.dosis + '′</span></div>'
+      + '<div style="font-size:12.5px;font-weight:600">' + esc(d.sesion.nombre) + '</div>'
+      + '<div style="margin-top:8px">' + pasos + '</div>'
+      + '<div style="font-size:11px;color:var(--faint);margin-top:6px">Total '
+        + d.sesion.minTotales + '′ · dosis del eje ' + d.dosis + '′</div>'
+      + (d.explicacion ? '<div class="so-ex">« ' + esc(d.explicacion) + ' »</div>' : '')
+      + '<div class="so-tec">' + techos + '</div>'
+      + (desc ? '<div class="so-desc">Descartadas: ' + desc + '</div>' : '')
+      + '</div>';
+  }).join('');
+
+  const mant = (s.mantener || []).length
+    ? '<div class="so-desc" style="margin-top:9px">Mantenimiento: '
+      + s.mantener.map(function(m){ return EJE_NOM[m.eje] + ' (' + esc(m.porque) + ')'; }).join(' · ')
+      + '</div>'
+    : '';
+
+  const sinSitio = ((s.semana || {}).sinSitio || []).length
+    ? '<div class="so-desc" style="color:var(--warn)">Sin sitio: '
+      + s.semana.sinSitio.map(function(x){ return esc(x.sesion) + ' — ' + esc(x.porque); }).join(' · ')
+      + '</div>' : '';
+
+  const conc = ((s.semana || {}).concesiones || []).length
+    ? '<div class="so-desc">Concesiones: '
+      + s.semana.concesiones.map(function(c){ return esc(c.regla); }).join(' · ') + '</div>' : '';
+
+  const j = s.juicio;
+  const bt = function(val, txt){
+    return '<button class="btn btn-sm' + (j === val ? ' btn-primary' : '') + '" '
+      + 'onclick="juzgar(\'' + val + '\')">' + txt + '</button>';
+  };
+
+  return '<div class="seclbl">Decisión del motor v3 · en sombra</div>'
+    + '<div class="so-head">'
+      + '<div class="pf-note">Qué prescribiría el motor nuevo esta semana. No toca el plan del atleta.</div>'
+      + '<span class="so-ver" style="background:' + col[0] + ';color:' + col[1] + '">' + esc(v) + '</span>'
+      + ((s.alcanzabilidad || {}).tiempoSugerido
+          ? '<span class="so-desc" style="margin:0">Con lo que queda, un objetivo realista sería <b>'
+            + hhmm(s.alcanzabilidad.tiempoSugerido) + '</b>'
+            + (s.alcanzabilidad.tiempoActual ? ' en vez de ' + hhmm(s.alcanzabilidad.tiempoActual) : '')
+            + '</span>' : '')
+      + btn
+    + '</div>'
+    + (rank
+        ? '<div class="pf-c" style="padding:4px 14px 6px">'
+          + '<table class="br-tab"><tr><th>Eje</th><th>Prioridad</th><th>Brecha</th><th>Peso</th><th>Ventana</th><th>Por qué</th></tr>'
+          + rank + '</table></div>'
+        : '')
+    + (Object.keys(porDia).length ? '<div class="so-sem">' + semana + '</div>' : '')
+    + ((s.semana || {}).fuenteDias
+        ? '<div class="so-desc">Días: ' + esc(String(s.semana.fuenteDias))
+          + (s.semana.diasUsados ? ' → ' + s.semana.diasUsados.map(function(i){ return DIA_NOM[i]; }).join(' ') : '')
+          + (s.semana.diaLargo !== null && s.semana.diaLargo !== undefined
+              ? ' · largo ' + DIA_NOM[s.semana.diaLargo] : '')
+          + (s.semana.disponibilidadCruda
+              ? '<br>config: ' + esc(JSON.stringify(s.semana.disponibilidadCruda)) : '')
+          + '</div>' : '')
+    + sinSitio + conc
+    + dec + mant
+    + '<div class="so-juz" style="border-top:1px solid var(--line);padding-top:11px">'
+      + '<b>Plan del atleta:</b>'
+      + '<button class="btn btn-sm" onclick="activarMotorV3()">Regenerar ahora</button>'
+      + '<span style="font-size:11px;color:var(--faint)">El plan se escribe solo al entrenar o al cambiar el objetivo. '
+        + 'Esto es por si algo no se disparó.</span>'
+    + '</div>'
+    + '<div class="so-juz"><b>¿Mejor que el plan actual?</b>'
+      + bt('mejor','Mejor') + bt('igual','Igual') + bt('peor','Peor')
+      + (j ? '<span style="font-size:11px;color:var(--faint)">registrado</span>' : '')
+    + '</div>';
+}
+
+/** Vuelca la decisión completa al portapapeles: copy(dumpSombra()). */
+window.dumpSombra = function(){ return JSON.stringify(sombraCache[revUid], null, 1); };
+
+/** Reescribe el plan de todos los atletas con la versión actual del motor. */
+window.regenerarTodos = async function(){
+  if(!confirm('Se reescribirán los planes futuros de TODOS los atletas con la versión actual del motor. No se toca nada ejecutado.')) return;
+  toast('Regenerando… puede tardar un minuto.');
+  try{
+    const r = await call('regenerarTodos');
+    const ok = (r.data.atletas||[]).filter(function(a){ return a.ok; }).length;
+    const no = (r.data.atletas||[]).length - ok;
+    toast(ok + ' planes reescritos' + (no ? ' · ' + no + ' sin objetivo o con error' : ''));
+    await cargar(true);
+  }catch(e){ toast('No se pudo: ' + (e.message||''), true); }
+};
+
+window.calcularSombra = async function(){
+  const btn = document.getElementById('so-btn');
+  if(btn){ btn.disabled = true; btn.textContent = 'Calculando…'; }
+  try{
+    const r = await call('decisionSombra', { uid: revUid });
+    sombraCache[revUid] = r.data;
+  }catch(e){
+    sombraCache[revUid] = { error: e.message || 'error' };
+  }
+  pintarRevision();
+};
+
+window.activarMotorV3 = async function(){
+  if(!confirm('El motor v3 pasará a escribir los entrenos de este atleta. Es reversible.')) return;
+  try{
+    const r = await call('activarV3', { uid: revUid });
+    toast(r.data.ok ? 'Motor v3 activo · ' + (r.data.escritas||[]).length + ' sesiones escritas'
+                    : 'No se pudo: ' + (r.data.motivo||''), !r.data.ok);
+  }catch(e){ toast('Error: ' + (e.message||''), true); }
+};
+
+window.desactivarMotorV3 = async function(){
+  if(!confirm('Se borrarán las sesiones futuras del v3 y volverá el motor actual.')) return;
+  try{
+    const r = await call('desactivarV3', { uid: revUid });
+    toast('Motor actual restaurado · ' + r.data.borradas + ' sesiones retiradas');
+  }catch(e){ toast('Error: ' + (e.message||''), true); }
+};
+
+window.juzgar = async function(val){
+  const s = sombraCache[revUid];
+  if(!s || !s.ok) return;
+  const semana = new Date(s.at).toISOString().slice(0,10);
+  try{
+    await call('juzgarSombra', { uid: revUid, semana, juicio: val });
+    sombraCache[revUid] = Object.assign({}, s, { juicio: val });
+    pintarRevision();
+    toast('Juicio registrado.');
+  }catch(e){ toast('No se pudo registrar.', true); }
+};
+
+/* ---------- Brechas · fase 1 ---------- */
+let brechasCache = {};
+
+function panelBrechas(){
+  const b = brechasCache[revUid];
+  if(!b) return '';
+  if(b.error){
+    return '<div class="seclbl">Brechas · fase 1</div>'
+      + '<div class="empty" style="color:var(--danger)">No se pudo calcular: ' + esc(b.error)
+      + '<br><span style="color:var(--faint);font-size:11px">Si dice «not found», falta desplegar brechasAtleta.</span></div>';
+  }
+  if(!b.ok){
+    return '<div class="seclbl">Brechas · fase 1</div>'
+      + '<div class="empty">Mide primero el perfil fisiológico: sin él no hay estado que comparar.</div>';
+  }
+
+  const dias = b.diasRestantes;
+  const ctx = '<div class="br-ctx"><b>' + esc(b.evento) + '</b>'
+    + (dias === null ? ' · sin fecha de carrera' : ' · faltan <b>' + dias + ' días</b>')
+    + ' · momento <b>' + esc(b.momento) + '</b>'
+    + (b.progreso ? ' · ' + Math.round(b.progreso*100) + '% del ciclo' : '')
+    + (b.cicloSupuesto ? '<br><span style="color:var(--warn)">El plan no registra fecha de inicio: el % del ciclo se supone sobre 16 semanas, no se mide.</span>' : '')
+    + (b.ritmoObjetivoSeg
+        ? ' · meta <b>' + Math.floor(b.ritmoObjetivoSeg/60) + ':' + String(b.ritmoObjetivoSeg%60).padStart(2,'0') + '/km</b>'
+        : '')
+    + (b.perfilAtleta ? ' · perfil <b>' + esc(b.perfilAtleta) + '</b>'
+        + (b.ctl ? ' <span style="color:var(--faint)">(CTL ' + Math.round(b.ctl) + ')</span>' : '') : '')
+    + (b.cicloSupuesto ? '<br><span style="color:var(--warn)">Duración del ciclo supuesta: el objetivo no guarda cuándo se fijó, así que el % es orientativo.</span>' : '')
+    + (b.tiempoPropuesto
+        ? '<br><span style="color:var(--faint)">Sin tiempo objetivo fijado: el motor propone <b>'
+          + hhmm(b.tiempoPropuesto) + '</b> desde su umbral actual, y sobre eso calcula las exigencias.</span>'
+        : '')
+    + (b.sinTiempoObjetivo ? '<br><span style="color:var(--warn)">Sin tiempo objetivo ni umbral medido: las brechas salen solo del volumen de referencia.</span>' : '')
+    + (b.heredado ? '<br><span style="color:var(--warn)">Rankings heredados del 21K: este evento aún no tiene los suyos firmados.</span>' : '')
+    + '</div>';
+
+  const filas = b.filas.map(function(f){
+    const gap = f.brechaEfectiva;
+    const gCol = gap >= 0.6 ? 'var(--danger)' : gap >= 0.3 ? 'var(--warn)' : 'var(--good)';
+    const val = f.actual === null ? '—' : f.actual;
+    const req = f.requerida === null || f.requerida === undefined ? '—' : f.requerida;
+
+    let tag = '';
+    if(f.abandonado) tag = '<span class="br-tag" style="background:var(--danger-dim);color:var(--danger)">abandonado</span>';
+    else if(f.sinReferencia) tag = '<span class="br-tag" style="background:var(--surface3);color:var(--faint)">sin exigencia</span>';
+
+    return '<tr>'
+      + '<td class="br-eje">' + EJE_NOM[f.eje] + tag + '</td>'
+      + '<td><div class="br-peso"><i style="width:' + Math.round(f.peso*46) + 'px"></i>'
+        + '<span class="br-num">' + f.peso.toFixed(2) + '</span></div></td>'
+      + '<td class="br-num">' + val + '</td>'
+      + '<td class="br-num">' + req + '</td>'
+      + '<td><div class="br-gap"><i style="width:' + Math.max(3, Math.round(gap*44)) + 'px;background:' + gCol + '"></i>'
+        + '<span class="br-num" style="color:' + gCol + '">' + gap.toFixed(2) + '</span></div></td>'
+      + '<td class="br-num" style="font-size:10.5px">' + f.confianza.toFixed(2) + '</td>'
+      + '</tr>';
+  }).join('');
+
+  return '<div class="seclbl">Brechas · fase 1</div>'
+    + '<div class="br-head">' + ctx + '</div>'
+    + '<div class="pf-c" style="padding:4px 14px 6px">'
+    + '<table class="br-tab"><tr>'
+      + '<th>Eje</th><th>Peso</th><th>Actual</th><th>Requerido</th><th>Brecha</th><th>Conf.</th>'
+    + '</tr>' + filas + '</table></div>'
+    + (b._fuentes ? '<details class="pf-diag" style="margin-top:8px">'
+        + '<summary style="cursor:pointer;color:var(--faint)">Qué leyó el motor</summary>'
+        + '<pre style="font-family:\'Space Mono\',monospace;font-size:10px;line-height:1.6;'
+          + 'white-space:pre-wrap;color:var(--muted);margin:7px 0 0">'
+        + esc(JSON.stringify(b._fuentes, null, 1)) + '</pre></details>' : '')
+    + '<div class="pf-diag">La brecha compara la capacidad que exige el objetivo con la capacidad actual modelada '
+      + '—mejor registro de la ventana, descontado por el tiempo transcurrido—. Incluye la amplificación por abandono. '
+      + 'Sin prescribir nada todavía.</div>';
+}
+
+/* ---------- Perfil fisiológico · fase 0 ---------- */
+
+// Por que se descarto cada tirada. "Sin stream utilizable" a secas no permitia
+// distinguir un reloj sin pulsometro de un limite mal puesto en el codigo.
+const DESCARTE = {
+  'sin-respuesta':       'Strava no devolvió stream',
+  'sin-pulso':           'sin pulsómetro',
+  'sin-velocidad':       'sin serie de velocidad',
+  'pocas-muestras':      'stream demasiado corto',
+  'pocos-pares-validos': 'demasiadas paradas o pulso fuera de rango',
+  'tercio-corto':        'tramo continuo insuficiente',
+  'eficiencia-nula':     'datos inconsistentes',
+};
+const EJE_NOM = {
+  base:'Base', umbral:'Umbral', vo2:'VO₂', velocidad:'Velocidad',
+  economia:'Economía', durabilidad:'Durabilidad', resistFatiga:'Resist. fatiga',
+};
+const CAT_COL = { buena:'var(--good)', aceptable:'var(--warn)', mala:'var(--danger)' };
+
+let perfilCache = {};
+
+function panelPerfil(){
+  const p = perfilCache[revUid];
+  const boton = '<button class="btn btn-sm btn-primary" id="pf-btn" onclick="medirPerfil()">'
+    + (p && p.perfil ? 'Volver a medir' : 'Medir perfil') + '</button>';
+
+  if(!p || !p.perfil){
+    return '<div class="seclbl">Perfil fisiológico · fase 0</div>'
+      + '<div class="pf-head"><div class="pf-note">Mide los siete ejes y reconstruye la memoria de adaptación sobre el histórico. Descarga los streams de las tiradas largas, así que tarda unos segundos.</div>' + boton + '</div>'
+      + '<div class="empty">Sin medir todavía.</div>';
+  }
+
+  const pf = p.perfil, mem = p.memoria || {};
+  const cards = Object.keys(EJE_NOM).map(function(k){
+    const e = pf.ejes[k] || {};
+    const cf = (pf.confianza || {})[k] || 0;
+    const m = mem[k] || {};
+    const sinDato = e.valor === null || e.valor === undefined;
+
+    // El color de la confianza avisa de golpe si el eje se está adivinando:
+    // un dato con confianza 0.5 no debe leerse igual que uno medido.
+    const cCol = cf >= 0.95 ? 'var(--good)' : cf >= 0.7 ? 'var(--warn)' : 'var(--danger)';
+    const vCol = e.categoria ? (CAT_COL[e.categoria] || 'var(--text)') : 'var(--text)';
+
+    const dias = m.diasDesdeUltimoEstimulo;
+    const memTxt = dias === null || dias === undefined
+      ? '<b style="color:var(--danger)">nunca</b> trabajado'
+      : '<b>' + dias + ' d</b> sin estímulo'
+        + (m.abandonado ? ' <span style="color:var(--danger);font-weight:700">· abandonado</span>' : '');
+
+    return '<div class="pf-c' + (sinDato ? ' off' : '') + '">'
+      + '<div class="pf-t">' + EJE_NOM[k] + '</div>'
+      + '<div class="pf-v" style="color:' + vCol + '">'
+        + (sinDato ? '—' : e.valor + (k === 'resistFatiga' ? '%' : '')) + '</div>'
+      + '<div class="pf-u">' + esc(e.unidad || '')
+        + (e.nota ? '<br>' + esc(e.nota) : '') + '</div>'
+      + '<div class="pf-conf">conf<div class="pf-bar"><i style="width:'
+        + Math.round(cf*100) + '%;background:' + cCol + '"></i></div>' + cf.toFixed(2) + '</div>'
+      + '<div class="pf-mem">' + memTxt
+        + (m.decaimiento != null ? '<br>decaimiento <b>' + Math.round(m.decaimiento*100) + '%</b>' : '')
+        + '</div>'
+      + '</div>';
+  }).join('');
+
+  const der = (pf.derivas || []).length
+    ? '<div class="pf-der">' + pf.derivas.map(function(d){
+        return '<span class="pf-d" style="background:var(--surface2);color:' + (CAT_COL[d.categoria]||'var(--text)') + '">'
+          + diaCorto(d.fecha) + ' · ' + d.desacople + '% · ' + d.min + '′</span>';
+      }).join('') + '</div>'
+    : '';
+
+  const g = pf.diagnostico || {};
+  const desc = g.descartes && Object.keys(g.descartes).length
+    ? Object.keys(g.descartes).map(function(k){
+        return (DESCARTE[k] || k) + ' ×' + g.descartes[k];
+      }).join(', ')
+    : null;
+
+  const diag = '<div class="pf-diag">' + (g.carreras||0) + ' carreras · ' + (g.conZonas||0)
+    + ' con zonas · ' + (g.largasAnalizadas||0) + ' de ' + (g.largasCandidatas != null ? g.largasCandidatas : '?')
+    + ' tiradas largas analizadas'
+    + ' · medido ' + diaCortoLocal(pf.at)
+    + (desc ? '<br><span style="color:var(--warn)">Descartadas: ' + esc(desc) + '</span>' : '')
+    + (g.clavesStream ? '<br><span style="color:var(--faint)">Stream recibido: '
+        + esc(g.clavesStream.join(', ')) + '</span>' : '')
+    + '</div>';
+
+  return '<div class="seclbl">Perfil fisiológico · fase 0</div>'
+    + '<div class="pf-head"><div class="pf-note">Solo medición: nada de esto prescribe todavía. La confianza baja marca los ejes que se están estimando, no midiendo.</div>' + boton + '</div>'
+    + '<div class="pf-grid">' + cards + '</div>' + der + diag;
+}
+
+window.medirPerfil = async function(){
+  const btn = document.getElementById('pf-btn');
+  if(btn){ btn.disabled = true; btn.textContent = 'Midiendo…'; }
+  try{
+    const r = await call('medirPerfilAtleta', { uid: revUid });
+    perfilCache[revUid] = { perfil: r.data.perfil, memoria: r.data.memoria };
+    pintarRevision();
+    try{
+      const rb = await call('brechasAtleta', { uid: revUid });
+      brechasCache[revUid] = rb.data;
+      pintarRevision();
+    }catch(e){ brechasCache[revUid] = { error: e.message || 'error' }; pintarRevision(); }
+    toast('Perfil medido.');
+  }catch(e){
+    if(btn){ btn.disabled = false; btn.textContent = 'Medir perfil'; }
+    toast('No se pudo medir: ' + (e.message || 'error'), true);
+  }
+};
+
 /* ---------- Revisión del atleta (vista de coach) ---------- */
 /**
  * Volumen por semana: prescrito contra ejecutado.
@@ -1519,7 +2218,11 @@ function graficaSemanas(sems){
         + (s.pKm > 0 ? '<div class="sem-b p" style="height:' + hp + 'px"></div>' : '')
         + '<div class="sem-b e' + cls + '" style="height:' + he + 'px"></div>'
       + '</div>'
-      + '<div class="sem-x"><b>' + Math.round(s.eKm) + '</b>' + fmtDia(s.ini) + '</div>'
+      + '<div class="sem-x">'
+        + (s.eKm > 0
+            ? '<b>' + Math.round(s.eKm) + '</b>'
+            : '<b style="color:var(--faint);font-weight:600">' + Math.round(s.pKm) + '</b>')
+        + fmtDia(s.ini) + '</div>'
       + '</div>';
   }).join('');
 
@@ -1686,6 +2389,28 @@ window.cargarRevision = async function(){
     const r = await call('adminAtletaDetalle', { uid: revUid, dias: revDias });
     revDatos = r.data;
     pintarRevision();
+    // El perfil ya medido se lee aparte y sin coste: leerPerfilAtleta no toca
+    // Strava. Si falla, la revision se queda como estaba.
+    try{
+      const rp = await call('leerPerfilAtleta', { uid: revUid });
+      if(rp.data && rp.data.perfil){
+        perfilCache[revUid] = { perfil: rp.data.perfil, memoria: rp.data.memoria };
+        pintarRevision();
+        try{
+          const rb = await call('brechasAtleta', { uid: revUid });
+          brechasCache[revUid] = rb.data;
+          pintarRevision();
+        }catch(e){ brechasCache[revUid] = { error: e.message || 'error' }; pintarRevision(); }
+        // La sombra ya calculada se lee sin recomputar: leerSombra no toca nada.
+        try{
+          const rs = await call('leerSombra', { uid: revUid });
+          if(rs.data && rs.data.decision){
+            sombraCache[revUid] = Object.assign({ ok: true }, rs.data.decision);
+            pintarRevision();
+          }
+        }catch(e){ /* sin sombra todavia */ }
+      }
+    }catch(e){ /* sin perfil todavia */ }
   }catch(e){
     document.getElementById('rev-in').innerHTML = cabeceraRev()
       + '<div class="empty" style="margin-top:40px">No se pudo cargar: '
@@ -1696,6 +2421,16 @@ window.cargarRevision = async function(){
 };
 
 function pintarRevision(){
+  // Sin esto, cada recálculo devolvía al coach al principio de la ficha y
+  // había que volver a bajar hasta donde estaba mirando. Se restauran los dos
+  // posibles: la ventana y el overlay, que tiene su propio desplazamiento.
+  const _rev = document.getElementById('rev');
+  const _sy = window.scrollY, _sr = _rev ? _rev.scrollTop : 0;
+  requestAnimationFrame(function(){
+    if(_rev && _sr) _rev.scrollTop = _sr;
+    if(_sy) window.scrollTo(0, _sy);
+  });
+
   const d = revDatos, a = d.atleta, g = d.diagnostico;
   const hoy = new Date().toISOString().slice(0,10);
 
@@ -1787,8 +2522,8 @@ function pintarRevision(){
       : [e.pMin ? '<b>' + e.pMin + '</b> min' : null,
          e.pZona ? 'Z' + String(e.pZona).replace(/[^0-9]/g,'') : null,
          e.pTss != null ? e.pTss + ' TSS' : null].filter(Boolean).join(' · ')
-        + (e.pEstructura ? '<small style="display:block;color:var(--faint);font-size:10.5px;margin-top:2px">'
-            + esc(String(e.pEstructura).slice(0,58)) + '</small>' : '');
+        + (textoEstructura(e.pEstructura) ? '<small style="display:block;color:var(--faint);font-size:10.5px;margin-top:2px">'
+            + esc(textoEstructura(e.pEstructura).slice(0,58)) + '</small>' : '');
 
     const ejec = e.estado === 'ejecutada'
       ? [e.eMin ? '<b>' + e.eMin + '</b> min' : null,
@@ -1846,53 +2581,9 @@ function pintarRevision(){
       + '</div>'
     : '';
 
-  /* --- Estado del ETP: el diagnostico epistemico del motor sobre su umbral --- */
-  const dxEtp = estadoETP(a);
-
   document.getElementById('rev-in').innerHTML =
-    cab + señales + resumen + tray + semanal + cond + fam + entrenos + dxEtp + etp;
+    cab + señales + resumen + tray + semanal + cond + panelPerfil() + panelBrechas() + panelSombra() + panelProyeccion() + panelZonas() + fam + entrenos + etp;
   document.getElementById('rev').scrollTop = 0;
-}
-
-function estadoETP(a){
-  const dx = a.diagnosticoETP;
-  if (!dx || dx.etpSegPorKm == null) return '';  // sin ETP no se inventa nada
-
-  const nivel = dx.estrategiaNivel;
-  const conf = dx.evidenceConfidence;
-  const pct = conf != null ? Math.round(conf * 100) : null;
-
-  // Estrellas de confianza (5 = maxima). Reusa la escala del atleta.
-  const nEst = pct == null ? 0 : Math.max(0, Math.min(5, Math.round(pct / 20)));
-  const estrellas = '★★★★★'.slice(0, nEst) + '☆☆☆☆☆'.slice(0, 5 - nEst);
-
-  // Veredicto por nivel (los 4 reales de estrategiaPrescripcion).
-  const VER = {
-    1: { txt: 'Prescribe por ritmo con confianza.', col: 'var(--good)' },
-    2: { txt: 'Ritmo + esfuerzo percibido; confianza media.', col: 'var(--muted)' },
-    3: { txt: 'Baja confianza en el ritmo: prescribe por FC y esfuerzo.', col: 'var(--info)' },
-    4: { txt: 'Sesgo de infraestimacion: dejo de usar el ritmo y prioriza recalibrar con un test.', col: 'var(--danger)' },
-  };
-  const v = VER[nivel] || { txt: 'Estado del ritmo sin clasificar.', col: 'var(--muted)' };
-
-  // Banderas completas (viven en incertidumbre, no en el diagnostico).
-  const bras = (a.banderasETP || []).map(function(b){
-    const col = b.direccion === 'infraestima' ? 'var(--danger)'
-              : b.direccion === 'sobreestima' ? 'var(--info)'
-              : 'var(--faint)';
-    return '<div class="dr-item" style="align-items:flex-start">'
-      + '<span style="color:' + col + ';flex-shrink:0">●</span>'
-      + '<span style="line-height:1.5">' + esc(b.mensaje || b.tipo || '') + '</span></div>';
-  }).join('');
-
-  return '<div class="seclbl">Estado del ETP</div>'
-    + '<div class="dr-item" style="justify-content:space-between">'
-    +   '<b>' + mmss(dx.etpSegPorKm) + '/km</b>'
-    +   '<span style="color:var(--gold,#e6b800)">' + estrellas
-    +     (pct != null ? ' <span style="color:var(--faint)">' + pct + '%</span>' : '') + '</span>'
-    + '</div>'
-    + '<div class="dr-item" style="color:' + v.col + ';line-height:1.5">' + esc(v.txt) + '</div>'
-    + (bras ? '<div class="dr-list" style="margin-top:6px">' + bras + '</div>' : '');
 }
 
 function cel(v, l, col){

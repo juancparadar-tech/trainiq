@@ -76,15 +76,21 @@ function parsePaso(txt: string, tipoPorDefecto: PasoParsed["tipo"] = "trabajo"):
     tipo = FASES[toks[0].toLowerCase()];
     toks.shift();
   }
-  if (toks.length < 2) return null;
+  if (toks.length < 1) return null;
   const med = medida(toks[0]);
   if (!med) return null;
+  // Calentamiento/enfriamiento/recuperación PUEDEN ir sin ritmo (trote suave por sensación).
+  // El trabajo NO: ahí el ritmo es la prescripción.
+  const fasesSuaves = tipo === "calentamiento" || tipo === "enfriamiento" || tipo === "recuperacion";
+  if (toks.length < 2) {
+    return fasesSuaves ? { tipo, ...med } : null;
+  }
   // ¿zona de FC? "3km z4" -> controlador HR
   const z = zona(toks[1]);
   if (z) return { tipo, ...med, controlador: "hr", zonaHR: z };
   // ¿ritmo (único o rango)? "16km 6:40" o "5km 6:30-6:40"
   const pc = pace(toks[1]);
-  if (!pc) return null;
+  if (!pc) return fasesSuaves ? { tipo, ...med } : null;
   return { tipo, ...med, paceMinSegKm: pc.min, ...(pc.max != null ? { paceMaxSegKm: pc.max } : {}) };
 }
 

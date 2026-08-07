@@ -1,0 +1,965 @@
+/**
+ * CATÁLOGO DE SESIONES — de una dosis a un entreno de verdad
+ * ---------------------------------------------------------------------------
+ * El motor dice «eje umbral, 35 minutos». Este módulo decide si eso son
+ * 2 × 15', 4 × 8' o un tempo continuo de 30', y escribe la estructura con sus
+ * ritmos. Es la pieza que separa un plan correcto de un plan que parece escrito
+ * por alguien.
+ *
+ * TRES DECISIONES DE DISEÑO
+ *
+ * 1. Las plantillas NO llevan minutos fijos. Reciben la dosis del motor y se
+ *    construyen alrededor de ella. Una plantilla con «4 × 8'» escrito a mano
+ *    obligaría al motor a redondear su decisión a lo que hay en el catálogo, y
+ *    entonces manda el catálogo y no la fisiología.
+ *
+ * 2. Los ritmos se expresan como zona, no como segundos por kilómetro. El
+ *    cálculo de ritmos ya existe en el planner a partir del ETP; duplicarlo
+ *    aquí garantizaría que los dos se separen con el tiempo.
+ *
+ * 3. La elección entre plantillas que sirven igual la decide, por este orden:
+ *    lo que NO se hizo hace poco, el momento del ciclo y el readiness. Repetir
+ *    la misma sesión cada semana es lo que hace que un plan se sienta
+ *    automático aunque los números sean correctos.
+ *
+ * Ubicación: functions/src/catalogo.ts
+ */
+
+import { Eje } from "./perfil";
+
+export interface Paso {
+  tipo: "calentamiento" | "principal" | "recuperacion" | "enfriamiento";
+  min: number;
+  zona: 1 | 2 | 3 | 4 | 5;
+  /** Repeticiones del bloque. Solo en pasos principales con recuperación. */
+  reps?: number;
+  /** Minutos de trote suave entre repeticiones. */
+  recuperacionMin?: number;
+  nota?: string;
+}
+
+export interface Plantilla {
+  id: string;
+  eje: Eje;
+  nombre: string;
+  /** Cómo se le explica al atleta en una línea. */
+  intencion: string;
+  estimulo: number;      // 0–10
+  coste: number;         // 0–10, fatiga residual
+  persistencia: number;  // 0–10, cuánto dura el efecto
+  /** 0–10 · cuánta evidencia produce sobre el eje. Por defecto, poca. */
+  observacion?: number;
+  dosisMin: number;      // minutos del eje que puede expresar
+  dosisMax: number;
+  /** Solo a partir de este momento del ciclo (0–1). */
+  desdeProgreso?: number;
+  /** No usar por encima de este progreso. */
+  hastaProgreso?: number;
+  construir: (dosis: number, ctx: Contexto) => Paso[];
+}
+
+export interface Contexto {
+  progreso: number;            // 0–1 del ciclo
+  enTaper: boolean;
+  readiness: number;           // TSB
+  ritmoObjetivoSeg?: number | null;
+  /** Ids de plantilla usados en las últimas tres semanas, del más reciente al más antiguo. */
+  recientes: string[];
+  /**
+   * Firmas de ESTRUCTURA de esas mismas sesiones, en el mismo orden.
+   * Ver `firmaEstructura`: es lo que de verdad se penaliza.
+   */
+  estructurasRecientes?: string[];
+  /** 21K, 10K, 42K, 5K o BASE. Decide la preferencia entre variantes de cuesta. */
+  evento?: string;
+  /** Minutos máximos que el atleta tiene ese día, calentamiento incluido. */
+  maxMinSesion?: number;
+  /** Perfil del atleta: gobierna cuánta recuperación necesita entre bloques. */
+  perfil?: string;
+}
+
+/**
+ * Firma de una sesión: repeticiones × minutos × zona de sus pasos principales.
+ *
+ * Penalizar por id de plantilla castigaba una progresión legítima: 2×8 → 3×8 →
+ * 2×12 es el mismo «tempo partido» tres semanas seguidas, pero es exactamente
+ * lo que un entrenador hace para progresar una carga. Lo que aburre y no
+ * progresa es repetir la MISMA estructura, y eso es lo que ahora se mide.
+ */
+export function firmaEstructura(pasos: Paso[]): string {
+  return pasos
+    .filter((p) => p.tipo === "principal")
+    .map((p) => (p.reps || 1) + "x" + p.min + "z" + p.zona)
+    .join("+");
+}
+
+
+/**
+ * Escoge una forma de pirámide entre varias válidas, según la semana.
+ *
+ * Todas reparten la misma dosis; lo que cambia es cómo. Que el motor alterne
+ * 3-5-7-5-3 con 4-6-8-6-4 es lo que separa construir de copiar una receta. La
+ * elección es determinista: la misma semana da siempre la misma forma, así el
+ * plan no cambia al recargar.
+ */
+function formaPiramide(ctx: Contexto): number[] {
+  const FORMAS = [[3,5,7,5,3], [4,6,8,6,4], [5,6,8,6,5], [3,6,8,6,3], [4,5,7,5,4]];
+  return FORMAS[Math.round((ctx.progreso || 0) * 40) % FORMAS.length];
+}
+
+/** Lo mismo para la escalera de VO₂: sube y baja, pero no siempre igual. */
+function formaEscalera(ctx: Contexto): number[] {
+  const FORMAS = [[1,2,3,2,1], [1,2,3,3,2], [2,3,4,3,2], [1,3,4,3,1]];
+  return FORMAS[Math.round((ctx.progreso || 0) * 40) % FORMAS.length];
+}
+
+/** Nivel del atleta a factor de recuperación: menos nivel, más descanso. */
+const REC_POR_NIVEL: Record<string, number> = {
+  muyPrincipiante: 1.4,
+  principiante: 1.2,
+  intermedio: 1.0,
+  avanzado: 0.85,
+  altoRendimiento: 0.7,
+};
+
+/**
+ * Recuperación ajustada al atleta, redondeada a medio minuto para que sea
+ * legible en el reloj.
+ */
+function rec(base: number, ctx: Contexto): number {
+  const f = REC_POR_NIVEL[ctx.perfil || "intermedio"] ?? 1;
+  return Math.max(0.5, Math.round(base * f * 2) / 2);
+}
+
+/**
+ * Calentamiento variable.
+ *
+ * El mínimo lo marca la intensidad de la sesión —a Z5 no se entra en frío— y
+ * dentro de ese mínimo se varía unos minutos según la semana, para que dos
+ * sesiones iguales no lo sean del todo. La variación es determinista: la misma
+ * semana produce siempre el mismo calentamiento.
+ */
+function calVar(zonaMax: number, ctx: Contexto): Paso {
+  const base = zonaMax >= 5 ? 16 : zonaMax >= 4 ? 13 : zonaMax >= 3 ? 11 : 8;
+  // La semana del ciclo, no el porcentaje: el progreso avanza en saltos de
+  // 1/n y multiplicarlo por 100 daba siempre el mismo resto.
+  const semana = Math.round((ctx.progreso || 0) * 40);
+  const delta = [0, 2, -1, 3, 1, -2, 2][semana % 7];
+  return { tipo: "calentamiento", min: Math.max(6, base + delta), zona: 2 };
+}
+
+const cal = (min: number): Paso =>
+  ({ tipo: "calentamiento", min, zona: 2 });
+const enf = (min: number): Paso =>
+  ({ tipo: "enfriamiento", min, zona: 1 });
+
+/** Reparte una dosis en repeticiones de tamaño razonable, sin decimales feos. */
+function repartir(dosis: number, minBloque: number, maxBloque: number): { reps: number; min: number } {
+  // Se busca el número de repeticiones que deja el bloque más cerca del centro
+  // del rango: 35' en bloques de 6 a 15 sale 3 × 12 y no 5 × 7.
+  const centro = (minBloque + maxBloque) / 2;
+  let mejor = { reps: 1, min: dosis, error: Infinity };
+  for (let reps = 1; reps <= 10; reps++) {
+    const min = Math.round(dosis / reps);
+    if (min < minBloque || min > maxBloque) continue;
+    const error = Math.abs(min - centro);
+    if (error < mejor.error) mejor = { reps, min, error };
+  }
+  if (mejor.error === Infinity) {
+    const reps = Math.max(1, Math.round(dosis / centro));
+    return { reps, min: Math.round(dosis / reps) };
+  }
+  return { reps: mejor.reps, min: mejor.min };
+}
+
+/* ------------------------------------------------------------------ *
+ * Plantillas
+ * ------------------------------------------------------------------ */
+
+export const CATALOGO: Plantilla[] = [
+  /* --- Umbral --- */
+  {
+    id: "tempo-continuo",
+    eje: "umbral",
+    nombre: "Tempo continuo",
+    intencion: "sostener el esfuerzo sin romperte, que es de lo que va una media",
+    estimulo: 8, coste: 5, persistencia: 4, observacion: 7,
+    dosisMin: 15, dosisMax: 40,
+    construir: (d) => {
+      // Por encima de la media hora, un bloque único se hace mentalmente muy
+      // largo y el atleta afloja. Se parte en dos con una recuperación mínima:
+      // el estímulo fisiológico es el mismo y la sesión se completa entera.
+      if (d > 32) {
+        const min = Math.round(d / 2);
+        return [cal(15),
+          { tipo: "principal", min, zona: 3, reps: 2, recuperacionMin: 2 },
+          enf(10)];
+      }
+      return [cal(15), { tipo: "principal", min: d, zona: 3 }, enf(10)];
+    },
+  },
+  {
+    id: "tempo-partido",
+    eje: "umbral",
+    nombre: "Tempo partido",
+    intencion: "acumular tiempo en umbral con menos desgaste que de una tirada",
+    estimulo: 8, coste: 4, persistencia: 4, observacion: 5,
+    dosisMin: 20, dosisMax: 45,
+    construir: (d, ctx) => {
+      const { reps, min } = repartir(d, 8, 15);
+      // La recuperación crece con el bloque: 3' tras uno de 9' es holgado y
+      // tras uno de 18' se queda corto. Un valor fijo convierte la misma
+      // plantilla en dos sesiones muy distintas según la dosis.
+      const r = min <= 10 ? 2 : min <= 15 ? 3 : 4;
+      return [calVar(4, ctx),
+        { tipo: "principal", min, zona: 4, reps, recuperacionMin: rec(r, ctx) },
+        enf(10)];
+    },
+  },
+  {
+    id: "cruise",
+    eje: "umbral",
+    nombre: "Intervalos de crucero",
+    intencion: "tocar el umbral varias veces con recuperaciones muy cortas",
+    estimulo: 9, coste: 6, persistencia: 4, observacion: 6,
+    dosisMin: 18, dosisMax: 40,
+    construir: (d, ctx) => {
+      const { reps, min } = repartir(d, 4, 8);
+      // Un cuarto del bloque: lo que mantiene el carácter de «crucero» —poca
+      // recuperación— sin que un bloque de 8' se recupere igual que uno de 4'.
+      const r = Math.round(min * 0.25 * 2) / 2;
+      return [calVar(4, ctx),
+        { tipo: "principal", min, zona: 4, reps, recuperacionMin: rec(Math.max(1, r), ctx) },
+        enf(10)];
+    },
+  },
+  {
+    id: "progresivo",
+    eje: "base",
+    nombre: "Rodaje progresivo",
+    intencion: "terminar más rápido de lo que empezaste, como el día de la carrera",
+    estimulo: 7, coste: 4, persistencia: 4, observacion: 4,
+    dosisMin: 12, dosisMax: 30,
+    desdeProgreso: 0.5,
+    construir: (d) => [cal(10),
+      { tipo: "principal", min: Math.round(d * 0.6), zona: 2 },
+      { tipo: "principal", min: Math.round(d * 0.4), zona: 3, nota: "subiendo al final" },
+      enf(8)],
+  },
+
+  {
+    id: "ritmo-objetivo",
+    eje: "umbral",
+    nombre: "Bloques a ritmo objetivo",
+    intencion: "aprender a qué se siente el ritmo con el que quieres cruzar la meta",
+    estimulo: 9, coste: 6, persistencia: 6, observacion: 7,
+    dosisMin: 20, dosisMax: 50,
+    desdeProgreso: 0.35,
+    construir: (d, ctx) => {
+      const { reps, min } = repartir(d, 10, 20);
+      return [cal(15),
+        { tipo: "principal", min, zona: 3, reps, recuperacionMin: 3,
+          nota: ctx.ritmoObjetivoSeg
+            ? "exactamente a ritmo de carrera, ni un segundo más rápido"
+            : "a ritmo de carrera" },
+        enf(10)];
+    },
+  },
+
+  /* --- VO₂ --- */
+  {
+    id: "vo2-fraccionado",
+    eje: "vo2",
+    nombre: "Intervalos fraccionados",
+    intencion: "mucho tiempo cerca del techo aeróbico sin acumular lactato",
+    estimulo: 9, coste: 6, persistencia: 3, observacion: 4,
+    dosisMin: 8, dosisMax: 20,
+    construir: (d, ctx) => {
+      // Bloques de 30 s con 30 s de trote: el pulso apenas baja entre
+      // repeticiones, así que se acumula tiempo alto con poca fatiga.
+      const reps = Math.max(10, Math.round(d / 0.5));
+      return [calVar(5, ctx),
+        { tipo: "principal", min: 0.5, zona: 5, reps, recuperacionMin: 0.5,
+          nota: "30 s fuerte, 30 s trotando, sin parar" },
+        enf(12)];
+    },
+  },
+  {
+    id: "fartlek",
+    eje: "vo2",
+    nombre: "Fartlek estructurado",
+    intencion: "trabajo duro con la cabeza más ligera que en una pista",
+    estimulo: 8, coste: 6, persistencia: 3, observacion: 3,
+    dosisMin: 6, dosisMax: 20,
+    hastaProgreso: 0.75,
+    construir: (d, ctx) => {
+      const { reps, min } = repartir(d, 1, 3);
+      return [calVar(5, ctx),
+        { tipo: "principal", min, zona: 5, reps, recuperacionMin: min,
+          nota: "por sensación, sin mirar el reloj a cada paso" },
+        enf(10)];
+    },
+  },
+  {
+    id: "vo2-largos",
+    eje: "vo2",
+    nombre: "Intervalos largos",
+    intencion: "subir el techo aeróbico con repeticiones de tres a cinco minutos",
+    estimulo: 10, coste: 9, persistencia: 3, observacion: 8,
+    dosisMin: 8, dosisMax: 24,
+    construir: (d, ctx) => {
+      const { reps, min } = repartir(d, 3, 5);
+      return [calVar(5, ctx),
+        { tipo: "principal", min, zona: 5, reps, recuperacionMin: rec(Math.max(2, min - 1), ctx) },
+        enf(12)];
+    },
+  },
+  {
+    id: "vo2-cortos",
+    eje: "vo2",
+    nombre: "Intervalos cortos",
+    intencion: "mismo estímulo con menos fatiga acumulada",
+    estimulo: 9, coste: 7, persistencia: 3, observacion: 5,
+    dosisMin: 6, dosisMax: 18,
+    construir: (d, ctx) => {
+      const { reps, min } = repartir(d, 1, 2);
+      return [calVar(5, ctx),
+        { tipo: "principal", min, zona: 5, reps, recuperacionMin: 1 },
+        enf(12)];
+    },
+  },
+
+  /* --- Base --- */
+  {
+    id: "rodaje",
+    eje: "base",
+    nombre: "Rodaje fácil",
+    intencion: "construir motor sin dejar fatiga",
+    estimulo: 3, coste: 2, persistencia: 5, observacion: 2,
+    dosisMin: 25, dosisMax: 90,
+    construir: (d) => [cal(8), { tipo: "principal", min: d, zona: 2 }, enf(5)],
+  },
+  {
+    id: "rodaje-strides",
+    eje: "base",
+    nombre: "Rodaje con progresiones",
+    intencion: "rodar fácil y recordarle a las piernas cómo se corre rápido",
+    estimulo: 4, coste: 2, persistencia: 5, observacion: 3,
+    dosisMin: 30, dosisMax: 80,
+    construir: (d) => [
+      cal(8),
+      { tipo: "principal", min: d, zona: 2 },
+      { tipo: "principal", min: 1, zona: 5, reps: 5, recuperacionMin: 1,
+        nota: "progresiones de 20 s, sin forzar" },
+      enf(5),
+    ],
+  },
+
+  /* --- Durabilidad --- */
+  {
+    id: "larga",
+    eje: "durabilidad",
+    nombre: "Tirada larga",
+    intencion: "enseñarle al cuerpo a sostener el tiempo que dura tu carrera",
+    estimulo: 9, coste: 8, persistencia: 8, observacion: 8,
+    dosisMin: 60, dosisMax: 165,
+    construir: (d) => [cal(10), { tipo: "principal", min: d, zona: 2 }, enf(8)],
+  },
+
+  {
+    id: "larga-progresiva",
+    eje: "durabilidad",
+    nombre: "Tirada progresiva",
+    intencion: "acabar la tirada más rápido de lo que la empezaste",
+    estimulo: 9, coste: 7, persistencia: 8, observacion: 8,
+    dosisMin: 70, dosisMax: 150,
+    desdeProgreso: 0.3,
+    construir: (d) => [
+      cal(8),
+      { tipo: "principal", min: Math.round(d * 0.3), zona: 2, nota: "muy suave, sin prisa" },
+      { tipo: "principal", min: Math.round(d * 0.4), zona: 2, nota: "un punto por encima" },
+      { tipo: "principal", min: Math.round(d * 0.3), zona: 3, nota: "cómodo pero exigente" },
+      enf(8),
+    ],
+  },
+
+  /* --- Resistencia a la fatiga --- */
+  {
+    id: "larga-con-ritmo",
+    eje: "resistFatiga",
+    nombre: "Larga con bloques a ritmo",
+    intencion: "correr a ritmo objetivo cuando ya llevas piernas cansadas",
+    estimulo: 9, coste: 8, persistencia: 5, observacion: 9,
+    dosisMin: 15, dosisMax: 45,
+    desdeProgreso: 0.35,
+    construir: (d, ctx) => {
+      const { reps, min } = repartir(d, 8, 20);
+      return [
+        cal(10),
+        { tipo: "principal", min: 45, zona: 2, nota: "primera parte tranquila" },
+        { tipo: "principal", min, zona: 3, reps, recuperacionMin: 5,
+          nota: ctx.ritmoObjetivoSeg ? "a ritmo de carrera" : undefined },
+        enf(10),
+      ];
+    },
+  },
+  {
+    id: "larga-final-fuerte",
+    eje: "resistFatiga",
+    nombre: "Larga con final fuerte",
+    intencion: "acabar la tirada apretando, que es donde se decide la carrera",
+    estimulo: 9, coste: 8, persistencia: 5, observacion: 7,
+    dosisMin: 12, dosisMax: 30,
+    desdeProgreso: 0.5,
+    construir: (d) => [
+      cal(10),
+      { tipo: "principal", min: 55, zona: 2 },
+      { tipo: "principal", min: d, zona: 3, nota: "sin bajar el ritmo hasta el final" },
+      enf(8),
+    ],
+  },
+
+  /* --- Velocidad --- */
+  {
+    id: "strides",
+    eje: "velocidad",
+    nombre: "Progresiones",
+    intencion: "mantener la coordinación, sin que cueste recuperación",
+    estimulo: 3, coste: 1, persistencia: 3, observacion: 3,
+    dosisMin: 0.5, dosisMax: 3,
+    construir: (d) => [
+      { tipo: "principal", min: 0.33, zona: 5,
+        reps: Math.max(4, Math.round(d / 0.33)), recuperacionMin: 1,
+        nota: "20 s en progresión, recuperando andando" },
+    ],
+  },
+  {
+    id: "series-cortas",
+    eje: "velocidad",
+    nombre: "Series cortas",
+    intencion: "trabajar la velocidad pura y el reclutamiento",
+    estimulo: 8, coste: 6, persistencia: 3, observacion: 8,
+    dosisMin: 3, dosisMax: 12,
+    hastaProgreso: 0.75,
+    construir: (d, ctx) => {
+      const { reps, min } = repartir(d, 0.5, 1.5);
+      return [calVar(5, ctx),
+        { tipo: "principal", min, zona: 5, reps, recuperacionMin: 2 },
+        enf(10)];
+    },
+  },
+
+  /* --- Economía --- */
+  {
+    id: "fuerza",
+    eje: "economia",
+    nombre: "Fuerza específica",
+    intencion: "gastar menos energía al mismo ritmo",
+    estimulo: 6, coste: 3, persistencia: 7, observacion: 1,
+    dosisMin: 1, dosisMax: 1,
+    construir: () => [
+      { tipo: "principal", min: 40, zona: 1,
+        nota: "sentadilla, peso muerto, zancada y core — fuera de la carrera" },
+    ],
+  },
+  /* --- Cuestas: no son una sesión, son una familia --- */
+  {
+    id: "cuestas-cortas",
+    eje: "velocidad",
+    nombre: "Cuestas cortas",
+    intencion: "potencia y técnica, sin dejarte fatiga metabólica",
+    estimulo: 7, coste: 2, persistencia: 5, observacion: 5,
+    dosisMin: 1, dosisMax: 4,
+    construir: (d) => {
+      // 10-15 s a tope con recuperación caminando completa. El coste es bajo
+      // pese al esfuerzo máximo porque no hay acumulación de lactato: por eso
+      // caben incluso antes de un rodaje fácil.
+      const reps = Math.max(8, Math.min(12, Math.round(d / 0.21)));
+      return [cal(15),
+        { tipo: "principal", min: 0.21, zona: 5, reps, recuperacionMin: 2,
+          nota: "12 s al 8 % a tope, recuperando caminando del todo" },
+        enf(10)];
+    },
+  },
+  {
+    id: "cuestas-medias",
+    eje: "economia",
+    nombre: "Cuestas medias",
+    intencion: "fuerza específica aplicada a la zancada, sin ir al gimnasio",
+    estimulo: 7, coste: 5, persistencia: 6, observacion: 3,
+    dosisMin: 1, dosisMax: 1,
+    construir: () => [cal(15),
+      { tipo: "principal", min: 0.75, zona: 5, reps: 8, recuperacionMin: 2,
+        nota: "45 s al 6 %, bajando trotando suave" },
+      enf(10)],
+  },
+  {
+    id: "cuestas-largas",
+    eje: "vo2",
+    nombre: "Cuestas largas",
+    intencion: "el estímulo del VO₂ con menos impacto en las piernas",
+    estimulo: 10, coste: 8, persistencia: 4, observacion: 6,
+    dosisMin: 9, dosisMax: 21,
+    construir: (d, ctx) => {
+      const { reps, min } = repartir(d, 2.5, 4);
+      return [calVar(5, ctx),
+        { tipo: "principal", min, zona: 5, reps, recuperacionMin: min,
+          nota: "en cuesta al 4-5 %, recuperando en la bajada" },
+        enf(12)];
+    },
+  },
+  /* --- Fondos: de dos opciones a siete --- */
+  {
+    id: "larga-negativa",
+    eje: "durabilidad",
+    nombre: "Tirada negativa",
+    intencion: "correr la segunda mitad más rápido que la primera",
+    estimulo: 9, coste: 7, persistencia: 8, observacion: 7,
+    dosisMin: 70, dosisMax: 150,
+    desdeProgreso: 0.25,
+    construir: (d) => [
+      cal(10),
+      { tipo: "principal", min: Math.round(d * 0.5), zona: 2, nota: "sin mirar el reloj" },
+      { tipo: "principal", min: Math.round(d * 0.5), zona: 2,
+        nota: "un poco más rápido que la primera mitad, sin forzar" },
+      enf(8),
+    ],
+  },
+  {
+    id: "larga-ondulada",
+    eje: "durabilidad",
+    nombre: "Tirada ondulada",
+    intencion: "cambiar de ritmo sin parar, como en una carrera de verdad",
+    estimulo: 9, coste: 8, persistencia: 7, observacion: 6,
+    dosisMin: 75, dosisMax: 150,
+    desdeProgreso: 0.35,
+    construir: (d) => {
+      // Bloques alternos de seis minutos: la ondulación enseña a recuperar en
+      // movimiento, que es lo que pasa en cualquier carrera con desnivel.
+      const reps = Math.max(3, Math.min(8, Math.round((d * 0.45) / 12)));
+      return [
+        cal(10),
+        { tipo: "principal", min: Math.round(d * 0.35), zona: 2 },
+        { tipo: "principal", min: 6, zona: 3, reps, recuperacionMin: 6,
+          nota: "6′ algo más fuerte, 6′ suave, sin parar" },
+        { tipo: "principal", min: Math.round(d * 0.15), zona: 2 },
+        enf(8),
+      ];
+    },
+  },
+  {
+    id: "larga-ritmo-carrera",
+    eje: "resistFatiga",
+    nombre: "Tirada a ritmo de carrera",
+    intencion: "pasar tiempo largo exactamente al ritmo con el que vas a competir",
+    estimulo: 10, coste: 9, persistencia: 6, observacion: 9,
+    dosisMin: 20, dosisMax: 60,
+    desdeProgreso: 0.5,
+    construir: (d) => [
+      cal(12),
+      { tipo: "principal", min: 30, zona: 2, nota: "entrar en calor de verdad" },
+      { tipo: "principal", min: d, zona: 3, nota: "a ritmo objetivo, sin acelerar" },
+      { tipo: "principal", min: 12, zona: 2 },
+      enf(8),
+    ],
+  },
+  {
+    id: "larga-escalonada",
+    eje: "durabilidad",
+    nombre: "Tirada escalonada",
+    intencion: "subir de ritmo por tramos hasta acabar fuerte",
+    estimulo: 9, coste: 8, persistencia: 8, observacion: 7,
+    dosisMin: 80, dosisMax: 150,
+    desdeProgreso: 0.4,
+    construir: (d) => [
+      cal(10),
+      { tipo: "principal", min: Math.round(d * 0.4), zona: 2, nota: "muy suave" },
+      { tipo: "principal", min: Math.round(d * 0.35), zona: 2, nota: "un punto arriba" },
+      { tipo: "principal", min: Math.round(d * 0.25), zona: 3, nota: "el último tramo, firme" },
+      enf(8),
+    ],
+  },
+
+  /* --- Calidad: más formas de acumular umbral y VO₂ --- */
+  {
+    id: "tempo-piramide",
+    eje: "umbral",
+    nombre: "Pirámide de umbral",
+    intencion: "subir y bajar la duración de los bloques sin perder el ritmo",
+    estimulo: 9, coste: 5, persistencia: 4, observacion: 6,
+    dosisMin: 24, dosisMax: 42,
+    desdeProgreso: 0.2,
+    construir: (d, ctx) => {
+      const f = formaPiramide(ctx);
+      const u = Math.max(1, d / f.reduce((a, b) => a + b, 0));
+      return [calVar(4, ctx),
+        ...f.map((k, i) => ({
+          tipo: "principal" as const, min: Math.round(k * u), zona: 4 as const,
+          ...(i < f.length - 1 ? { recuperacionMin: rec(2, ctx) } : {}),
+        })),
+        enf(10)];
+    },
+  },
+  {
+    id: "tempo-final-fuerte",
+    eje: "umbral",
+    nombre: "Tempo con final fuerte",
+    intencion: "acabar el bloque más rápido de lo que lo empezaste",
+    estimulo: 9, coste: 6, persistencia: 4, observacion: 6,
+    dosisMin: 18, dosisMax: 36,
+    desdeProgreso: 0.3,
+    construir: (d) => [cal(15),
+      { tipo: "principal", min: Math.round(d * 0.7), zona: 3 },
+      { tipo: "principal", min: Math.round(d * 0.3), zona: 4, nota: "los últimos minutos, apretando" },
+      enf(10)],
+  },
+  {
+    id: "alternos",
+    eje: "umbral",
+    nombre: "Alternos",
+    intencion: "alternar dos ritmos sin descanso, como una carrera con curvas",
+    estimulo: 9, coste: 6, persistencia: 4, observacion: 6,
+    dosisMin: 20, dosisMax: 40,
+    desdeProgreso: 0.25,
+    construir: (d, ctx) => {
+      const reps = Math.max(4, Math.min(10, Math.round(d / 4)));
+      return [cal(15),
+        { tipo: "principal", min: 2, zona: 4, reps, recuperacionMin: 2,
+          nota: "2′ fuerte, 2′ cómodo, sin parar" },
+        enf(10)];
+    },
+  },
+  {
+    id: "vo2-escalera",
+    eje: "vo2",
+    nombre: "Escalera",
+    intencion: "repeticiones que crecen y decrecen, para no acomodarse",
+    estimulo: 10, coste: 8, persistencia: 3, observacion: 7,
+    dosisMin: 9, dosisMax: 21,
+    construir: (d, ctx) => {
+      // La forma la elige el motor entre varias válidas: dos semanas con la
+      // misma dosis no deben dar la misma sesión.
+      const f = formaEscalera(ctx);
+      const total = f.reduce((a, b) => a + b, 0);
+      const u = Math.max(0.5, d / total);
+      return [calVar(5, ctx),
+        ...f.map((k, i) => ({
+          tipo: "principal" as const, min: Math.round(k * u * 2) / 2, zona: 5 as const,
+          // La recuperación crece con el bloque: tras 4 min no basta lo mismo
+          // que tras 1.
+          ...(i < f.length - 1 ? { recuperacionMin: rec(k * u, ctx) } : {}),
+        })),
+        enf(12)];
+    },
+  },
+
+  /* --- Fáciles: que un rodaje no sea siempre el mismo rodaje --- */
+  {
+    id: "rodaje-suave",
+    eje: "base",
+    nombre: "Rodaje suave",
+    intencion: "correr sin exigencia, que el cuerpo asimile lo hecho",
+    estimulo: 3, coste: 1, persistencia: 5, observacion: 2,
+    dosisMin: 20, dosisMax: 70,
+    construir: (d) => [cal(6), { tipo: "principal", min: d, zona: 1,
+      nota: "muy suave, deberías poder hablar sin esfuerzo" }, enf(5)],
+  },
+  {
+    id: "rodaje-cadencia",
+    eje: "base",
+    nombre: "Rodaje con cadencia",
+    intencion: "rodar fácil cuidando la técnica de zancada",
+    estimulo: 4, coste: 2, persistencia: 6, observacion: 3,
+    dosisMin: 30, dosisMax: 75,
+    desdeProgreso: 0.15,
+    construir: (d) => [
+      cal(8),
+      { tipo: "principal", min: Math.round(d * 0.6), zona: 2 },
+      { tipo: "principal", min: 2, zona: 2, reps: 4, recuperacionMin: 2,
+        nota: "2′ subiendo la cadencia sin correr más rápido" },
+      { tipo: "principal", min: Math.round(d * 0.2), zona: 2 },
+      enf(5),
+    ],
+  },
+];
+
+/**
+ * Preferencia de cada variante de cuesta según el evento.
+ *
+ * Una cuesta corta es fundamental construyendo base y casi irrelevante para un
+ * maratón; una continua es al revés. Sin esta tabla el motor elegiría siempre
+ * la de mejor relación estímulo/coste, que sería la corta para todo el mundo.
+ */
+const PREF_CUESTA: Record<string, Record<string, number>> = {
+  "cuestas-cortas": { BASE: 5, "5K": 5, "10K": 4, "21K": 3, "42K": 2 },
+  "cuestas-medias": { BASE: 4, "5K": 4, "10K": 5, "21K": 4, "42K": 3 },
+  "cuestas-largas": { BASE: 1, "5K": 3, "10K": 3, "21K": 4, "42K": 3 },
+};
+
+
+/** Minutos totales de una sesión, recuperaciones incluidas. */
+export function duracion(pasos: Paso[]): number {
+  return pasos.reduce((a, p) =>
+    a + p.min * (p.reps || 1) + (p.recuperacionMin || 0) * ((p.reps || 1) - 1), 0);
+}
+
+/**
+ * Encaja una sesión en el tiempo que el atleta tiene ese día.
+ *
+ * Nunca devuelve null: si no cabe, se recorta. El orden del recorte es el que
+ * seguiría un entrenador, de lo menos valioso a lo más:
+ *
+ *   1. Calentamiento y enfriamiento, hasta un mínimo que sigue siendo seguro.
+ *   2. Repeticiones, conservando al menos dos —con una no hay sesión de series.
+ *   3. Duración de cada bloque, hasta el 60 %: por debajo cambia el estímulo.
+ *
+ * La tolerancia de ±6 minutos evita recortes cosméticos: nadie planifica su
+ * día al minuto exacto.
+ */
+export function encajar(pasos: Paso[], tope: number, tol = 6): {
+  pasos: Paso[]; recortes: string[];
+} {
+  const recortes: string[] = [];
+  let out = pasos.map((p) => ({ ...p }));
+  if (!tope || duracion(out) <= tope + tol) return { pasos: out, recortes };
+
+  const MIN_CAL = 10, MIN_ENF = 5;
+  const sobra = () => duracion(out) - (tope + tol);
+
+  // 1 · Calentamiento y enfriamiento.
+  for (const tipo of ["enfriamiento", "calentamiento"] as const) {
+    if (sobra() <= 0) break;
+    const p = out.find((x) => x.tipo === tipo);
+    if (!p) continue;
+    const suelo = tipo === "calentamiento" ? MIN_CAL : MIN_ENF;
+    const quita = Math.min(p.min - suelo, sobra());
+    if (quita > 0) {
+      p.min = Math.round(p.min - quita);
+      recortes.push(tipo + " a " + p.min + "′");
+    }
+  }
+
+  // 2 · Repeticiones.
+  const principales = out.filter((p) => p.tipo === "principal");
+  for (const p of principales) {
+    while (sobra() > 0 && (p.reps || 1) > 2) {
+      p.reps = (p.reps || 1) - 1;
+      recortes.push("una repetición menos");
+    }
+  }
+
+  // 3 · Duración de los bloques, sin bajar del 60 % del original.
+  principales.forEach((p, i) => {
+    if (sobra() <= 0) return;
+    const orig = pasos.filter((x) => x.tipo === "principal")[i]?.min ?? p.min;
+    const suelo = Math.max(1, orig * 0.6);
+    const reps = p.reps || 1;
+    const quita = Math.min(p.min - suelo, sobra() / reps);
+    if (quita > 0.5) {
+      const bruto = p.min - quita;
+      p.min = bruto >= 2 ? Math.round(bruto) : Math.round(bruto * 60) / 60;
+      recortes.push("bloques a " + p.min + "′");
+    }
+  });
+
+  // Si aún se pasa, se entrega lo más ajustado posible: una sesión algo larga
+  // es mejor que ninguna, y el atleta ya sabe cuánto tiempo tiene.
+  return { pasos: out, recortes };
+}
+
+/* ------------------------------------------------------------------ *
+ * Elección
+ * ------------------------------------------------------------------ */
+
+export interface Eleccion {
+  plantilla: Plantilla;
+  pasos: Paso[];
+  minTotales: number;
+  motivo: string;
+  descartadas: { id: string; porque: string }[];
+}
+
+/**
+ * Elige la mejor forma de dar esa dosis en ese eje.
+ *
+ * Devuelve también por qué se descartó cada alternativa. Eso no es adorno: es
+ * lo que permitirá al entrenador discutir con el motor en el modo sombra, y sin
+ * ello «¿por qué hoy tempo y no series?» no tiene respuesta.
+ */
+export function elegirSesion(
+  eje: Eje, dosis: number, ctx: Contexto, modo: "entrenar" | "observar" = "entrenar",
+): Eleccion | null {
+  const descartadas: { id: string; porque: string }[] = [];
+  const viables: { p: Plantilla; puntos: number; razones: string[]; dosis: number }[] = [];
+
+  for (const p of CATALOGO) {
+    if (p.eje !== eje) continue;
+
+    // La dosis se ajusta al rango de la plantilla en vez de descartarla, si el
+    // salto es razonable. Con el tope de minutos del atleta por delante: de
+    // nada sirve prescribir 40' a quien tiene 30.
+    const tope = ctx.maxMinSesion || Infinity;
+    let dosisUsada = dosis;
+
+    if (dosis < p.dosisMin) {
+      if (dosis < p.dosisMin * 0.6) {
+        descartadas.push({ id: p.id, porque: `${dosis}′ es muy poco para esta sesión` });
+        continue;
+      }
+      dosisUsada = p.dosisMin;
+    } else if (dosis > p.dosisMax) {
+      dosisUsada = p.dosisMax;
+    }
+    if (p.desdeProgreso !== undefined && ctx.progreso < p.desdeProgreso) {
+      descartadas.push({ id: p.id, porque: "todavía es pronto en el ciclo" });
+      continue;
+    }
+    if (p.hastaProgreso !== undefined && ctx.progreso > p.hastaProgreso) {
+      descartadas.push({ id: p.id, porque: "ya es tarde en el ciclo" });
+      continue;
+    }
+    // En taper solo entra lo que rinde mucho por unidad de fatiga.
+    if (ctx.enTaper && (p.estimulo * p.persistencia) / p.coste < 4) {
+      descartadas.push({ id: p.id, porque: "deja demasiada fatiga para estar en taper" });
+      continue;
+    }
+
+    const razones: string[] = [];
+    // Observando, lo que vale es la evidencia que produce, no el estímulo: un
+    // test entrena poco y mide muchísimo, y ahí es justo lo que hace falta.
+    let puntos = modo === "observar"
+      ? (p.observacion ?? 1) * 2 - p.coste * 0.3
+      : (p.estimulo * p.persistencia) / p.coste;
+    if (modo === "observar" && (p.observacion ?? 0) >= 7) razones.push("mide bien este eje");
+
+    // Preferencia de variante según la prueba: una cuesta corta es fundamental
+    // construyendo base y casi irrelevante para un maratón.
+    const pref = PREF_CUESTA[p.id];
+    if (pref) {
+      const estrellas = pref[ctx.evento || "BASE"] ?? 3;
+      puntos += (estrellas - 3) * 1.2;
+      if (estrellas >= 5) razones.push("es la variante que mejor le va a esta prueba");
+      else if (estrellas <= 2) razones.push("aporta poco para esta distancia");
+    }
+
+    // Variedad: se penaliza repetir la ESTRUCTURA, no la plantilla. Subir de
+    // 2×8 a 3×8 es progresar la misma sesión y no debe castigarse; repetir
+    // 3×8 tres semanas seguidas, sí.
+    const firma = firmaEstructura(p.construir(dosisUsada, ctx));
+    const prev = ctx.estructurasRecientes || [];
+    const j = prev.indexOf(firma);
+    if (j === 0) { puntos -= 3.5; razones.push("es exactamente la misma sesión de la semana pasada"); }
+    else if (j > 0 && j < 3) { puntos -= 1.5; razones.push("esa estructura se repitió hace poco"); }
+    else {
+      // Con varias semanas seguidas de la misma familia, aunque cambie la
+      // estructura, conviene airear.
+      const veces = ctx.recientes.slice(0, 3).filter((r) => r === p.id).length;
+      if (veces >= 3) { puntos -= 1.2; razones.push("lleva tres semanas siendo la misma familia"); }
+    }
+
+    // Readiness bajo: se prefiere lo barato aunque estimule menos.
+    if (ctx.readiness < -10) {
+      puntos -= p.coste * 0.4;
+      razones.push("viene cargado");
+    }
+
+    // Cerca de la carrera pesa la especificidad, no el estímulo bruto.
+    if (ctx.progreso > 0.7) {
+      puntos += p.persistencia * 0.3;
+      razones.push("toca ser específico");
+    }
+
+    // Nunca se descarta por tiempo: se recorta. Pero una sesión que hay que
+    // mutilar pierde puntos frente a otra que cabe entera.
+    const bruta = p.construir(dosisUsada, ctx);
+    const exceso = duracion(bruta) - (tope + 6);
+    if (exceso > 0) {
+      puntos -= Math.min(3, exceso / 15);
+      razones.push("hay que recortarla para que quepa");
+    }
+    if (dosisUsada !== dosis) razones.push(`dosis ajustada a ${dosisUsada}′`);
+
+    viables.push({ p, puntos, razones, dosis: dosisUsada });
+  }
+
+  if (!viables.length) return null;
+  viables.sort((a, b) => b.puntos - a.puntos);
+  const ganadora = viables[0];
+
+  const ajuste = encajar(ganadora.p.construir(ganadora.dosis, ctx), ctx.maxMinSesion || 0);
+  const pasos = ajuste.pasos;
+  const minTotales = duracion(pasos);
+  if (ajuste.recortes.length) ganadora.razones.push("recortada: " + ajuste.recortes.join(", "));
+
+  // Las alternativas viables que perdieron también se explican.
+  viables.slice(1).forEach((v) => {
+    descartadas.push({
+      id: v.p.id,
+      porque: v.razones.length ? v.razones.join(" y ") : "la otra rinde más hoy",
+    });
+  });
+
+  return {
+    plantilla: ganadora.p,
+    pasos,
+    minTotales: Math.round(minTotales),
+    motivo: ganadora.razones.join(" · ") || "es la que más rinde para esta dosis",
+    descartadas,
+  };
+}
+
+/* ------------------------------------------------------------------ *
+ * Explicación para el atleta
+ * ------------------------------------------------------------------ */
+
+const NOMBRE_EJE: Record<Eje, string> = {
+  base: "tu base aeróbica",
+  umbral: "tu umbral",
+  vo2: "tu techo aeróbico",
+  velocidad: "tu velocidad",
+  economia: "tu economía de carrera",
+  durabilidad: "tu durabilidad",
+  resistFatiga: "tu resistencia a la fatiga",
+};
+
+/**
+ * La frase que ve el atleta. Es la pieza que convierte un plan correcto en la
+ * sensación de estar entrenado por alguien: el motor ya sabe el porqué, solo
+ * hay que decirlo en voz alta.
+ *
+ * Se construye con lo que de verdad decidió el motor —eje, brecha, días sin
+ * estímulo, tiempo restante— y nunca con adjetivos genéricos.
+ */
+export function explicar(
+  eje: Eje,
+  eleccion: Eleccion,
+  datos: {
+    diasSinEstimulo: number | null;
+    brecha: number;
+    diasRestantes: number | null;
+    enTaper: boolean;
+    readiness: number;
+  },
+): string {
+  const partes: string[] = [];
+
+  if (datos.enTaper) {
+    partes.push(`Estás en taper: esto mantiene ${NOMBRE_EJE[eje]} sin dejarte fatiga`);
+  } else if (datos.diasSinEstimulo !== null && datos.diasSinEstimulo >= 14) {
+    partes.push(`Llevas ${datos.diasSinEstimulo} días sin tocar ${NOMBRE_EJE[eje]}`);
+  } else if (datos.brecha >= 0.4) {
+    partes.push(`${NOMBRE_EJE[eje].charAt(0).toUpperCase()}${NOMBRE_EJE[eje].slice(1)} es hoy lo que más margen te deja`);
+  } else {
+    partes.push(`Toca ${NOMBRE_EJE[eje]}`);
+  }
+
+  if (datos.diasRestantes !== null && datos.diasRestantes <= 90 && !datos.enTaper) {
+    partes.push(`quedan ${datos.diasRestantes} días para tu carrera`);
+  }
+
+  if (datos.readiness < -10) {
+    partes.push("y como vienes cargado, la versión menos exigente");
+  }
+
+  return `${partes.join(", ")}. ${eleccion.plantilla.nombre}: ${eleccion.plantilla.intencion}.`;
+}
