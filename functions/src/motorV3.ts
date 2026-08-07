@@ -739,6 +739,7 @@ export async function calcularSombra(uid: string): Promise<any> {
   const doc = {
     at: Date.now(),
     evento: b.evento,
+    fechaCarrera: b.fechaCarrera ?? null,
     momento: b.momento,
     tiempoObjetivoMin: b.tiempoObjetivoMin ?? null,
     perfilAtleta: b.perfilAtleta ?? null,
@@ -1040,8 +1041,20 @@ export async function escribirPlanV3(uid: string): Promise<any> {
   const RITMO_ZONA: Record<1|2|3|4|5, number> = {
     1: 1.28, 2: 1.13, 3: 1.05, 4: 0.99, 5: 0.93,
   };
-  const umbralSeg = Number((await db.doc(`users/${uid}/plan/current`).get())
-    .data()?.umbralSegPorKm) || 0;
+  const planCur = (await db.doc(`users/${uid}/plan/current`).get()).data() || {};
+  const umbralSeg = Number(planCur.umbralSegPorKm) || 0;
+  const confETP = Number(planCur.diagnosticoETP?.evidenceConfidence) || 0;
+
+  // Sesiones ya existentes de hoy en adelante: para no pisar lo que el atleta
+  // YA ejecutó al regenerar el plan. Una regeneración (consola o "Actualizar
+  // plan") reescribía la sesión de hoy con estado "pendiente" aunque el atleta
+  // ya la hubiera corrido, dejándola invisible en el historial.
+  const existentes = new Map<string, any>();
+  {
+    const exSnap = await db.collection(`users/${uid}/sessions`)
+      .where("fecha", ">=", hoyISO).get();
+    exSnap.forEach((d) => existentes.set(d.id, d.data()));
+  }
 
   /** Vuelca las sesiones de una semana con el desplazamiento dado. */
   const volcar = (semana: any, decisiones: any[], offsetSemanas: number, nSem: number) => {
@@ -1055,6 +1068,12 @@ export async function escribirPlanV3(uid: string): Promise<any> {
       const fecha = f.toISOString().slice(0, 10);
       // No se reescribe el pasado: lo que ya ocurrió, ocurrió.
       if (fecha < hoyISO) return;
+      // El plan termina en la carrera: nada se prescribe después.
+      if (dec.fechaCarrera && fecha > dec.fechaCarrera) return;
+      // No se pisa lo que el atleta YA hizo: si la sesión existente está
+      // ejecutada o saltada, o ya tiene una ejecución emparejada, se respeta.
+      const prevS = existentes.get(fecha);
+      if (prevS && (prevS.estado === "ejecutada" || prevS.estado === "saltada" || prevS.ejecucion)) return;
 
       // Emparejar por POSICIÓN y no por eje. Buscar por eje perdía sesiones en
       // cuanto dos huecos compartían adaptación —a partir de la semana 3 el
@@ -1136,6 +1155,33 @@ export async function escribirPlanV3(uid: string): Promise<any> {
     });
   };
 
+  // Escribe una sesión con shape completo (shakeout y carrera). Mismo formato
+  // que `volcar` para que la app la lea sin código especial.
+  const escribirFija = (fecha: string, nSem: number, familia: string,
+                        titulo: string, durMin: number, zona: 1|2|3|4|5,
+                        esCarrera: boolean, nota: string) => {
+    if (fecha < hoyISO) return;
+    const pMin = umbralSeg ? Math.round(umbralSeg * RITMO_ZONA[zona] * 1.03) : null;
+    const pMax = umbralSeg ? Math.round(umbralSeg * RITMO_ZONA[zona] * 0.97) : null;
+    const paso = { tipo: "principal", durMin, paceMinSegKm: pMin, paceMaxSegKm: pMax, zona, nota };
+    lote.set(db.doc(`users/${uid}/sessions/${fecha}`), {
+      fecha, motor: "v3", semanaIdx: nSem - 1, semanaPlan: nSem,
+      esDescarga: false, esInicioMesociclo: false, esCarrera,
+      eje: esCarrera ? "carrera" : "base",
+      prescripcion: {
+        familia, titulo, nombre: titulo, zona: "Z" + zona, duracionMin: durMin,
+        bloques: [{ reps: 1, pasos: [paso] }],
+        estructura: {
+          pasos: [{ tipo: "principal", min: durMin, zona, reps: 1, recuperacionMin: 0, nota }],
+          calentamiento: "", ejecucion: nota, enfriamiento: "",
+        },
+        pasos: [paso],
+      },
+      explicacion: null, estado: "pendiente", at: Date.now(),
+    }, { merge: true });
+    escritas.push(fecha);
+  };
+
   // Semana en curso: la decisión real, con el estado de hoy.
   volcar(dec.semana, dec.decisiones, 0, 1);
 
@@ -1162,6 +1208,26 @@ export async function escribirPlanV3(uid: string): Promise<any> {
     const kmEvento = KM_EVENTO[String(dec.evento)] || 0;
     for (const s of proy.semanas) {
       if (s.semana < 2) continue;
+      // SEMANA DE CARRERA: caso especial. Se reduce a shakeout + carrera. El
+      // taper de verdad: soltar las piernas la víspera y competir, nada más.
+      // Al hacer `continue` no se escriben los días posteriores a la carrera.
+      if (dec.fechaCarrera && (s.diasRestantes ?? 999) <= 7) {
+        const fCarrera = dec.fechaCarrera;
+        const fShake = new Date(new Date(fCarrera + "T00:00:00Z").getTime() - DIA)
+          .toISOString().slice(0, 10);
+        const kmEv = KM_EVENTO[String(dec.evento)] || 21;
+        let durCarrera = Math.round(kmEv * 6);
+        if (confETP > 0.85 && umbralSeg > 0) {
+          durCarrera = Math.round(umbralSeg * RITMO_ZONA[3] * kmEv / 60);
+        }
+        escribirFija(fShake, s.semana, "facil",
+          "Shakeout · suelta las piernas", 28, 1, false,
+          "muy suave, solo activar; llega fresco a mañana");
+        escribirFija(fCarrera, s.semana, "carrera",
+          `Carrera · ${dec.evento || "21K"}`, durCarrera, 3, true,
+          "el día es hoy. confía en el trabajo hecho");
+        continue;
+      }
       const dEje = dec.decisiones.filter((x: any) => x.sesion);
       if (!dEje.length) break;
 
@@ -1265,8 +1331,25 @@ export async function escribirPlanV3(uid: string): Promise<any> {
         // descarga (cada 4 semanas). Se aplica a TODOS los ejes, no solo al
         // fondo: si la calidad se queda plena mientras el fondo baja, la semana
         // de descanso deja de serlo y el atleta no llega fresco a la carrera.
-        if (enTaperReal) dosisSem = Math.round(dosisSem * 0.7);
-        else if (esDescarga) dosisSem = Math.round(dosisSem * 0.75);
+
+        // Descarga real: la dosis parte de la de referencia del eje y baja
+        // fuerte, saltando la interpolación hacia el techo (que la revertía).
+        // El fondo baja al 60% (recuperación de verdad); calidad y fácil al
+        // 70% (menos volumen, misma intensidad: la calidad conserva su chispa).
+        // Descarga y taper reducen igual: el fondo deja de ser durabilidad
+        // (que no baja de 60′ y rebota la dosis reducida a su piso) y pasa a un
+        // rodaje aeróbico de BASE, que acepta dosis cortas. Rodar suave y menos.
+        // La calidad y el fácil bajan al 70% manteniendo la intensidad: la
+        // semana conserva su chispa. El taper recorta el fondo más que la
+        // descarga de mesociclo (está más cerca de la carrera).
+        if (esDescarga || enTaperReal) {
+          if (esFondo) {
+            eje = "base";
+            dosisSem = Math.round(dosisSem * (enTaperReal ? 0.45 : 0.55));
+          } else {
+            dosisSem = Math.round(dosisSem * 0.70);
+          }
+        }
         // La última semana no es una semana de entrenamiento: es la carrera.
         // La tirada se reduce a la mitad y nunca pasa de una hora.
         if (esFondo && (s.diasRestantes ?? 999) <= 7) {
