@@ -1718,7 +1718,7 @@ window.navTo = (t)=>{
     if(navPila.length > 12) navPila.shift();
   }
   // Reservar espacio al final: el tabbar flota y taparía el contenido.
-  document.body.classList.add('has-tabbar'); show(t); if(t==='plan') loadPlan(); else if(t==='compare') loadComparison(); else if(t==='fitness') loadFitness(); else if(t==='connections') loadConnections(); else if(t==='settings') loadSettings(); else if(t==='ledger') loadLedger(); else if(t==='historial') loadHistorial(); };
+  document.body.classList.add('has-tabbar'); show(t); if(t==='plan') loadPlan(true); else if(t==='compare') loadComparison(); else if(t==='fitness') loadFitness(); else if(t==='connections') loadConnections(); else if(t==='settings') loadSettings(); else if(t==='ledger') loadLedger(); else if(t==='historial') loadHistorial(); };
 
 /** Atrás: a la pantalla anterior real; si no hay, a Estado. */
 window.navAtras = ()=>{
@@ -1726,7 +1726,7 @@ window.navAtras = ()=>{
   document.body.classList.add('has-tabbar');
   show(destino);
   if(destino==='fitness') loadFitness();
-  else if(destino==='plan') loadPlan();
+  else if(destino==='plan') loadPlan(true);
   else if(destino==='compare') loadComparison();
   else if(destino==='connections') loadConnections();
   else if(destino==='settings') loadSettings();
@@ -5875,7 +5875,12 @@ function renderAviso(plan){
   box.style.display='block';
 }
 
-window.loadPlan = async ()=>{
+window.loadPlan = async (fresco)=>{
+  // Al entrar a la pestaña se relee de Firestore: la caché en memoria
+  // (window._sesiones) mostraba un plan viejo aunque hubiera cambiado, porque
+  // solo se releía si la caché no llegaba hasta la carrera, nunca si el
+  // CONTENIDO cambió. Forzar la relectura al abrir evita el "plan viejo".
+  if(fresco) window._sesiones = null;
   document.getElementById('plan-loading').style.display='block';
   document.getElementById('plan-empty').style.display='none';
   document.getElementById('plan-result').style.display='none';
