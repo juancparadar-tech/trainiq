@@ -348,6 +348,26 @@ export function cvMedioPonderado(esfuerzos: MejorEsfuerzo[]): number | null {
  * `fraccionParadaMedia` y `gpsPobre` los provee el llamador, que es quien tiene
  * acceso a los streams crudos. Si no se conocen, se asumen valores conservadores.
  */
+/**
+ * COBERTURA DE DURACIONES (pendiente de firma del coach).
+ * El modelo Critical Speed estima el umbral (esfuerzo de ~30-60 min) trazando
+ * una recta distancia-tiempo. Si TODOS los esfuerzos son cortos (p. ej. 3-8 min),
+ * la recta se EXTRAPOLA lejos hacia las duraciones largas: r2 puede salir casi
+ * perfecto (pocos puntos juntos se alinean) pero la estimación del umbral es
+ * adivinada. Este factor baja la confianza cuando falta un ancla larga.
+ *   >= 20 min: cobertura plena (hay ancla cerca del umbral)
+ *   >= 12 min: buena
+ *   >=  8 min: pobre (solo cortos: extrapolacion grande)
+ */
+export function coberturaDuraciones(esfuerzos: MejorEsfuerzo[]): number {
+  if (!esfuerzos.length) return 0.5;
+  const maxDur = Math.max(...esfuerzos.map((e) => e.duracionS));
+  if (maxDur >= 1200) return 1.00;   // 20+ min
+  if (maxDur >= 720) return 0.80;    // 12 min
+  if (maxDur >= 480) return 0.35;    // 8 min: solo cortos, muy incierto
+  return 0.30;                        // < 8 min
+}
+
 export function calcularEvidenceConfidence(
   fit: CriticalSpeedFit,
   fcMax: number | null,
@@ -369,7 +389,8 @@ export function calcularEvidenceConfidence(
   const rmse = rmseEnSegPorKm(fit);
   const S = estabilidadAjuste(fit.r2, rmse);
 
-  const C = R * Q * S;
+  const Cob = coberturaDuraciones(fit.esfuerzos);
+  const C = R * Q * S * Cob;
 
   const fcFrac = (fit.fcMediaPonderada && fcMax) ? fit.fcMediaPonderada / fcMax : null;
 

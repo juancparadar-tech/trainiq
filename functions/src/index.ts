@@ -16,6 +16,7 @@ import { votoDivergenciaExterna } from "./incertidumbre";
 import { migrarObjetivo, validarObjetivo } from "./objetivo";
 import { generarBloque, PlanConfig, EntrenoDia, zonasDesdeFCmax,
   validarPlanConfig, ConfigInvalidaError } from "./planner";
+import { calcularLTHR, zonasDesdeLTHR } from "./lthr";
 import { compararEntreno, ActividadEjecutada } from "./comparador";
 import { detectarDesvio } from "./comparador/desvio";
 import { entrenoAIntervals, prefijoTrainIQ } from "./intervals/format";
@@ -294,6 +295,30 @@ function hacerDepsStrava(token: string): DepsStrava {
   };
 }
 
+/**
+ * Zonas de FC del atleta. Prefiere la LTHR (modelo firmado por el coach); si no
+ * hay evidencia suficiente, cae a FCmax como referencia DESCRIPTIVA (para el
+ * analisis de sesiones ejecutadas), marcando la fuente. La prescripcion nunca
+ * fija zonas de FC sin LTHR: se guia por ritmo/RPE.
+ */
+async function zonasFCDelAtleta(
+  uid: string, fcmax: number | null | undefined,
+): Promise<{ zonas: any | null; fuente: "lthr" | "fcmax" | "ninguna"; lthr: number | null; provisional: boolean }> {
+  const streams: any[] = [];
+  try {
+    const snap = await db.collection(`users/${uid}/streams`).get();
+    snap.forEach((d) => streams.push(d.data()));
+  } catch (e) { /* sin streams: se cae a fcmax */ }
+  if (streams.length && fcmax) {
+    const l = calcularLTHR(streams, fcmax);
+    if (l) return { zonas: zonasDesdeLTHR(l.lthr), fuente: "lthr", lthr: l.lthr, provisional: l.esProvisional };
+  }
+  if (fcmax && fcmax > 120) {
+    return { zonas: zonasDesdeFCmax(fcmax), fuente: "fcmax", lthr: null, provisional: true };
+  }
+  return { zonas: null, fuente: "ninguna", lthr: null, provisional: true };
+}
+
 async function computeStateCore(uid: string) {
   const { pmc, acts, ultima, fcmaxObs, tokens, raw, iCred } = await traerYCalcular(uid);
   const today = pmc[pmc.length - 1];
@@ -549,7 +574,8 @@ async function guardarHuerfanas(
   const faltan = lista.filter((a) => a && a.id && !yaEstan.has(String(a.id)));
   if (!faltan.length) return;
 
-  const zonasFC = (fcmax && fcmax > 120) ? zonasDesdeFCmax(fcmax) : null;
+  const zfc1 = await zonasFCDelAtleta(uid, fcmax);
+  const zonasFC = zfc1.zonas;
 
   const lote = db.batch();
   for (const a of faltan) {
@@ -671,10 +697,18 @@ export const generatePlan = onCall({ secrets }, async (req) => {
   const inicioPlan = isoDayT(mondayOfT(new Date(hoy + "T12:00:00Z")));
 
   // Borrar sesiones futuras (>= hoy) para regenerar limpio; conservar el pasado.
+  // NUNCA se borra lo ya ejecutado ni lo saltado: aunque una sesión ejecutada
+  // sea de hoy (>= hoy), su historia es inmutable. Sin esta guarda, regenerar
+  // el plan —o mover la fecha de carrera— borraba la carrera que el atleta
+  // acababa de correr, dejándola invisible en el historial.
   const futuras = await db.collection(`users/${uid}/sessions`).where("fecha", ">=", hoy).get();
   if (!futuras.empty) {
     const b = db.batch();
-    futuras.forEach((d: FirebaseFirestore.QueryDocumentSnapshot) => b.delete(d.ref));
+    futuras.forEach((d: FirebaseFirestore.QueryDocumentSnapshot) => {
+      const s = d.data() as any;
+      if (s.estado === "ejecutada" || s.estado === "saltada" || s.ejecucion) return;
+      b.delete(d.ref);
+    });
     await b.commit();
   }
 
@@ -786,7 +820,8 @@ export const compararPlan = onCall({ secrets }, async (req) => {
   if (!planSnap.exists) throw new HttpsError("failed-precondition", "No hay plan para comparar");
   const planData = planSnap.data()!;
   const fcmax = (planData.fcmax as number) || 190;
-  const zonasFC = zonasDesdeFCmax(fcmax);
+  const zfc = await zonasFCDelAtleta(uid, fcmax);
+  const zonasFC = zfc.zonas;
 
   // Traer tokens + actividades recientes
   const snap = await db.doc(`users/${uid}/connections/strava`).get();
@@ -996,7 +1031,8 @@ export const revisarDesvio = onCall({ secrets }, async (req) => {
   if (!planSnap.exists) throw new HttpsError("failed-precondition", "No hay plan");
   const planData = planSnap.data()!;
   const fcmax = (planData.fcmax as number) || 190;
-  const zonasFC = zonasDesdeFCmax(fcmax);
+  const zfc = await zonasFCDelAtleta(uid, fcmax);
+  const zonasFC = zfc.zonas;
 
   const snap = await db.doc(`users/${uid}/connections/strava`).get();
   if (!snap.exists) throw new HttpsError("failed-precondition", "Strava no conectado");
@@ -1308,7 +1344,8 @@ export const rellenarZonas = onCall({ secrets, timeoutSeconds: 540 }, async (req
   if (!fcmax || fcmax <= 120) {
     return { ok: false, motivo: "sin-fcmax", hechas: 0, quedan: 0 };
   }
-  const zonasFC = zonasDesdeFCmax(fcmax);
+  const zfc = await zonasFCDelAtleta(uid, fcmax);
+  const zonasFC = zfc.zonas;
 
   const snapTok = await db.doc(`users/${uid}/connections/strava`).get();
   if (!snapTok.exists) throw new HttpsError("failed-precondition", "Strava no conectado");

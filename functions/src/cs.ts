@@ -346,7 +346,18 @@ export function ajustarCriticalSpeed(
   fcMax: number | null,
   hoyMs: number = Date.now(),
 ): CriticalSpeedResult {
-  const esfuerzos = [...mejores.values()].sort((a, b) => a.duracionS - b.duracionS);
+  const esfuerzosTodos = [...mejores.values()].sort((a, b) => a.duracionS - b.duracionS);
+  // FILTRO DE SUBMAXIMOS: un esfuerzo largo a FC baja no es un maximo, es un
+  // rodaje. En la regresion aplana la recta y hunde el umbral. Se excluyen del
+  // ajuste los esfuerzos cuya FC esta claramente por debajo de la de los duros.
+  let esfuerzos = esfuerzosTodos;
+  if (fcMax && fcMax > 0 && esfuerzosTodos.length > 0) {
+    const fcRef = Math.max(...esfuerzosTodos.map((e) => e.fcMedia || 0));
+    if (fcRef > 0) {
+      const duros = esfuerzosTodos.filter((e) => (e.fcMedia || 0) >= fcRef * 0.955);
+      if (duros.length >= MIN_PUNTOS_MODELO) esfuerzos = duros;
+    }
+  }
 
   if (esfuerzos.length === 0) {
     return { ok: false, rechazo: {
