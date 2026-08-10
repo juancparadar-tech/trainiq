@@ -18,6 +18,8 @@ import { FieldPath } from "firebase-admin/firestore";
 import { db } from "./lib/firestore";
 import { Eje } from "./perfil";
 import { brechasDe } from "./perfilEvento";
+import { calcularLTHR, zonasDesdeLTHR } from "./lthr";
+import { zonasDesdeFCmax } from "./planner";
 import { elegirSesion, explicar, firmaEstructura, Contexto } from "./catalogo";
 import { distribuir, SesionColocable, Dia } from "./scheduler";
 import {
@@ -1046,6 +1048,49 @@ export async function escribirPlanV3(uid: string): Promise<any> {
   const planCur = (await db.doc(`users/${uid}/plan/current`).get()).data() || {};
   const umbralSeg = Number(planCur.umbralSegPorKm) || 0;
   const confETP = Number(planCur.diagnosticoETP?.evidenceConfidence) || 0;
+  // ── FASE 2: zonas de FC del atleta (LTHR firme o FCmax provisional) ──
+  // Se calcula una vez por regeneracion. La guia de FC acompaña al ritmo en
+  // cada paso; su ROL depende del tipo de sesion (ver ROL_FC).
+  const fcMaxAtleta = Number(planCur.fcmax) || 0;
+  let zonasFCplan: any = null;
+  let fcEsProvisional = true;
+  let lthrValor: number | null = null;
+  {
+    const streamsFC: any[] = [];
+    try {
+      const ss = await db.collection(`users/${uid}/streams`).get();
+      ss.forEach((d) => streamsFC.push(d.data()));
+    } catch (e) { /* sin streams: cae a FCmax */ }
+    const lthrRes = fcMaxAtleta ? calcularLTHR(streamsFC, fcMaxAtleta) : null;
+    if (lthrRes) {
+      zonasFCplan = zonasDesdeLTHR(lthrRes.lthr);
+      fcEsProvisional = lthrRes.esProvisional;
+      lthrValor = lthrRes.lthr;
+    } else if (fcMaxAtleta > 120) {
+      zonasFCplan = zonasDesdeFCmax(fcMaxAtleta);
+      fcEsProvisional = true;
+    }
+  }
+  // ROL de la FC por familia (firmado por el coach, doc Modelo de Zonas §6):
+  //   techo  = no pasar de aqui (faciles/base)
+  //   deriva = vigilar que la FC no se despegue del ritmo (largos)
+  //   control= lectura de como responde el cuerpo (umbral/tempo/vo2/test)
+  //   manda  = la FC gobierna, el ritmo miente (cuestas/terreno adverso)
+  const ROL_FC: Record<string, string> = {
+    facil: "techo", largo: "deriva", tempo: "control",
+    intervalos: "control", cuestas: "manda", test: "control",
+    fuerza: "control", descanso: "techo",
+  };
+  const guiaFCdePaso = (zona: number, familia: string) => {
+    if (!zonasFCplan) return null;
+    const z = zonasFCplan[`Z${zona}`];
+    if (!z) return null;
+    return {
+      fcMinPpm: z[0], fcMaxPpm: z[1],
+      rol: ROL_FC[familia] || "control",
+      provisional: fcEsProvisional,
+    };
+  };
 
   // Sesiones ya existentes de hoy en adelante: para no pisar lo que el atleta
   // YA ejecutó al regenerar el plan. Una regeneración (consola o "Actualizar
@@ -1098,13 +1143,12 @@ export async function escribirPlanV3(uid: string): Promise<any> {
         esDescarga: nSem % 4 === 0,
         esInicioMesociclo: nSem % 4 === 1,
         eje: d.eje,
-        prescripcion: {
-          // Una sesión de medición es un test aunque use una plantilla normal:
-          // la app ya tiene esa familia con su color y su etiqueta, y el
-          // atleta entiende mejor «test de calibración» que «cuestas» cuando
-          // lo que se busca es medir, no cargar.
-          familia: d.observacion ? "test"
-            : (FAMILIA_POR_SESION[d.sesion.id] || FAMILIA[d.eje as Eje] || "facil"),
+        prescripcion: (() => {
+          // Familia calculada antes del objeto para poder usarla en la guia de FC.
+          const famSesion = d.observacion ? "test"
+            : (FAMILIA_POR_SESION[d.sesion.id] || FAMILIA[d.eje as Eje] || "facil");
+          return {
+          familia: famSesion,
           // `titulo` y `zona` son los campos que ya lee la hoja de detalle: sin
           // ellos el título salía vacío y la zona como «undefined».
           titulo: d.sesion.nombre,
@@ -1125,6 +1169,7 @@ export async function escribirPlanV3(uid: string): Promise<any> {
                 paceMaxSegKm: umbralSeg ? Math.round(umbralSeg * RITMO_ZONA[p.zona as 1|2|3|4|5] * 0.97) : null,
                 zona: p.zona,
                 nota: p.nota || null,
+                guiaFC: guiaFCdePaso(p.zona, famSesion),
               },
               // La recuperación es un paso propio: sin ella la gráfica dibuja
               // las series pegadas y el total no cuadra con la duración.
@@ -1134,6 +1179,7 @@ export async function escribirPlanV3(uid: string): Promise<any> {
                 paceMinSegKm: umbralSeg ? Math.round(umbralSeg * RITMO_ZONA[1]) : null,
                 paceMaxSegKm: umbralSeg ? Math.round(umbralSeg * RITMO_ZONA[2]) : null,
                 zona: 1,
+                guiaFC: guiaFCdePaso(1, famSesion),
               }] : []),
             ],
           })),
@@ -1151,7 +1197,7 @@ export async function escribirPlanV3(uid: string): Promise<any> {
             enfriamiento: textoPaso(d.sesion.pasos, "enfriamiento"),
           },
           pasos: d.sesion.pasos,
-        },
+          }; })(),
         explicacion: d.explicacion || null,
         // FIX: nunca pisar el estado de una sesion ya existente al regenerar.
         // Si el doc ya tiene estado (ejecutada/saltada/pendiente), se respeta.
@@ -1171,7 +1217,7 @@ export async function escribirPlanV3(uid: string): Promise<any> {
     if (fecha < hoyISO) return;
     const pMin = umbralSeg ? Math.round(umbralSeg * RITMO_ZONA[zona] * 1.03) : null;
     const pMax = umbralSeg ? Math.round(umbralSeg * RITMO_ZONA[zona] * 0.97) : null;
-    const paso = { tipo: "principal", durMin, paceMinSegKm: pMin, paceMaxSegKm: pMax, zona, nota };
+    const paso = { tipo: "principal", durMin, paceMinSegKm: pMin, paceMaxSegKm: pMax, zona, nota, guiaFC: guiaFCdePaso(zona, familia) };
     lote.set(db.doc(`users/${uid}/sessions/${fecha}`), {
       fecha, motor: "v3", semanaIdx: nSem - 1, semanaPlan: nSem,
       esDescarga: false, esInicioMesociclo: false, esCarrera,

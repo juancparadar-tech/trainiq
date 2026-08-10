@@ -3790,7 +3790,16 @@ window.compartirSesion = function(fecha){
 };
 
 window.openSesion = async (fecha)=>{
-  const s = (window._sesiones||[]).find(x => x.fecha === fecha);
+  let s = (window._sesiones||[]).find(x => x.fecha === fecha);
+  // Fallback: computeState solo cachea la ventana visible en window._sesiones,
+  // asi que una sesion lejana (mes+) no esta en el cache y antes no abria hasta
+  // pulsar "Actualizar plan". Si no esta, se lee directo de Firestore.
+  if(!s && currentUser){
+    try {
+      const snap = await getDoc(doc(dbf, `users/${currentUser.uid}/sessions/${fecha}`));
+      if(snap.exists()) s = snap.data();
+    } catch(e){ /* si falla, se cae al return de abajo */ }
+  }
   if(!s) return;
   const d = s.prescripcion;
   const meta = ESTADO_META[s.estado] || ESTADO_META.pendiente;

@@ -12,7 +12,7 @@ import { exchangeCode, ensureFresh, listActivities, activityMeanAltitude, activi
 import { normalizeStravaActivity, StravaActivity } from "./ingest";
 import { interpretTSB, isoDay } from "./engine";
 import { pmcDesdeIntervals, umbralCarreraIntervals } from "./intervalsPmc";
-import { votoDivergenciaExterna } from "./incertidumbre";
+import { votoDivergenciaExterna, votoDivergenciaFCRitmo } from "./incertidumbre";
 import { migrarObjetivo, validarObjetivo } from "./objetivo";
 import { generarBloque, PlanConfig, EntrenoDia, zonasDesdeFCmax,
   validarPlanConfig, ConfigInvalidaError } from "./planner";
@@ -34,7 +34,8 @@ export { adminAtletaDetalle } from "./adminAtleta";
 export { estadoConexiones } from "./connections";
 export { historicoUmbral } from "./historico";
 import { guardarSnapshotUmbral } from "./historico";
-import { calcularETP, ActividadConStream, ThresholdEstimate } from "./etp";
+import { calcularETP, ActividadConStream, ThresholdEstimate, fusionarFuentes, PESO_MAX, FuenteEvidencia } from "./etp";
+import { clasificar } from "./evidencia";
 import { calcularReadiness, ReadinessResult } from "./readiness";
 import {
   Sesion, PlanRodante, isoDay as isoDayT, mondayOf as mondayOfT,
@@ -201,12 +202,18 @@ async function traerYCalcular(uid: string) {
  * Trae streams de las carreras recientes y ajusta el modelo. Si no hay evidencia
  * suficiente, devuelve etp = null con una recomendación concreta. Nunca inventa.
  */
+function mediana(xs: number[]): number {
+  const a = [...xs].sort((x, y) => x - y);
+  const m = Math.floor(a.length / 2);
+  return a.length % 2 ? a[m] : Math.round((a[m - 1] + a[m]) / 2);
+}
 async function calcularETPDelAtleta(
   token: string,
   raw: StravaActivity[],
   acts: { sport: string; distanceM: number; movingTimeS: number; day: string }[],
   fcmaxObs: number,
   iCred?: { apiKey: string; athleteId: string } | null,
+  uidParaVotoFC?: string,   // FASE 3: opcional. Solo para el voto FC-ritmo (no toca el ETP).
 ): Promise<ThresholdEstimate> {
   const fcMax = fcmaxObs > 120 ? fcmaxObs : null;   // sin FCmáx fiable -> null (no inventar)
   const hoyMs = Date.now();
@@ -215,6 +222,7 @@ async function calcularETPDelAtleta(
   // Candidatas: carreras de al menos 3 min (duración mínima del modelo CS),
   // dentro de la ventana más amplia (120 días). Cuida el rate limit de Strava.
   const candidatas: { id: string; day: string }[] = [];
+  const metaPorId = new Map<string, { distanceM: number; movingTimeS: number }>();
   for (let i = 0; i < acts.length; i++) {
     const a = acts[i];
     const r = raw[i] as any;
@@ -222,6 +230,7 @@ async function calcularETPDelAtleta(
     if (a.movingTimeS < 180) continue;
     if (dias(a.day) > 120) continue;
     candidatas.push({ id: String(r.id), day: a.day });
+    metaPorId.set(String(r.id), { distanceM: a.distanceM, movingTimeS: a.movingTimeS });
   }
   // Más recientes primero; techo de llamadas para no agotar el rate limit.
   candidatas.sort((a, b) => (a.day < b.day ? 1 : -1));
@@ -244,6 +253,46 @@ async function calcularETPDelAtleta(
 
   const est = calcularETP(conStream, fcMax, hoyMs);
 
+  // --- FUSIÓN MULTI-FUENTE: clasificador + Critical Speed ---
+  // CS solo lee esfuerzos máximos; las sesiones de calidad (tempo/intervalos)
+  // son evidencia DIRECTA de umbral. Se clasifican con el mismo motor que las
+  // sesiones del plan y se fusionan con los pesos del fisiólogo (CS .40,
+  // carrera .30, tempo .20). Sin esto, un atleta que solo hace calidad (sin
+  // esfuerzos máximos continuos) veía su ETP estimado sobre rodajes.
+  if (est.etpSegPorKm) {
+    const pacesA: number[] = [];   // clase A/B (carrera/test)
+    const pacesC: number[] = [];   // clase C (tempo/intervalos): usa paceParaETP
+    let sumaEvC = 0, nC = 0;
+    for (const a of conStream) {
+      const meta = metaPorId.get(a.id);
+      if (!meta) continue;
+      const c = clasificar(a.stream, meta.distanceM, meta.movingTimeS, fcMax, est.etpSegPorKm, "", a.day, false, 1.0);
+      if (c.clase === "A" || c.clase === "B") {
+        pacesA.push(c.metricas.paceMedioSegKm);
+      } else if (c.clase === "C") {
+        pacesC.push(c.paceParaETP ?? c.metricas.paceMedioSegKm);
+        sumaEvC += c.evidencia?.evidenceScore ?? 50; nC++;
+      }
+    }
+    const fuentes: FuenteEvidencia[] = [...est.fuentes];   // ya trae critical_speed
+    if (pacesA.length) {
+      fuentes.push({ nombre: "carrera", pesoMaximo: PESO_MAX.carrera, etpSegPorKm: mediana(pacesA), confianza: 0.7 });
+    }
+    if (pacesC.length) {
+      const confC = Math.min(0.6, (nC ? sumaEvC / nC : 50) / 100);   // [PROVISIONAL] evidencia parcial, acotada
+      fuentes.push({ nombre: "tempo", pesoMaximo: PESO_MAX.tempo, etpSegPorKm: mediana(pacesC), confianza: confC });
+    }
+    // Solo fusionar si el clasificador aportó alguna fuente nueva.
+    if (fuentes.length > est.fuentes.length) {
+      const fus = fusionarFuentes(fuentes);
+      if (fus.etpSegPorKm) {
+        est.etpSegPorKm = fus.etpSegPorKm;
+        est.evidenceConfidence = fus.confianzaGlobal;
+        est.fuentes = fus.fuentesConPeso;
+      }
+    }
+  }
+
   // PUNTO 5 — BIAS VOTE de Intervals. Si Intervals reporta un umbral de carrera
   // que diverge del ETP, emite un voto direccional que se suma a las banderas.
   // NUNCA modifica el ETP (regla del coach): solo alimenta la estrategia y la
@@ -262,6 +311,14 @@ async function calcularETPDelAtleta(
     } catch (e) { /* el voto es opcional: no debe romper el calculo del ETP */ }
   }
 
+  // FASE 3 — Voto interno FC-ritmo. Solo si hay uid (desde computeStateCore).
+  // NUNCA modifica est.etpSegPorKm: solo suma una bandera, como el voto externo.
+  if (uidParaVotoFC && est.etpSegPorKm && est.incertidumbre) {
+    try {
+      const votoFC = await votoFCRitmoDeAtleta(uidParaVotoFC, est.etpSegPorKm);
+      if (votoFC) est.incertidumbre.banderas.push(votoFC);
+    } catch (e) { /* opcional: nunca rompe el ETP */ }
+  }
   return est;
 }
 
@@ -320,6 +377,64 @@ async function zonasFCDelAtleta(
   return { zonas: null, fuente: "ninguna", lthr: null, provisional: true };
 }
 
+/**
+ * FASE 3 — Calcula el voto de divergencia FC-ritmo del atleta desde sus
+ * sesiones de calidad ejecutadas. Compara la zona de FC esperada (guiaFC de la
+ * prescripcion) con la real (distribZonas ejecutada). Solo vota con LTHR real
+ * (salvaguarda). NUNCA modifica el ETP: emite una bandera que alimenta el
+ * sesgo y la estrategia, igual que los votos externos.
+ */
+async function votoFCRitmoDeAtleta(uid: string, etpSegKm: number): Promise<any | null> {
+  try {
+    // 1. LTHR: salvaguarda. Sin LTHR real (no provisional), no se vota.
+    const planCur = (await db.doc(`users/${uid}/plan/current`).get()).data() || {};
+    const fcMax = Number((planCur as any).fcmax) || 0;
+    if (!fcMax) return null;
+    const streams: any[] = [];
+    const ss = await db.collection(`users/${uid}/streams`).get();
+    ss.forEach((d) => streams.push(d.data()));
+    const lthrRes = calcularLTHR(streams, fcMax);
+    if (!lthrRes || lthrRes.esProvisional) return null;   // salvaguarda estricta
+    const zonasFC = zonasDesdeLTHR(lthrRes.lthr);
+    // Zona de FC dominante a partir de una distribZonas (segundos por zona).
+    const zonaDominante = (dz: any): number | null => {
+      if (!dz) return null;
+      let mejorZ = 0, mejorT = -1;
+      for (let z = 1; z <= 5; z++) {
+        const t = Number(dz["Z" + z]) || 0;
+        if (t > mejorT) { mejorT = t; mejorZ = z; }
+      }
+      return mejorZ > 0 ? mejorZ : null;
+    };
+    // 2. Ultimas sesiones de CALIDAD ejecutadas con guiaFC + distribZonas.
+    const snap = await db.collection(`users/${uid}/sessions`)
+      .where("estado", "==", "ejecutada").get();
+    const divergencias: number[] = [];
+    let famPredominante = "tempo";
+    snap.forEach((d) => {
+      const s = d.data() as any;
+      const fam = s.prescripcion?.familia;
+      if (!["tempo", "intervalos", "umbral"].includes(fam)) return;   // solo calidad
+      const dz = s.distribZonas || s.ejecucion?.distribZonas;
+      const zonaReal = zonaDominante(dz);
+      // Zona esperada: la del paso principal de la prescripcion (guiaFC).
+      const pasoPrin = s.prescripcion?.bloques?.[0]?.pasos?.[0];
+      const zonaEsp = pasoPrin?.zona;
+      if (!zonaReal || !zonaEsp) return;
+      divergencias.push(zonaReal - zonaEsp);
+      famPredominante = fam;
+    });
+    if (divergencias.length < 2) return null;   // necesita evidencia repetida
+    // Divergencia promedio, redondeada a zona.
+    const prom = divergencias.reduce((a, b) => a + b, 0) / divergencias.length;
+    const zonaEspRef = 4;                 // referencia de calidad
+    const zonaRealRef = Math.round(zonaEspRef + prom);
+    return votoDivergenciaFCRitmo(zonaEspRef, zonaRealRef, true, famPredominante, etpSegKm);
+  } catch (e) {
+    return null;   // el voto es opcional: nunca rompe computeState
+  }
+}
+
 async function computeStateCore(uid: string) {
   const { pmc, acts, ultima, fcmaxObs, tokens, raw, iCred } = await traerYCalcular(uid);
   const today = pmc[pmc.length - 1];
@@ -375,7 +490,7 @@ async function computeStateCore(uid: string) {
       etpNuevo = proc.ajusteInmediatoETP;
       etpCambio = "Una carrera o test actualizó tu ritmo umbral.";
     } else if (tocaSemanal) {
-      const etpRes = await calcularETPDelAtleta(tokens.access_token, raw, acts, fcmaxObs, iCred);
+      const etpRes = await calcularETPDelAtleta(tokens.access_token, raw, acts, fcmaxObs, iCred, uid);
       if (etpRes.etpSegPorKm) {
         const anterior = plan.etpSegPorKm;
         etpNuevo = etpRes.etpSegPorKm;
@@ -411,7 +526,8 @@ async function computeStateCore(uid: string) {
     // no solo reforzar la interna por FC. "Las sospechas generan votos."
     const sesgoInfraComputeState = (((plan as any)?.incertidumbre?.banderas ?? []) as any[]).some(
       (b: any) => b?.direccion === "infraestima" &&
-        (b?.tipo === "intensidad_insuficiente" || b?.tipo === "divergencia_externa"),
+        (b?.tipo === "intensidad_insuficiente" || b?.tipo === "divergencia_externa" ||
+         b?.tipo === "divergencia_fc_ritmo"),
     );
 
     if (cfg && !validarPlanConfig(cfg)) {
@@ -1505,3 +1621,19 @@ function clasificarCruzado(sport: string): string {
   if (s.includes("elliptical") || s.includes("stair")) return "cardio";
   return "otro";
 }
+
+/** Sesión extra: selecciona del catálogo una sesión complementaria según el
+ *  estado, el plan y el tiempo disponible. No la escribe al plan (es adicional). */
+export const sesionExtraCallable = onCall({ secrets }, async (req) => {
+  const uid = req.auth?.uid;
+  if (!uid) throw new HttpsError("unauthenticated", "Requiere sesión");
+  await assertBeta(uid);
+  const fechaObjetivo = String(req.data?.fechaObjetivo || "");
+  const minutosDisponibles = Number(req.data?.minutosDisponibles || 0);
+  if (!fechaObjetivo) throw new HttpsError("invalid-argument", "Falta la fecha objetivo");
+  if (!minutosDisponibles || minutosDisponibles < 1) {
+    throw new HttpsError("invalid-argument", "Faltan los minutos disponibles");
+  }
+  const { sesionExtra } = await import("./sesionExtra");
+  return await sesionExtra({ uid, fechaObjetivo, minutosDisponibles });
+});

@@ -58,6 +58,17 @@ import { calcularEvidenceScore, factorAjustePorEvidencia, cvScore, DesgloseEvide
  * Evidence Score de forma continua en vez de descalificar el esfuerzo.
  */
 export const CV_RITMO_INVIABLE = 0.15;         // 15%
+
+// --- Detección de calidad por distribución de ritmo (intervalos) ---
+// Los intervalos fallan esTempo (ritmo errático por las recuperaciones) y
+// raceConfidence (FC media baja). Pero SÍ son evidencia de umbral: pasan tiempo
+// significativo a ritmo de trabajo. Se detectan por la DISTRIBUCIÓN del ritmo,
+// no por la media (que mezcla trabajo y recuperación).
+// [FIRMADO] calidad si >=15% del tiempo a <= ETP*1.05; el p25 del ritmo (cuartil
+// de trabajo) alimenta el ETP, sin contaminarse con las recuperaciones.
+export const CALIDAD_FRAC_TIEMPO_MIN = 0.15;
+export const CALIDAD_VENTANA_UMBRAL = 1.05;
+export const CALIDAD_PERCENTIL_ETP = 0.25;
 /** Tempo: duración mínima y máxima (segundos). */
 export const TEMPO_DUR_MIN_S = 12 * 60;
 export const TEMPO_DUR_MAX_S = 60 * 60;
@@ -115,7 +126,7 @@ export const NOMBRE_CLASE: Record<ClaseEvidencia, string> = {
   D: "Supporting Evidence",    // rodaje: sostiene la base, no recalibra
 };
 
-export type TipoActividad = "carrera" | "test" | "tempo" | "rodaje" | "otro";
+export type TipoActividad = "carrera" | "test" | "tempo" | "intervalos" | "rodaje" | "otro";
 
 export interface Clasificacion {
   tipo: TipoActividad;
@@ -130,6 +141,9 @@ export interface Clasificacion {
   metricas: MetricasEsfuerzo;
   /** Evidence Score (0-100): cuánta evidencia aporta. Modula el ajuste del ETP. */
   evidencia: DesgloseEvidencia | null;
+  /** Ritmo (s/km) que debe alimentar el ETP. En intervalos es el p25 (ritmo de
+   *  trabajo), no la media global. Si está ausente, se usa paceMedioSegKm. */
+  paceParaETP?: number;
 }
 
 export interface MetricasEsfuerzo {
@@ -405,6 +419,38 @@ export function esTempo(m: MetricasEsfuerzo): { ok: boolean; fallos: string[] } 
 }
 
 // ============================================================================
+// ESTADÍSTICAS DE RITMO (para detección de calidad por distribución)
+// ----------------------------------------------------------------------------
+// Los intervalos tienen media global lenta (recuperaciones) pero pasan tiempo
+// real a ritmo de trabajo. Los percentiles capturan eso: el p25 es el ritmo del
+// cuartil más rápido (trabajo), sin contaminarse con las recuperaciones.
+// ============================================================================
+export function calcularPaceStats(st: HrVelStream): {
+  percentil: (q: number) => number;
+  fracHasta: (paceSegKm: number) => number;
+} | null {
+  const paces: number[] = [];
+  for (const v of st.velMs) {
+    if (typeof v === "number" && v > 0.5) {
+      const p = 1000 / v;
+      if (p < 900) paces.push(p);   // <900 s/km: descarta parado/ruido
+    }
+  }
+  if (paces.length < 10) return null;
+  paces.sort((a, b) => a - b);   // ascendente: menor s/km (rápido) primero
+  return {
+    // percentil(0.25) = ritmo del cuartil más rápido
+    percentil: (q: number) => paces[Math.floor(paces.length * q)],
+    // fracción del tiempo a ritmo <= paceSegKm (más rápido o igual)
+    fracHasta: (paceSegKm: number) => {
+      let c = 0;
+      for (const p of paces) if (p <= paceSegKm) c++;
+      return c / paces.length;
+    },
+  };
+}
+
+// ============================================================================
 // CLASIFICACIÓN PRINCIPAL
 // ============================================================================
 
@@ -475,6 +521,25 @@ export function clasificar(
              `Puede ajustar tu ETP hasta ±${LIMITE_TEMPO_SEG_KM} s/km, escalado por la evidencia que aporta.`,
       metricas: m, evidencia,
     };
+  }
+
+  // --- CLASE C: intervalos / calidad (por distribución de ritmo) ---
+  // Detecta trabajo de umbral no continuo (que esTempo rechaza por ritmo
+  // errático). Si pasó tiempo suficiente a ritmo de umbral, es evidencia real.
+  const pst = calcularPaceStats(st);
+  if (pst && etpSegKm) {
+    const umbralRitmo = etpSegKm * CALIDAD_VENTANA_UMBRAL;
+    const fracEnUmbral = pst.fracHasta(umbralRitmo);
+    if (fracEnUmbral >= CALIDAD_FRAC_TIEMPO_MIN) {
+      const paceParaETP = pst.percentil(CALIDAD_PERCENTIL_ETP);
+      return {
+        tipo: "intervalos", clase: "C", limiteAjusteSegKm: LIMITE_TEMPO_SEG_KM,
+        raceConfidence: Math.round(race.confidence * 100) / 100,
+        razon: `Sesión de calidad: ${(fracEnUmbral * 100).toFixed(0)}% del tiempo a ritmo de umbral o más rápido. ` +
+               `El ritmo de trabajo (p25: ${Math.round(paceParaETP)} s/km) alimenta tu ETP, hasta ±${LIMITE_TEMPO_SEG_KM} s/km.`,
+        metricas: m, evidencia, paceParaETP: Math.round(paceParaETP),
+      };
+    }
   }
 
   // --- CLASE D: rodaje ---

@@ -380,7 +380,9 @@ export function analizarSesion(
   if (etpActual && c.clase !== "D") {
     // El ritmo real es una estimación cruda del ETP. La deriva cardíaca lo corrige:
     // si la FC subió mucho a ritmo constante, ese ritmo estaba POR ENCIMA del umbral.
-    let etpSugerido = ejecucion.paceMedioSegKm;
+    // Intervalos: usa el ritmo de trabajo (p25) que trae la clasificación, no
+    // la media global (contaminada por las recuperaciones). Firmado.
+    let etpSugerido = c.paceParaETP ?? ejecucion.paceMedioSegKm;
     const deriva = c.metricas.derivaCardiaca;
     if (deriva !== null && deriva > 0.05) {
       // Penalizar: el umbral real es más lento. ~2 s/km por cada 1% de deriva extra.

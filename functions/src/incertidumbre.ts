@@ -118,7 +118,8 @@ export type TipoBandera =
   | "sin_esfuerzo_largo"         // ningún esfuerzo > 20 min
   | "baja_independencia"         // todo viene de la misma actividad
   | "evidencia_antigua"          // la evidencia dominante tiene > 60 días
-  | "divergencia_externa";       // una fuente externa (Intervals/Garmin) diverge del ETP
+  | "divergencia_externa"        // una fuente externa (Intervals/Garmin) diverge del ETP
+  | "divergencia_fc_ritmo";      // la FC real diverge de la esperada para el ritmo prescrito
 
 export interface Bandera {
   tipo: TipoBandera;
@@ -128,7 +129,7 @@ export interface Bandera {
   direccion: "infraestima" | "sobreestima" | "desconocida";
   // --- Campos opcionales, solo para votos de fuentes externas (punto 5) ---
   /** Qué fuente emitió el voto. */
-  fuente?: "intervals_threshold" | "garmin_lt" | "race";
+  fuente?: "intervals_threshold" | "garmin_lt" | "race" | "fc_ritmo_interno";
   /** Fuerza del voto (0-1) = peso_fuente x f(delta). Spec del coach: voto ponderado, no binario. */
   fuerza?: number;
   /** Divergencia observada respecto al ETP, en s/km (con signo: + = ETP mas lento = infraestima). */
@@ -346,6 +347,70 @@ export function votoDivergenciaExterna(
     fuente,
     fuerza,
     deltaSegKm: Math.round(delta),
+    mensaje,
+  };
+}
+
+// ============================================================================
+// FASE 3 — Voto de divergencia FC-ritmo (evidencia INTERNA).
+//
+// Regla del coach (misma que el voto externo): la divergencia NUNCA modifica el
+// ETP. Solo emite un voto direccional y ponderado. Aquí la evidencia viene de
+// los propios entrenos: si el atleta corre al ritmo prescrito pero su FC queda
+// en otra zona, es señal de que el umbral podría haber cambiado.
+//
+//   FC real MÁS ALTA que la esperada  -> el ritmo costó más -> umbral real más
+//     lento -> el ETP SOBREESTIMA (dice que puede ir más rápido de lo que
+//     sostiene). Es "ritmo Z4 + FC Z5 = el umbral cuesta hoy" (doc §6, firmado).
+//   FC real MÁS BAJA -> el ritmo fue fácil -> umbral real más rápido -> el ETP
+//     INFRAESTIMA.
+//
+// SALVAGUARDA: solo vota con LTHR real. Con FCmáx provisional las zonas de FC
+// son aproximadas y el coach fue explícito: sin evidencia de FC, guiar por
+// RPE/ritmo, no calibrar con FC. Sin LTHR -> no hay voto.
+// ============================================================================
+/** Peso del voto interno FC-ritmo. Menor que una carrera (0.91) pero fiable
+ * cuando hay LTHR: es evidencia repetida de los entrenos, no un test único. */
+export const PESO_FC_RITMO = 0.65;
+
+export function votoDivergenciaFCRitmo(
+  zonaFCesperada: number,   // zona de FC prescrita para el ritmo (de guiaFC)
+  zonaFCreal: number,       // zona de FC real de la sesión ejecutada
+  hayLTHR: boolean,         // true = LTHR real; false = FCmáx provisional
+  familia: string,          // el terreno adverso hace mentir al ritmo
+  etpSegKm: number,         // solo para el mensaje
+): Bandera | null {
+  // Salvaguarda: sin LTHR real, la FC no calibra.
+  if (!hayLTHR) return null;
+  if (!zonaFCesperada || !zonaFCreal) return null;
+  const deltaZonas = zonaFCreal - zonaFCesperada;
+  // Dentro de la misma zona (o adyacente por ruido): no es señal.
+  if (Math.abs(deltaZonas) < 1) return null;
+  // FC más alta que la esperada -> umbral real más lento -> el ETP sobreestima.
+  const direccion: "infraestima" | "sobreestima" =
+    deltaZonas > 0 ? "sobreestima" : "infraestima";
+  // En cuestas el ritmo miente (firmado): la divergencia viene del terreno, no
+  // del umbral. El voto pesa mucho menos.
+  const factorFamilia = familia === "cuestas" ? 0.3 : 1.0;
+  // f(Δ): una zona de diferencia parte de ~0.65, dos o más satura a 1.0.
+  const fDelta = Math.min(1, (Math.abs(deltaZonas) - 1) / 2 * 0.7 + 0.65);
+  const fuerza = Math.round(PESO_FC_RITMO * fDelta * factorFamilia * 100) / 100;
+  if (fuerza <= 0) return null;
+  const fmtPace = (s: number) =>
+    `${Math.floor(s / 60)}:${String(Math.round(s % 60)).padStart(2, "0")}`;
+  const mensaje = direccion === "sobreestima"
+    ? `Tu frecuencia cardiaca en los entrenos está más alta de lo esperado para ` +
+      `el ritmo objetivo (${etpSegKm ? fmtPace(etpSegKm) + "/km" : "actual"}). ` +
+      "Puede que el umbral esté costando más estos días. Es señal para recalibrar " +
+      "con un esfuerzo controlado, no un cambio automático del modelo."
+    : `Tu frecuencia cardiaca está más baja de lo esperado para el ritmo objetivo. ` +
+      "Podrías estar más en forma de lo que refleja la estimación. Conviene " +
+      "confirmarlo con un test de umbral.";
+  return {
+    tipo: "divergencia_fc_ritmo",
+    direccion,
+    fuente: "fc_ritmo_interno",
+    fuerza,
     mensaje,
   };
 }
