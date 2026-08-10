@@ -180,7 +180,10 @@ export interface Sesion {
   regeneradaEn: number | null;
   /** Origen de la sesion. Ausente = "motor". "coach_externo" = la puso un
    *  coach humano; el motor NO la regenera (ver construirSesiones). */
-  origen?: "motor" | "coach_externo";
+  origen?: "motor" | "coach_externo" | "libre";
+  /** Sesion libre (corrida fuera del plan). Excluir de la metrica
+   *  de adherencia al plan. Cuenta para carga/ETP/zonas. */
+  noAdherencia?: boolean;
   /** Quien la cargo (uid del atleta) y cuando, para sesiones del coach. */
   puestaPor?: string;
   puestaEn?: number;

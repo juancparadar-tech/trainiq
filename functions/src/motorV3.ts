@@ -1020,6 +1020,8 @@ export async function escribirPlanV3(uid: string): Promise<any> {
 
   const hoy = new Date();
   const hoyISO = hoy.toISOString().slice(0, 10);
+  const isoMenosDias = (iso: string, n: number): string =>
+    new Date(new Date(iso + "T12:00:00Z").getTime() - n * 86400000).toISOString().slice(0, 10);
   const lunes = new Date(hoy);
   // getUTCDay: 0 = domingo. Se lleva al lunes de esta semana.
   lunes.setUTCDate(hoy.getUTCDate() - ((hoy.getUTCDay() + 6) % 7));
@@ -1052,7 +1054,10 @@ export async function escribirPlanV3(uid: string): Promise<any> {
   const existentes = new Map<string, any>();
   {
     const exSnap = await db.collection(`users/${uid}/sessions`)
-      .where("fecha", ">=", hoyISO).get();
+      // Ventana ampliada 4 dias hacia atras: si solo cargara desde hoyISO,
+      // una sesion ejecutada del dia limite (por timing/zona horaria) quedaba
+      // fuera del Map y la guarda no la protegia -> se pisaba su estado.
+      .where("fecha", ">=", isoMenosDias(hoyISO, 4)).get();
     exSnap.forEach((d) => existentes.set(d.id, d.data()));
   }
 
@@ -1148,7 +1153,10 @@ export async function escribirPlanV3(uid: string): Promise<any> {
           pasos: d.sesion.pasos,
         },
         explicacion: d.explicacion || null,
-        estado: "pendiente",
+        // FIX: nunca pisar el estado de una sesion ya existente al regenerar.
+        // Si el doc ya tiene estado (ejecutada/saltada/pendiente), se respeta.
+        // Solo se fija "pendiente" en sesiones genuinamente nuevas.
+        ...(existentes.get(fecha)?.estado ? {} : { estado: "pendiente" }),
         at: Date.now(),
       }, { merge: true });
       escritas.push(fecha);
@@ -1177,7 +1185,9 @@ export async function escribirPlanV3(uid: string): Promise<any> {
         },
         pasos: [paso],
       },
-      explicacion: null, estado: "pendiente", at: Date.now(),
+      explicacion: null,
+      ...(existentes.get(fecha)?.estado ? {} : { estado: "pendiente" }),
+      at: Date.now(),
     }, { merge: true });
     escritas.push(fecha);
   };
@@ -1450,7 +1460,11 @@ export const regenerarTodos = onCall({ timeoutSeconds: 540, memory: "1GiB" }, as
       let borradas = 0;
       viejas.forEach((d) => {
         const s = d.data() as any;
-        if (s.estado !== "ejecutada") { lote.delete(d.ref); borradas++; }
+        // Regla de oro: nunca se borra lo ejecutado, lo saltado, ni lo que ya
+        // tiene una ejecucion emparejada (aunque su estado no sea "ejecutada",
+        // como una sesion a medio emparejar). Su historia es inmutable.
+        if (s.estado === "ejecutada" || s.estado === "saltada" || s.ejecucion) return;
+        lote.delete(d.ref); borradas++;
       });
       await lote.commit();
 
@@ -1549,7 +1563,8 @@ export const desactivarV3 = onCall(async (req) => {
   let n = 0;
   snap.forEach((d) => {
     const s = d.data() as any;
-    if (s.motor === "v3" && s.estado !== "ejecutada") { lote.delete(d.ref); n++; }
+    // Regla de oro: no se borra lo ejecutado, saltado ni con ejecucion emparejada.
+    if (s.motor === "v3" && s.estado !== "ejecutada" && s.estado !== "saltada" && !s.ejecucion) { lote.delete(d.ref); n++; }
   });
   lote.set(db.doc(`users/${uid}/planConfig/current`), { motorV3: false }, { merge: true });
   await lote.commit();

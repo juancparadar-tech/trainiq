@@ -41,6 +41,7 @@ import {
   fechaDeSesion, semanasFaltantes, debeRecalcularETP,
 } from "./sesiones";
 import { SemanaGenerada, ActividadStrava, ContextoMotor } from "./motorSesiones";
+import { guardarSesionesLibres } from "./sesionesLibres";
 import {
   procesarEjecuciones, mantenerVentana, purgarMemoria, leerVentana, DepsStrava,
   evaluarTest, agendarTest, aplazarTest, inferirHistorial, actividadesHuerfanas,
@@ -505,7 +506,8 @@ async function computeStateCore(uid: string) {
       // Persistir: actividadesHuerfanas solo mira 30 dias atras, asi que el
       // historial perdia las carreras libres viejas. Se guardan una vez, con
       // el id de Strava como clave: idempotente, no duplica.
-      await guardarHuerfanas(uid, huerfanas, tokens, fcmaxObs);
+      await guardarSesionesLibres(uid, huerfanas, plan.etpSegPorKm, fcMax, deps);
+      // (guardarHuerfanas antiguo: escribia solo en actividades/, sin clasificar)
     } catch (e) { /* no crítico */ }
     // Fuerza, bici, natacion: se registran para verlas, no entran en la carga.
     try { await guardarCruzado(uid, raw); } catch (e) { /* no crítico */ }

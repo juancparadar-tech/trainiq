@@ -1070,10 +1070,15 @@ body:has(.sheet-overlay.open) .tabbar{display:none !important}
 /* Pull-to-refresh (pantalla Estado) — reemplaza el boton Recalcular */
 #step-state{ position:relative; }
 .ptr-indicator{
-  position:absolute; top:0; left:0; right:0; height:64px;
-  display:flex; align-items:center; justify-content:center; gap:10px;
-  color:var(--muted); font-size:14px; font-weight:500;
-  opacity:0; pointer-events:none; z-index:5;
+  position:fixed; top:14px; left:50%; transform:translateX(-50%);
+  display:flex; align-items:center; gap:9px;
+  padding:9px 16px; border-radius:999px;
+  background:var(--surface2); border:1px solid var(--line);
+  box-shadow:0 6px 20px rgba(0,0,0,0.18);
+  backdrop-filter:blur(8px); -webkit-backdrop-filter:blur(8px);
+  color:var(--text); font-size:13px; font-weight:600;
+  opacity:0; pointer-events:none; z-index:9999;
+  transition:opacity 0.2s ease;
 }
 .ptr-spinner{
   width:22px; height:22px; border:2.5px solid var(--line);
@@ -1084,6 +1089,14 @@ body:has(.sheet-overlay.open) .tabbar{display:none !important}
 @keyframes ptrspin{ to{ transform:rotate(360deg); } }
 #step-state.ptr-dragging{ transition:none; }
 #step-state.ptr-anim{ transition:transform 0.25s cubic-bezier(0.2,0.8,0.2,1); }
+
+/* Skeleton de carga de la pantalla Estado: bloques que imitan el contenido */
+@keyframes sk-shimmer{ 0%{opacity:.55} 50%{opacity:1} 100%{opacity:.55} }
+.sk{ background:var(--surface2); border-radius:12px; animation:sk-shimmer 1.3s ease-in-out infinite; }
+.sk-hero{ height:190px; margin-bottom:14px; }
+.sk-card{ height:88px; margin-bottom:14px; }
+.sk-grid{ display:grid; grid-template-columns:repeat(3,1fr); gap:10px; }
+.sk-metric{ height:96px; }
 </style>
 </head>
 <body>
@@ -1193,16 +1206,17 @@ body:has(.sheet-overlay.open) .tabbar{display:none !important}
 
   <!-- PASO 3: ESTADO -->
   <div class="step" id="step-state">
-    <div class="ptr-indicator" id="ptr-state">
-      <div class="ptr-spinner" id="ptr-spinner"></div>
-      <span id="ptr-text">Desliza para actualizar</span>
-    </div>
     <h2>Tu estado hoy</h2>
     <p class="sub" id="state-sub">Calculado con tus datos reales de Strava.</p>
       <div id="ultima-box" style="display:none;font-size:12px;color:var(--muted);background:var(--surface2);border-radius:10px;padding:10px 12px;margin-bottom:16px"></div>
-    <div id="state-loading" style="text-align:center;padding:24px">
-      <span class="spin"></span>
-      <p style="font-size:13px;color:var(--muted);margin-top:12px">Trayendo tus actividades y calculando…</p>
+    <div id="state-loading">
+      <div class="sk sk-hero"></div>
+      <div class="sk sk-card"></div>
+      <div class="sk-grid">
+        <div class="sk sk-metric"></div>
+        <div class="sk sk-metric"></div>
+        <div class="sk sk-metric"></div>
+      </div>
     </div>
     <div id="state-result" style="display:none">
       <!-- Checklist de onboarding: persiste hasta conectar Strava+Intervals+objetivo -->
@@ -3123,7 +3137,29 @@ function reducirStream(arr, timeS, n){
   return out;
 }
 
-function graficaEjecutadaSVG(st){
+// Rectangulos de zona objetivo (fondo de la grafica ejecutada).
+// Usa los bloques prescritos escalados al mismo eje X. Sin bloques -> ''.
+function rectsObjetivo(bloques, W, H, pad, pMin, pMax){
+  if(!bloques || !bloques.length) return '';
+  const { pasos, total } = expandirBloques(bloques);
+  if(!pasos.length || total <= 0) return '';
+  const plotW = W - pad*2, plotH = H - pad*2;
+  const yP = p => pad + ((p - pMin)/(pMax - pMin || 1)) * plotH; // mismo eje que yPace
+  let out = '';
+  pasos.forEach(p=>{
+    const x0 = pad + (p.ini/total)*plotW;
+    const x1 = pad + ((p.ini+p.dur)/total)*plotW;
+    const w = Math.max(0, x1 - x0);
+    const pr = p.paceMax || p.pace, pl = p.paceMin || p.pace;
+    if(!pr || !pl) return;
+    const yTop = yP(pr), yBot = yP(pl);
+    const col = colorZona(p.zona);
+    const hh = Math.max(2, Math.abs(yBot - yTop));
+    out += '<rect x="'+x0.toFixed(1)+'" y="'+Math.min(yTop,yBot).toFixed(1)+'" width="'+w.toFixed(1)+'" height="'+hh.toFixed(1)+'" fill="'+col+'" opacity="0.22"/>';
+  });
+  return out;
+}
+function graficaEjecutadaSVG(bloques, st){
   if(!st || !st.timeS || st.timeS.length < 10) return '';
 
   const N = 60;                       // puntos a dibujar
@@ -3168,6 +3204,7 @@ function graficaEjecutadaSVG(st){
         ${hrValidos.length?`<span><i style="background:#c0392b"></i>Frecuencia cardíaca</span>`:''}
       </div>
       <svg class="ej-chart" viewBox="0 0 ${W} ${H}" preserveAspectRatio="none" aria-hidden="true">
+        ${rectsObjetivo(bloques, W, H, pad, pMin, pMax)}
         ${dHr?`<path d="${dHr}" fill="none" stroke="#c0392b" stroke-width="1.5" stroke-opacity="0.55" stroke-linejoin="round"/>`:''}
         <path d="${dPace}" fill="none" stroke="var(--accent)" stroke-width="2" stroke-linejoin="round" stroke-linecap="round"/>
       </svg>
@@ -3856,7 +3893,7 @@ window.openSesion = async (fecha)=>{
 
   // Cargar el stream de la ejecución (asíncrono, no bloquea el sheet)
   if(s.estado === 'ejecutada' && s.ejecucion?.tieneStreams){
-    cargarGraficaEjecutada(s.ejecucion.stravaId);
+    cargarGraficaEjecutada(s.ejecucion.stravaId, s.prescripcion && s.prescripcion.bloques);
   }
 };
 
@@ -3864,7 +3901,7 @@ window.openSesion = async (fecha)=>{
  * Lee el stream guardado y dibuja ritmo + FC.
  * Vive en users/{uid}/streams/{stravaId}, escrito por computeState.
  */
-async function cargarGraficaEjecutada(stravaId){
+async function cargarGraficaEjecutada(stravaId, bloques){
   const box = document.getElementById('graf-ejecutado');
   if(!box) return;
   box.innerHTML = '<div class="graf-loading">Cargando tu ejecución…</div>';
@@ -3872,7 +3909,7 @@ async function cargarGraficaEjecutada(stravaId){
     const ref = doc(dbf, `users/${currentUser.uid}/streams/${stravaId}`);
     const snap = await getDoc(ref);
     if(!snap.exists()){ box.innerHTML=''; return; }
-    box.innerHTML = graficaEjecutadaSVG(snap.data());
+    box.innerHTML = graficaEjecutadaSVG(bloques, snap.data());
   }catch(e){
     box.innerHTML = '';
   }
@@ -6692,5 +6729,85 @@ onAuthStateChanged(auth, async (user) => {
   </div>
 </div>
 <script src="https://cdn.jsdelivr.net/npm/html-to-image@1.11.11/dist/html-to-image.js"></script>
+<div class="ptr-indicator" id="ptr-state">
+  <div class="ptr-spinner" id="ptr-spinner"></div>
+  <span id="ptr-text">Desliza para actualizar</span>
+</div>
+<script>
+/* Pull-to-refresh en la pantalla Estado. Reemplaza el boton "Recalcular":
+   deslizar hacia abajo desde el tope llama a window.loadState (computeState). */
+(function(){
+  function init(){
+    var step = document.getElementById('step-state');
+    var ptr = document.getElementById('ptr-state');
+    var spinner = document.getElementById('ptr-spinner');
+    var ptrText = document.getElementById('ptr-text');
+    if(!step || !ptr) return;
+    var THRESHOLD = 95, MAX_PULL = 150;
+    var startY = 0, pulling = false, refreshing = false, currentPull = 0;
+
+    step.addEventListener('touchstart', function(e){
+      if(refreshing || !step.classList.contains('active')) return;
+      var topPag = window.scrollY || document.documentElement.scrollTop || 0;
+      if(topPag <= 0){ startY = e.touches[0].clientY; pulling = true; }
+    }, {passive:true});
+
+    step.addEventListener('touchmove', function(e){
+      if(!pulling || refreshing) return;
+      var topAhora = window.scrollY || document.documentElement.scrollTop || 0;
+      if(topAhora > 0){ reset(); pulling = false; return; }
+      var dy = e.touches[0].clientY - startY;
+      if(dy <= 0){ reset(); return; }
+      currentPull = Math.min(MAX_PULL, dy * 0.38);
+      step.classList.add('ptr-dragging');
+      ptr.style.opacity = Math.min(1, currentPull / THRESHOLD);
+      spinner.style.transform = 'rotate(' + Math.min(180, (currentPull/THRESHOLD)*180) + 'deg)';
+      ptrText.textContent = currentPull >= THRESHOLD ? 'Suelta para actualizar' : 'Desliza para actualizar';
+      if(currentPull > 5) e.preventDefault();
+    }, {passive:false});
+
+    step.addEventListener('touchend', function(){
+      if(!pulling || refreshing){ pulling = false; return; }
+      pulling = false;
+      if(currentPull >= THRESHOLD){ doRefresh(); } else { reset(); }
+    });
+
+    function reset(){
+      step.classList.remove('ptr-dragging');
+      step.classList.add('ptr-anim');
+      ptr.style.opacity = 0;
+      currentPull = 0;
+      setTimeout(function(){ step.classList.remove('ptr-anim'); }, 260);
+    }
+    function doRefresh(){
+      refreshing = true;
+      step.classList.remove('ptr-dragging');
+      step.classList.add('ptr-anim');
+      ptr.style.opacity = 1;
+      spinner.classList.add('spin');
+      ptrText.textContent = 'Actualizando...';
+      // Cierre garantizado: pase lo que pase con loadState (resuelve, falla o
+      // cuelga), el gesto SIEMPRE se desbloquea. Sin esto quedaba "pegado".
+      var cerrado = false;
+      function cerrar(){
+        if(cerrado) return;
+        cerrado = true;
+        spinner.classList.remove('spin');
+        ptr.style.opacity = 0;
+        reset();
+        refreshing = false;
+      }
+      // Red de seguridad: si loadState no responde en 12 s, desbloquear igual.
+      var t = setTimeout(cerrar, 12000);
+      Promise.resolve()
+        .then(function(){ return typeof window.loadState === 'function' ? window.loadState() : null; })
+        .catch(function(){})
+        .then(function(){ clearTimeout(t); cerrar(); });
+    }
+  }
+  if(document.readyState === 'loading') document.addEventListener('DOMContentLoaded', init);
+  else init();
+})();
+</script>
 </body>
 </html>
