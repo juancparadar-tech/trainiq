@@ -201,6 +201,27 @@ export function derivaAerobica(stream: any, cfg: Config, duracionS?: number): {
  * que dividir. Sin pulsómetro no hay reparto y la actividad solo puede aportar
  * a los ejes que se miden por duración.
  */
+/**
+ * P0-2 (firmado por el coach): la economía se cubre con el trabajo que YA se
+ * hace, no con una sesión dedicada repetida. Estas plantillas, aunque su eje
+ * principal sea base/velocidad, entrenan economía como efecto real (strides,
+ * progresiones, cuestas cortas). Cuando se ejecutan, registran también un
+ * estímulo de economía, lo que resetea su diasDesdeUltimoEstimulo y evita que
+ * el motor prescriba "Cuestas medias" cada 8 días por mantenimiento.
+ *
+ * Se identifica por id de plantilla prescrita (auditable y explícito).
+ */
+const EJES_SECUNDARIOS: Record<string, Eje[]> = {
+  "rodaje-strides": ["economia"],
+  "strides": ["economia"],
+  "cuestas-cortas": ["economia"],
+  "progresivo": ["economia"],
+};
+/** Dosis de economía que aporta una sesión con strides/progresiones (minutos
+ * equivalentes). Es un estímulo de mantenimiento, no de desarrollo: basta para
+ * marcar el eje como "atendido". */
+const DOSIS_ECONOMIA_SECUNDARIA = 8;
+
 function dosisDeActividad(a: any): Partial<Record<Eje, number>> {
   const min = (a.movingTimeS || 0) / 60;
   if (min < 5) return {};
@@ -229,6 +250,13 @@ function dosisDeActividad(a: any): Partial<Record<Eje, number>> {
   // entrenan; antes de eso la sesión no llega a exigirla.
   if (min >= 60) out.resistFatiga = min - 60;
 
+  // P0-2: ejes secundarios de la plantilla (p. ej. strides -> economia).
+  const secundarios = a.plantillaId ? EJES_SECUNDARIOS[a.plantillaId] : null;
+  if (secundarios) {
+    for (const eje of secundarios) {
+      out[eje] = Math.max(out[eje] ?? 0, DOSIS_ECONOMIA_SECUNDARIA);
+    }
+  }
   return out;
 }
 
@@ -445,6 +473,9 @@ export const medirPerfilAtleta = onCall(
         // Sin arrastrar el id de Strava, una tirada larga que vino por el plan
         // quedaba fuera del análisis de deriva aunque tuviera stream.
         stravaId: s.ejecucion.stravaId || s.stravaId || s.actividadId || null,
+        // P0-2: el id de la plantilla prescrita permite que dosisDeActividad
+        // reconozca strides/progresiones y les asigne estimulo de economia.
+        plantillaId: s.plantillaId || null,
       };
       carreras.push({ id: d.id, fecha: s.fecha, ...pseudo, dePlan: true });
       eventos.push({ fecha: s.fecha, dosis: dosisDeActividad(pseudo) });

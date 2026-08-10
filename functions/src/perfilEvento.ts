@@ -205,7 +205,14 @@ export function capacidadRequerida(
     case "vo2":
       return Math.round(base * 0.04);
     case "economia":
-      return 1;
+      // P0-2 (firmado por el coach): la economia NO genera brecha propia. Con
+      // confianza fija 0.40 < UMBRAL_OBSERVABILIDAD nunca podia ganar un hueco
+      // de calidad, asi que la brecha "=1" era fantasma y el eje solo vivia por
+      // mantenimiento (repetia Cuestas medias cada 8 dias). Ahora la economia
+      // se cubre con los estimulos secundarios de strides/progresiones
+      // (ver EJES_SECUNDARIOS en perfil.ts). Sin brecha calculable, no compite
+      // por sesion dedicada; el mantenimiento embebido sigue como red de fondo.
+      return null;
     case "durabilidad":
       // Va a correr ese tiempo: la tirada larga tiene que haber llegado ahí.
       return tiempoObjetivoMin;

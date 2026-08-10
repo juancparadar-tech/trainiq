@@ -148,13 +148,18 @@ export const REQUISITOS: Record<string, Requisito> = {
 export function requisitoDe(evento: string, perfil: PerfilAtleta): Requisito | null {
   const r = REQUISITOS[evento];
   if (!r) return null;
-  const v = VSF[perfil] ?? 1;
+  // F-35: el VSF (escalado de volumen por perfil) vive SOLO en baseRequerida,
+  // donde la firma lo ubica. Aqui los km/sesiones ideales quedan como la
+  // referencia ABSOLUTA del evento, sin re-escalar por perfil. Aplicar el VSF
+  // aqui tambien era doble conteo: baseRequerida ya escala el volumen que
+  // alimenta las capacidades, y coberturaDe comparaba el km real del atleta
+  // (sin VSF) contra un kmIdeal inflado por VSF. El perfil se refleja en la
+  // tirada larga via largaPorNivel (que tiene techo fisiologico, no VSF).
   return {
-    // Las sesiones son discretas: 3 × 1,2 no son 3,6 entrenamientos.
-    sesionesIdeal: Math.round(r.sesionesIdeal * (v >= 1.1 ? 1.2 : 1)),
+    sesionesIdeal: r.sesionesIdeal,
     sesionesMin: r.sesionesMin,
-    kmIdeal: Math.round(r.kmIdeal * v),
-    kmMin: Math.round(r.kmMin * v),
+    kmIdeal: r.kmIdeal,
+    kmMin: r.kmMin,
     largaPorNivel: r.largaPorNivel,
   };
 }
