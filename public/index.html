@@ -1097,6 +1097,14 @@ body:has(.sheet-overlay.open) .tabbar{display:none !important}
 .sk-card{ height:88px; margin-bottom:14px; }
 .sk-grid{ display:grid; grid-template-columns:repeat(3,1fr); gap:10px; }
 .sk-metric{ height:96px; }
+
+#cal-overlay, #cal-overlay * {
+  -webkit-user-select: none !important;
+  user-select: none !important;
+  -webkit-touch-callout: none !important;
+}
+#cal-overlay .cal-vacio, #cal-overlay .cal-card, #cal-overlay .cal-dia { cursor: pointer; }
+
 </style>
 </head>
 <body>
@@ -1349,7 +1357,13 @@ body:has(.sheet-overlay.open) .tabbar{display:none !important}
   
   <!-- PASO 5: PLAN -->
   <div class="step" id="step-plan">
-    <h2>Tu plan</h2>
+    <div style="display:flex;align-items:center;justify-content:space-between">
+      <h2 style="margin:0">Tu plan</h2>
+      <button onclick="abrirCalendario()" title="Calendario" aria-label="Abrir calendario"
+        style="background:var(--surface2,rgba(255,255,255,.05));border:1px solid var(--line);border-radius:10px;width:40px;height:40px;display:flex;align-items:center;justify-content:center;cursor:pointer;color:var(--text)">
+        <svg width="20" height="20" viewBox="0 0 24 24" fill="none"><rect x="3" y="5" width="18" height="16" rx="2" stroke="currentColor" stroke-width="2"/><path d="M3 9h18M8 3v4M16 3v4" stroke="currentColor" stroke-width="2" stroke-linecap="round"/></svg>
+      </button>
+    </div>
     <p class="sub" id="plan-sub">Generado por el motor según tu estado real y tu objetivo.</p>
     <div id="plan-loading" style="text-align:center;padding:24px;display:none">
       <span class="spin"></span>
@@ -1374,6 +1388,37 @@ body:has(.sheet-overlay.open) .tabbar{display:none !important}
       <div id="plan-weeks"></div>
       <button class="btn btn-accent" id="btn-send-watch" onclick="sendToWatch()" style="margin-top:8px;margin-bottom:8px">Enviar a mi reloj</button>
       <button class="btn btn-primary" onclick="actualizarPlan()">Actualizar plan</button>
+      <div id="se-modal" style="display:none;margin-top:14px;padding:14px;border:1px solid var(--line);border-radius:14px">
+        <b style="color:var(--text)">Programar una sesión extra</b>
+        <p style="font-size:13px;color:var(--muted);margin:6px 0 10px">El motor elige del catálogo la que más aporta a tu objetivo y cabe en tu tiempo.</p>
+        <div style="font-size:12px;color:var(--muted);margin-bottom:4px">¿Qué día?</div>
+        <div style="display:flex;gap:6px;margin-bottom:10px;flex-wrap:wrap">
+          <button class="btn" id="se-dia-manana" onclick="seSetDia('manana')" style="border:1px solid var(--line)">Mañana</button>
+          <input type="date" id="se-fecha" onchange="seSetDia('fecha')" style="flex:1;min-width:130px;padding:8px;border-radius:10px;border:1px solid var(--line);background:transparent;color:var(--text)">
+        </div>
+        <div style="font-size:12px;color:var(--muted);margin-bottom:4px">¿Cuántos minutos tienes?</div>
+        <div style="display:flex;gap:6px;margin-bottom:12px;flex-wrap:wrap">
+          <button class="btn se-min-btn" data-min="30" onclick="seSetMin(30)" style="border:1px solid var(--line)">30′</button>
+          <button class="btn se-min-btn" data-min="45" onclick="seSetMin(45)" style="border:1px solid var(--line)">45′</button>
+          <button class="btn se-min-btn" data-min="60" onclick="seSetMin(60)" style="border:1px solid var(--line)">60′</button>
+          <input type="number" id="se-min" min="15" max="120" placeholder="otro" style="width:80px;padding:8px;border-radius:10px;border:1px solid var(--line);background:transparent;color:var(--text)">
+        </div>
+        <button class="btn btn-primary" id="se-buscar" onclick="buscarSesionExtra()">Buscar mi sesión</button>
+        <div id="se-resultado" style="margin-top:12px"></div>
+      </div>
+    </div>
+  </div>
+
+  <!-- Overlay Calendario -->
+  <div id="cal-overlay" style="display:none;position:fixed;inset:0;background:var(--bg);z-index:1000;overflow-y:auto;padding-bottom:env(safe-area-inset-bottom)">
+    <div style="max-width:640px;margin:0 auto;padding:16px">
+      <div style="display:flex;align-items:center;justify-content:space-between;margin-bottom:16px;position:sticky;top:0;background:var(--bg);padding:calc(8px + env(safe-area-inset-top)) 0 8px;z-index:2">
+        <button onclick="cerrarCalendario()" aria-label="Cerrar" style="background:none;border:none;font-size:24px;cursor:pointer;color:var(--text)">×</button>
+        <b style="color:var(--text);font-size:18px">Calendario</b>
+        <span style="width:24px"></span>
+      </div>
+      <p style="font-size:13px;color:var(--muted);margin:0 0 16px">Arrastra un entreno a otro día para reorganizar tu semana. No cambia tu plan, solo el día.</p>
+      <div id="cal-body"></div>
     </div>
   </div>
 
@@ -5942,14 +5987,20 @@ function renderAviso(plan){
 }
 
 window.loadPlan = async (fresco)=>{
-  // Al entrar a la pestaña se relee de Firestore: la caché en memoria
-  // (window._sesiones) mostraba un plan viejo aunque hubiera cambiado, porque
-  // solo se releía si la caché no llegaba hasta la carrera, nunca si el
-  // CONTENIDO cambió. Forzar la relectura al abrir evita el "plan viejo".
-  if(fresco) window._sesiones = null;
-  document.getElementById('plan-loading').style.display='block';
-  document.getElementById('plan-empty').style.display='none';
-  document.getElementById('plan-result').style.display='none';
+  // PINTADO OPTIMISTA: si ya hay plan + sesiones en caché, se muestran al
+  // instante (sin spinner) y se refresca por detrás. El spinner solo aparece
+  // si no hay NADA que mostrar (primera carga real).
+  const hayCache = window._planData && Array.isArray(window._sesiones) && window._sesiones.length;
+  if(hayCache){
+    try{ renderPlan({ ...window._planData, sesiones: window._sesiones }); }catch(_){}
+    document.getElementById('plan-loading').style.display='none';
+    document.getElementById('plan-empty').style.display='none';
+    document.getElementById('plan-result').style.display='block';
+  } else {
+    document.getElementById('plan-loading').style.display='block';
+    document.getElementById('plan-empty').style.display='none';
+    document.getElementById('plan-result').style.display='none';
+  }
   try{
     // Fase T: el plan vive en `plan/current` (estado) + `sessions/` (la línea de
     // tiempo). Si computeState ya trajo las sesiones, se usan; si no, se leen.
@@ -6707,6 +6758,338 @@ onAuthStateChanged(auth, async (user) => {
     show('strava');
   }
 });
+
+/* ===== Sesión extra ===== */
+let seDia = 'manana', seMin = 45;
+window.abrirSesionExtra = function(){
+  const m = document.getElementById('se-modal');
+  const abierto = m.style.display !== 'none';
+  m.style.display = abierto ? 'none' : 'block';
+  if(!abierto){ seDia='manana'; seMin=45;
+    const f=document.getElementById('se-fecha'); if(f) f.value='';
+    const mi=document.getElementById('se-min'); if(mi) mi.value='';
+    document.getElementById('se-resultado').innerHTML='';
+    seMarcarChips();
+  }
+};
+window.seSetDia = function(k){ seDia = k; seMarcarChips(); };
+window.seSetMin = function(n){ seMin = n; const mi=document.getElementById('se-min'); if(mi) mi.value=''; seMarcarChips(); };
+function seMarcarChips(){
+  const man=document.getElementById('se-dia-manana');
+  if(man) man.style.outline = (seDia==='manana')?'2px solid var(--accent,#B8FF2E)':'none';
+  document.querySelectorAll('.se-min-btn').forEach(function(b){
+    const activo = parseInt(b.getAttribute('data-min'))===seMin;
+    b.style.outline = activo ? '2px solid var(--accent,#B8FF2E)' : 'none';
+  });
+}
+window.buscarSesionExtra = async function(){
+  const btn = document.getElementById('se-buscar');
+  const out = document.getElementById('se-resultado');
+  let fecha;
+  const fInput = document.getElementById('se-fecha').value;
+  if(seDia==='fecha' && fInput){ fecha = fInput; }
+  else { const man = new Date(); man.setDate(man.getDate()+1); fecha = isoLocal(man); }
+  const manual = parseInt(document.getElementById('se-min').value);
+  const min = (manual>0) ? manual : seMin;
+  btn.disabled = true; btn.textContent = 'Buscando…'; out.innerHTML = '';
+  try{
+    const fn = httpsCallable(functions,'sesionExtraCallable');
+    const r = await fn({ fechaObjetivo: fecha, minutosDisponibles: min });
+    window._sesionExtraActual = { data: r.data, fecha: fecha };
+    out.innerHTML = renderSesionExtra(r.data);
+  }catch(e){
+    out.innerHTML = '<div style="color:#e66;font-size:13px">No se pudo generar: '+(e.message||e)+'</div>';
+  }
+  btn.disabled = false; btn.textContent = 'Buscar mi sesión';
+};
+function renderSesionExtra(d){
+  if(!d || !d.ok) return '<div style="color:var(--muted);font-size:13px">'+((d&&d.motivo)||'Sin resultado')+'</div>';
+  const pasos = d.eleccion.pasos.map(function(p){
+    const rep = p.reps ? (p.reps+' × ') : '';
+    const rec = p.recuperacionMin ? (' rec '+p.recuperacionMin+'′') : '';
+    const tipo = p.tipo==='calentamiento'?'calent.':p.tipo==='enfriamiento'?'enfr.':'';
+    return '<div style="display:flex;justify-content:space-between;padding:3px 0;font-size:14px"><span>'+rep+p.min+'′ Z'+p.zona+rec+'</span><span style="color:var(--muted);font-size:12px">'+tipo+'</span></div>';
+  }).join('');
+  const carga = (d.impactoCargaPct!=null)
+    ? '<div style="font-size:12px;color:var(--muted);margin-top:8px">Carga: +'+d.cargaExtra+' · añade ~'+d.impactoCargaPct+'% a tu semana</div>' : '';
+  const aviso = d.advertencia
+    ? '<div style="font-size:12px;color:#d90;margin-top:6px">⚠️ '+d.advertencia+'</div>' : '';
+  return ''+
+    '<div style="padding:12px;border:1px solid var(--line);border-radius:12px">'+
+      '<div style="font-size:11px;color:var(--accent,#B8FF2E);text-transform:uppercase;letter-spacing:.5px">'+d.eje+'</div>'+
+      '<b style="color:var(--text);font-size:16px">'+d.eleccion.plantilla.nombre+'</b>'+
+      '<span style="color:var(--muted)"> · '+d.eleccion.minTotales+' min</span>'+
+      '<p style="font-size:13px;color:var(--muted);margin:6px 0">'+(d.eleccion.plantilla.intencion||'')+'</p>'+
+      '<div style="margin:8px 0">'+pasos+'</div>'+
+      '<div style="font-size:13px;color:var(--text);margin-top:8px">'+d.porque+'</div>'+
+      carga+aviso+
+      ''+
+    '</div>';
+}
+window.agendarSesionExtraUI = async function(){
+  const cur = window._sesionExtraActual;
+  if(!cur || !cur.data || !cur.data.ok) return;
+  const out = document.getElementById('se-resultado');
+  const btns = out.querySelectorAll('button');
+  btns.forEach(function(b){ b.disabled = true; });
+  try{
+    const fn = httpsCallable(functions,'agendarSesionExtra');
+    const r = await fn({ fecha: cur.fecha, eje: cur.data.eje, eleccion: cur.data.eleccion });
+    out.innerHTML = '<div style="padding:14px;border:1px solid var(--accent,#B8FF2E);border-radius:12px;color:var(--text)">'+
+      '✓ Agendada para el '+r.data.fecha+'. Aparecerá en tu semana. Usa "Enviar a mi reloj" para mandarla a Garmin.'+
+      '</div>';
+    if(typeof loadPlan==='function') setTimeout(loadPlan, 500);
+  }catch(e){
+    const msg = (e.code==='functions/already-exists')
+      ? 'Ya tienes una sesión ese día. Elige otro día para la extra.'
+      : ('No se pudo agendar: '+(e.message||e));
+    out.innerHTML = out.innerHTML.replace('</div>', '<div style="color:#e66;font-size:13px;margin-top:8px">'+msg+'</div></div>');
+    btns.forEach(function(b){ b.disabled = false; });
+  }
+};
+
+
+/* ===== Calendario (mover entrenos) ===== */
+
+async function calRecargar(){
+  try{
+    const hoy = new Date();
+    const lunes = new Date(hoy); lunes.setDate(hoy.getDate() - ((hoy.getDay()+6)%7));
+    const desde = isoLocal(lunes);
+    const hasta = isoLocal(new Date(lunes.getTime() + 300*86400000));
+    const qs = await getDocs(query(collection(dbf, `users/${currentUser.uid}/sessions`),
+                    where('fecha','>=',desde), where('fecha','<=',hasta), orderBy('fecha')));
+    window._sesiones = qs.docs.map(function(d){ return d.data(); });
+  }catch(e){ /* si falla, se usa lo que haya */ }
+  renderCalendario();
+}
+
+window.abrirCalendario = async function(){
+  document.getElementById('cal-overlay').style.display = 'block';
+  document.body.style.overflow = 'hidden';
+  await calRecargar();
+};
+window.cerrarCalendario = function(){
+  document.getElementById('cal-overlay').style.display = 'none';
+  document.body.style.overflow = '';
+  // Refresco en 2º plano: Plan y Estado (Tu semana) reflejan los cambios.
+  if(typeof loadPlan === 'function') loadPlan(true);
+  if(typeof loadState === 'function') { try{ loadState(); }catch(_){} }
+  window._sesiones = null;   // invalida la caché para que Estado relea
+};
+const CAL_DOW2 = ['LUN','MAR','MIE','JUE','VIE','SAB','DOM'];
+const CAL_COLOR = { facil:'#3ecf8e', largo:'#B8FF2E', tempo:'#e0a83a', intervalos:'#e05c4c', cuestas:'#c98bdb', test:'#B8FF2E', carrera:'#e05c4c', descanso:'#888' };
+function lunesDeCal(iso){
+  const d = new Date(iso+'T12:00:00');
+  const dow = (d.getDay()+6)%7;
+  d.setDate(d.getDate()-dow);
+  return d;
+}
+function isoDeCal(d){
+  return d.getFullYear()+'-'+String(d.getMonth()+1).padStart(2,'0')+'-'+String(d.getDate()).padStart(2,'0');
+}
+function renderCalendario(){
+  const cont = document.getElementById('cal-body');
+  const ses = (window._sesiones||[]).filter(s => s.prescripcion && s.prescripcion.familia !== 'descanso');
+  const hoy = isoLocal();
+  const inicio = lunesDeCal(hoy);
+  let html = '';
+  if(typeof calMoviendo!=='undefined' && calMoviendo){
+    const sm = (window._sesiones||[]).find(function(x){ return x.fecha === calMoviendo; });
+    const nom = sm ? (limpiaTitulo(sm.prescripcion.titulo)||sm.prescripcion.familia) : 'sesión';
+    html += '<div style="position:sticky;top:0;z-index:4;background:var(--accent,#B8FF2E);color:#000;padding:12px 14px;border-radius:10px;margin-bottom:12px;display:flex;align-items:center;justify-content:space-between"><span style="font-weight:600">Moviendo: '+nom+' - toca el día destino</span><button onclick="calCancelarMover()" style="background:#000;color:#fff;border:none;border-radius:8px;padding:6px 12px;cursor:pointer;font-size:13px">Cancelar</button></div>';
+  }
+  for(let w=0; w<12; w++){
+    const lunSem = new Date(inicio.getTime() + w*7*86400000);
+    const domSem = new Date(lunSem.getTime() + 6*86400000);
+    const sesSem = ses.filter(s => { const f=s.fecha; return f>=isoDeCal(lunSem) && f<=isoDeCal(domSem); });
+    if(w>0 && sesSem.length===0) continue;
+    const fmtRango = lunSem.getDate()+' '+MES_ES[lunSem.getMonth()]+' - '+domSem.getDate()+' '+MES_ES[domSem.getMonth()];
+    html += '<div style="border:1px solid var(--line);border-radius:14px;margin-bottom:14px;overflow:hidden">';
+    html += '<div style="padding:12px 14px;background:var(--surface2,rgba(255,255,255,.03));font-weight:700;color:var(--text)">Semana '+(w+1)+' <span style="font-weight:400;color:var(--muted);font-size:13px">- '+fmtRango+'</span></div>';
+    for(let dd=0; dd<7; dd++){
+      const dia = new Date(lunSem.getTime() + dd*86400000);
+      const fISO = isoDeCal(dia);
+      const s = sesSem.find(x => x.fecha === fISO);
+      const esHoy = fISO === hoy;
+      const pasado = fISO < hoy;
+      const enMov = (typeof calMoviendo!=='undefined' && calMoviendo);
+      const esDestino = enMov && calMoviendo !== fISO;
+      html += '<div class="cal-dia" data-fecha="'+fISO+'"'+(esDestino?' onclick="calTapDia(\''+fISO+'\')"':'')+' style="display:flex;align-items:stretch;border-top:1px solid var(--line);min-height:56px'+(esDestino?';background:rgba(184,255,46,.10);cursor:pointer;user-select:none;-webkit-user-select:none':'')+'">';
+      html += '<div style="width:56px;flex-shrink:0;padding:10px 8px;text-align:center;border-right:1px solid var(--line)'+(esHoy?';background:var(--accent,#B8FF2E);color:#000':'')+'">';
+      html += '<div style="font-size:10px;color:'+(esHoy?'#000':'var(--muted)')+'">'+CAL_DOW2[dd]+'</div>';
+      html += '<div style="font-size:18px;font-weight:700">'+dia.getDate()+'</div></div>';
+      html += '<div style="flex:1;padding:8px;display:flex;align-items:center">';
+      if(s){
+        const fam = (s.prescripcion.familia||'facil').toLowerCase();
+        const col = CAL_COLOR[fam] || '#888';
+        const km = (typeof kmEstimados==='function') ? kmEstimados(s.prescripcion) : null;
+        const ejec = s.estado==='ejecutada' || s.estado==='saltada';
+        const elegida = (typeof calMoviendo!=='undefined' && calMoviendo === fISO);
+        html += '<div class="cal-card'+(ejec?' cal-ejec':'')+'" data-fecha="'+fISO+'" '+(ejec?'':'onclick="event.stopPropagation();calTapCard(\''+fISO+'\')" data-movible="1"')+' style="flex:1;display:flex;align-items:center;gap:10px;padding:8px 10px;border-radius:10px;background:var(--surface2,rgba(255,255,255,.04));'+(ejec?'opacity:.55;':'cursor:pointer;')+(elegida?'outline:2px solid var(--accent,#B8FF2E);':'')+'user-select:none;-webkit-user-select:none">';
+        html += '<div style="width:4px;align-self:stretch;border-radius:3px;background:'+col+'"></div>';
+        html += '<div style="flex:1;min-width:0"><div style="font-weight:600;color:var(--text);font-size:14px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis">'+(limpiaTitulo(s.prescripcion.titulo)||s.prescripcion.familia)+'</div>';
+        html += '<div style="font-size:12px;color:var(--muted)">'+(s.prescripcion.duracionMin||0)+' min'+(km?' - '+Math.round(km)+' km':'')+(ejec?' - hecho':'')+'</div></div>';
+        html += '</div>';
+      } else if(!pasado){
+        const enMovV = (typeof calMoviendo!=='undefined' && calMoviendo);
+        html += '<div class="cal-vacio" data-fecha="'+fISO+'"'+(enMovV?'':' onclick="event.stopPropagation();calNuevaSesion(\''+fISO+'\')"')+' style="flex:1;color:var(--faint,#999);font-size:13px;padding:6px;cursor:pointer">+ '+(enMovV?'mover aquí':'añadir')+'</div>';
+      }
+      html += '</div></div>';
+    }
+    html += '</div>';
+  }
+  cont.innerHTML = html || '<div style="color:var(--muted)">No hay entrenos programados.</div>';
+}
+
+/* ===== Tap para mover ===== */
+let calMoviendo = null;
+window.calTapCard = function(fecha){
+  const ses = (window._sesiones||[]).find(function(x){ return x.fecha === fecha; });
+  if(!ses || ses.estado === 'ejecutada' || ses.estado === 'saltada') return;
+  calMoviendo = (calMoviendo === fecha) ? null : fecha;
+  renderCalendario();
+};
+window.calCancelarMover = function(){ calMoviendo = null; renderCalendario(); };
+
+/* ===== Nueva sesion extra desde el calendario ===== */
+window.calNuevaSesion = function(fecha){
+  const prev = document.getElementById('cal-nueva');
+  if(prev) prev.remove();
+  const box = document.createElement('div');
+  box.id = 'cal-nueva';
+  box.style.cssText = 'position:fixed;left:50%;top:50%;transform:translate(-50%,-50%);z-index:3000;background:var(--bg);border:1px solid var(--line);border-radius:16px;padding:18px;width:min(92vw,420px);box-shadow:0 12px 40px rgba(0,0,0,.5);max-height:86vh;overflow-y:auto';
+  const dLeg = new Date(fecha+'T12:00:00');
+  const fLeg = CAL_DOW2[(dLeg.getDay()+6)%7]+' '+dLeg.getDate()+' '+MES_ES[dLeg.getMonth()];
+  let h = '';
+  h += '<div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:6px">';
+  h += '<b style="color:var(--text);font-size:17px">Sesion extra</b>';
+  h += '<button onclick="calNuevaCerrar()" style="background:none;border:none;font-size:22px;color:var(--text);cursor:pointer">&times;</button></div>';
+  h += '<div style="font-size:13px;color:var(--muted);margin-bottom:12px">Para el '+fLeg+'. El motor elige la que mas aporta a tu objetivo.</div>';
+  h += '<div style="font-size:12px;color:var(--muted);margin-bottom:6px">Cuantos minutos tienes?</div>';
+  h += '<div style="display:flex;gap:6px;margin-bottom:12px">';
+  h += '<button class="cn-min" data-m="30" onclick="calNuevaMin(30)" style="flex:1;padding:10px;border:1px solid var(--line);border-radius:10px;background:transparent;color:var(--text);cursor:pointer">30</button>';
+  h += '<button class="cn-min" data-m="45" onclick="calNuevaMin(45)" style="flex:1;padding:10px;border:1px solid var(--line);border-radius:10px;background:transparent;color:var(--text);cursor:pointer">45</button>';
+  h += '<button class="cn-min" data-m="60" onclick="calNuevaMin(60)" style="flex:1;padding:10px;border:1px solid var(--line);border-radius:10px;background:transparent;color:var(--text);cursor:pointer">60</button>';
+  h += '</div>';
+  h += '<button id="cn-buscar" onclick="calNuevaBuscar()" style="width:100%;padding:12px;border:none;border-radius:10px;background:var(--accent,#B8FF2E);color:#000;font-weight:600;cursor:pointer">Buscar mi sesion</button>';
+  h += '<div id="cn-res" style="margin-top:12px"></div>';
+  box.innerHTML = h;
+  document.body.appendChild(box);
+  window._cnMin = 45; window._cnFecha = fecha;
+  calNuevaMin(45);
+};
+window.calNuevaCerrar = function(){ const b=document.getElementById('cal-nueva'); if(b) b.remove(); };
+window.calNuevaMin = function(n){
+  window._cnMin = n;
+  document.querySelectorAll('.cn-min').forEach(function(b){
+    b.style.outline = (parseInt(b.getAttribute('data-m'))===n) ? '2px solid var(--accent,#B8FF2E)' : 'none';
+  });
+};
+window.calNuevaBuscar = async function(){
+  const fecha = window._cnFecha;
+  const btn = document.getElementById('cn-buscar');
+  const res = document.getElementById('cn-res');
+  btn.disabled = true; btn.textContent = 'Buscando...';
+  try{
+    const fn = httpsCallable(functions,'sesionExtraCallable');
+    const r = await fn({ fechaObjetivo: fecha, minutosDisponibles: window._cnMin });
+    window._sesionExtraActual = { data: r.data, fecha: fecha };
+    let out = renderSesionExtra(r.data);
+    if(r.data && r.data.ok){
+      out += '<button onclick="calNuevaAgendar()" style="width:100%;margin-top:10px;padding:12px;border:none;border-radius:10px;background:var(--accent,#B8FF2E);color:#000;font-weight:600;cursor:pointer">Agendar este dia</button>';
+    }
+    res.innerHTML = out;
+  }catch(e){
+    res.innerHTML = '<div style="color:#e66;font-size:13px">No se pudo generar: '+(e.message||e)+'</div>';
+  }
+  btn.disabled = false; btn.textContent = 'Buscar mi sesion';
+};
+window.calNuevaAgendar = async function(){
+  const cur = window._sesionExtraActual;
+  if(!cur || !cur.data || !cur.data.ok) return;
+  try{
+    const fn = httpsCallable(functions,'agendarSesionExtra');
+    await fn({ fecha: cur.fecha, eje: cur.data.eje, eleccion: cur.data.eleccion });
+    calNuevaCerrar();
+    await calRecargar();
+  }catch(e){
+    const res = document.getElementById('cn-res');
+    const msg = (e.code==='functions/already-exists') ? 'Ya tienes una sesion ese dia.' : ('No se pudo agendar: '+(e.message||e));
+    if(res) res.innerHTML += '<div style="color:#e66;font-size:13px;margin-top:8px">'+msg+'</div>';
+  }
+};
+
+window.calTapDia = async function(destino){
+  if(!calMoviendo) return;
+  const origen = calMoviendo;
+  calMoviendo = null;
+  if(origen === destino){ renderCalendario(); return; }
+
+  // --- Actualización OPTIMISTA: mover en memoria y repintar YA. ---
+  // Firestore confirma en 2º plano; la UI no espera a la red.
+  const ses = window._sesiones || [];
+  const sOrigen = ses.find(function(x){ return x.fecha === origen; });
+  const sDestino = ses.find(function(x){ return x.fecha === destino; });
+  if(!sOrigen){ renderCalendario(); return; }
+  // Snapshot para revertir si el backend falla.
+  const backup = JSON.parse(JSON.stringify(ses));
+  sOrigen.fecha = destino;
+  if(sDestino){ sDestino.fecha = origen; }   // intercambio
+  renderCalendario();   // <- se ve el cambio al instante
+
+  try{
+    const fn = httpsCallable(functions, 'moverSesionCallable');
+    const r = await fn({ fechaOrigen: origen, fechaDestino: destino });
+    const advs = (r.data && r.data.advertencias) || [];
+    if(advs.length){
+      const c = document.getElementById('cal-body');
+      const av = document.createElement('div');
+      av.style.cssText = 'position:sticky;bottom:8px;background:#3a2e00;color:#ffd84d;padding:12px;border-radius:10px;margin-top:8px;font-size:13px;z-index:5';
+      av.textContent = 'Aviso: ' + advs.join(' ');
+      c.appendChild(av); setTimeout(function(){ av.remove(); }, 5000);
+    }
+    // Resync silencioso en 2º plano (sin bloquear ni parpadear la UI).
+    calRecargarSilencioso();
+  }catch(err){
+    // Revertir el cambio optimista.
+    window._sesiones = backup;
+    renderCalendario();
+    const c = document.getElementById('cal-body');
+    const m = document.createElement('div');
+    m.style.cssText = 'position:sticky;bottom:8px;background:#3a1a1a;color:#ff9c9c;padding:12px;border-radius:10px;margin-top:8px;font-size:13px;z-index:5';
+    m.textContent = 'No se pudo mover: ' + ((err && err.message) || err);
+    c.appendChild(m); setTimeout(function(){ m.remove(); }, 4000);
+  }
+};
+
+// Resync desde Firestore SIN repintar de golpe (evita el parpadeo/espera).
+async function calRecargarSilencioso(){
+  try{
+    const hoy = new Date();
+    const lunes = new Date(hoy); lunes.setDate(hoy.getDate() - ((hoy.getDay()+6)%7));
+    const desde = isoLocal(lunes);
+    const hasta = isoLocal(new Date(lunes.getTime() + 300*86400000));
+    const qs = await getDocs(query(collection(dbf, `users/${currentUser.uid}/sessions`),
+                    where('fecha','>=',desde), where('fecha','<=',hasta), orderBy('fecha')));
+    window._sesiones = qs.docs.map(function(d){ return d.data(); });
+  }catch(e){ /* si falla, se conserva el estado optimista */ }
+}
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
 </script>
 <div class="ce-overlay" id="ce-overlay">
   <div class="ce-panel">

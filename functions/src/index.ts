@@ -48,6 +48,7 @@ import {
   evaluarTest, agendarTest, aplazarTest, inferirHistorial, actividadesHuerfanas,
 } from "./faseT";
 import * as ledger from "./ledger";
+import { enviarPushAAtleta } from "./pushAvisos";
 import { calcularCapacidadDemostrada } from "./capacidad";
 import { HrVelStream } from "./strava/client";
 
@@ -507,6 +508,18 @@ async function computeStateCore(uid: string) {
               etpRes.criticalSpeed?.nActividades ?? 0,
             ));
           } catch (e) { /* el ledger no debe romper el plan */ }
+        
+          // Aviso al atleta: su ritmo umbral cambió. El motor decide, la app
+          // explica. Efecto secundario: sin await, no rompe el flujo.
+          const fmtP = (x: number) => `${Math.floor(x / 60)}:${String(Math.round(x % 60)).padStart(2, "0")}`;
+          if (anterior && etpNuevo) {
+            const dir = etpNuevo < anterior ? "mejoró" : "se ajustó";
+            enviarPushAAtleta(uid,
+              `Tu ritmo umbral ${dir}`,
+              `Pasó de ${fmtP(anterior)} a ${fmtP(etpNuevo)}/km. Toca para ver por qué.`,
+              "etp-cambio", "/",
+            ).catch(() => { /* push opcional */ });
+          }
         }
       }
     }
@@ -1636,4 +1649,155 @@ export const sesionExtraCallable = onCall({ secrets }, async (req) => {
   }
   const { sesionExtra } = await import("./sesionExtra");
   return await sesionExtra({ uid, fechaObjetivo, minutosDisponibles });
+});
+
+/** Agenda una sesión extra: la escribe en sessions/{fecha} con el formato del
+ *  plan (bloques con ritmos), para que aparezca en la semana y se pueda enviar
+ *  al reloj. No pisa una sesión existente. */
+export const agendarSesionExtra = onCall({ secrets }, async (req) => {
+  const uid = req.auth?.uid;
+  if (!uid) throw new HttpsError("unauthenticated", "Requiere sesión");
+  await assertBeta(uid);
+  const fecha = String(req.data?.fecha || "");
+  const eje = String(req.data?.eje || "base");
+  const eleccion = req.data?.eleccion;
+  if (!fecha || !eleccion || !eleccion.pasos) {
+    throw new HttpsError("invalid-argument", "Faltan datos de la sesión");
+  }
+  // No pisar una sesión ya existente ese día.
+  const ref = db.doc(`users/${uid}/sessions/${fecha}`);
+  const existe = await ref.get();
+  if (existe.exists) {
+    throw new HttpsError("already-exists", "Ya tienes una sesión ese día. Elige otro día para la extra.");
+  }
+  // Ritmos por zona desde el ETP del atleta (misma tabla que el motor).
+  const planCur = (await db.doc(`users/${uid}/plan/current`).get()).data() || {};
+  const umbralSeg = Number(planCur.umbralSegPorKm) || 0;
+  const RITMO_ZONA: Record<number, number> = { 1: 1.28, 2: 1.13, 3: 1.05, 4: 0.99, 5: 0.93 };
+  const pMin = (z: number) => umbralSeg ? Math.round(umbralSeg * RITMO_ZONA[z] * 1.03) : null;
+  const pMax = (z: number) => umbralSeg ? Math.round(umbralSeg * RITMO_ZONA[z] * 0.97) : null;
+
+  // Convertir pasos del catálogo -> bloques con ritmos (formato que la app lee).
+  const bloques = eleccion.pasos.map((p: any) => ({
+    reps: p.reps || 1,
+    pasos: [
+      {
+        tipo: p.tipo,
+        durMin: p.min,
+        paceMinSegKm: pMin(p.zona),
+        paceMaxSegKm: pMax(p.zona),
+        zona: p.zona,
+        nota: p.nota || null,
+      },
+      ...(p.recuperacionMin ? [{
+        tipo: "recuperacion",
+        durMin: p.recuperacionMin,
+        paceMinSegKm: pMin(1),
+        paceMaxSegKm: pMax(2),
+        zona: 1,
+      }] : []),
+    ],
+  }));
+
+  const txt = (tipo: string) => {
+    const ps = eleccion.pasos.filter((p: any) => p.tipo === tipo);
+    if (!ps.length) return "";
+    return ps.map((p: any) => {
+      const rep = p.reps && p.reps > 1 ? `${p.reps} × ` : "";
+      const rec = p.recuperacionMin ? ` recuperando ${p.recuperacionMin} min` : "";
+      return `${rep}${p.min} min en Z${p.zona}${rec}`;
+    }).join(", ");
+  };
+
+  // Heredar semanaIdx/semanaPlan de una sesión del plan en la misma semana
+  // calendario (lunes-domingo), para que la extra se agrupe en su semana y no
+  // en una aparte. Si no hay vecina, se calcula desde inicioPlan.
+  const lunesDe = (iso: string) => {
+    const d = new Date(iso + "T12:00:00Z");
+    const dow = (d.getUTCDay() + 6) % 7;   // 0 = lunes
+    d.setUTCDate(d.getUTCDate() - dow);
+    return d.toISOString().slice(0, 10);
+  };
+  const lunFecha = lunesDe(fecha);
+  const domFecha = new Date(new Date(lunFecha + "T12:00:00Z").getTime() + 6 * 86400000).toISOString().slice(0, 10);
+  let semanaIdx: number | null = null;
+  let semanaPlan: number | null = null;
+  const vecinas = await db.collection(`users/${uid}/sessions`)
+    .where("fecha", ">=", lunFecha).where("fecha", "<=", domFecha).get();
+  for (const d of vecinas.docs) {
+    const v = d.data() as any;
+    if (v.semanaIdx !== undefined && v.semanaIdx !== null) {
+      semanaIdx = v.semanaIdx; semanaPlan = v.semanaPlan ?? null; break;
+    }
+  }
+  if (semanaIdx === null) {
+    // Sin vecinas: calcular desde inicioPlan.
+    const inicio = String(planCur.inicioPlan || "");
+    if (inicio) {
+      const diff = (new Date(lunFecha + "T12:00:00Z").getTime() - new Date(lunesDe(inicio) + "T12:00:00Z").getTime()) / (7 * 86400000);
+      semanaIdx = Math.round(diff);
+      semanaPlan = semanaIdx + 1;
+    }
+  }
+
+  // Mapear el eje a una familia con color en la app (CE_FAM_COLOR).
+  // Si se usara el eje crudo ("base"), el punto de color no se pintaría.
+  const FAMILIA_DE_EJE: Record<string, string> = {
+    base: "facil", durabilidad: "largo", umbral: "tempo",
+    vo2: "intervalos", resistFatiga: "intervalos",
+    economia: "cuestas", velocidad: "cuestas",
+  };
+  const familia = FAMILIA_DE_EJE[eje] || "facil";
+
+  const zonaPrincipal = eleccion.pasos.find((p: any) => p.tipo === "principal")?.zona
+    || eleccion.pasos[0]?.zona || 2;
+
+  const sesion = {
+    fecha,
+    motor: "v3",
+    estado: "pendiente" as const,
+    origen: "extra" as const,
+    ...(semanaIdx !== null ? { semanaIdx, semanaPlan } : {}),
+    eje,
+    esExtra: true,
+    prescripcion: {
+      zona: "Z" + zonaPrincipal,
+      titulo: eleccion.plantilla?.nombre || "Sesión extra",
+      nombre: eleccion.plantilla?.nombre || "Sesión extra",
+      familia,
+      duracionMin: eleccion.minTotales,
+      bloques,
+      estructura: {
+        pasos: eleccion.pasos.map((p: any) => ({
+          tipo: p.tipo, min: p.min, zona: p.zona,
+          reps: p.reps || 1, recuperacionMin: p.recuperacionMin || 0, nota: p.nota || null,
+        })),
+        calentamiento: txt("calentamiento"),
+        ejecucion: txt("principal"),
+        enfriamiento: txt("enfriamiento"),
+      },
+      pasos: eleccion.pasos,
+    },
+    explicacion: `Sesión extra: ${eleccion.plantilla?.intencion || "complementa tu plan"}.`,
+    at: Date.now(),
+  };
+
+  await ref.set(sesion, { merge: true });
+  return { ok: true, fecha, titulo: sesion.prescripcion.titulo };
+});
+
+/** Mueve un entreno de un día a otro (o intercambia). No recalcula el plan. */
+export const moverSesionCallable = onCall({ secrets }, async (req) => {
+  const uid = req.auth?.uid;
+  if (!uid) throw new HttpsError("unauthenticated", "Requiere sesión");
+  await assertBeta(uid);
+  const fechaOrigen = String(req.data?.fechaOrigen || "");
+  const fechaDestino = String(req.data?.fechaDestino || "");
+  if (!fechaOrigen || !fechaDestino) {
+    throw new HttpsError("invalid-argument", "Faltan fechas de origen o destino");
+  }
+  const { moverSesion } = await import("./moverSesion");
+  const r = await moverSesion(uid, fechaOrigen, fechaDestino);
+  if (!r.ok) throw new HttpsError("failed-precondition", r.motivo || "No se pudo mover");
+  return r;
 });

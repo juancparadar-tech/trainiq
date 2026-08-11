@@ -1145,8 +1145,10 @@ export async function escribirPlanV3(uid: string): Promise<any> {
         eje: d.eje,
         prescripcion: (() => {
           // Familia calculada antes del objeto para poder usarla en la guia de FC.
-          const famSesion = d.observacion ? "test"
-            : (FAMILIA_POR_SESION[d.sesion.id] || FAMILIA[d.eje as Eje] || "facil");
+          // La observacion NO hace "test" a una sesion: unas cuestas de economia
+          // que de paso aportan evidencia siguen siendo cuestas. La familia sale
+          // del mapeo por plantilla/eje, nunca de tener valor de observacion.
+          const famSesion = FAMILIA_POR_SESION[d.sesion.id] || FAMILIA[d.eje as Eje] || "facil";
           return {
           familia: famSesion,
           // `titulo` y `zona` son los campos que ya lee la hoja de detalle: sin
@@ -1465,6 +1467,28 @@ export async function escribirPlanV3(uid: string): Promise<any> {
     { motorV3: true, motorV3Desde: Date.now(),
       ...(proy?.cobertura ? { cobertura: proy.cobertura, conUnDiaMas: proy.conUnDiaMas } : {}) },
     { merge: true });
+
+  // --- LIMPIEZA DE HUERFANAS (fix de raiz) ---
+  // merge:true nunca borra las sesiones futuras que esta generacion ya no
+  // produce; quedaban huerfanas que descuadran el render y meten sesiones
+  // obsoletas (p. ej. una calidad en la semana de carrera). Se borran las
+  // futuras que NO estan en el plan nuevo, protegiendo SIEMPRE lo inmutable:
+  // ejecutadas, saltadas, con ejecucion emparejada, movidas a mano y extras.
+  const fechasNuevas = new Set(escritas);
+  try {
+    const futuras = await db.collection(`users/${uid}/sessions`).where("fecha", ">=", hoyISO).get();
+    const borrado = db.batch();
+    let borradas = 0;
+    futuras.forEach((d) => {
+      const sf = d.data() as any;
+      const protegida = sf.estado === "ejecutada" || sf.estado === "saltada" || sf.ejecucion
+        || sf.movidoManual === true || sf.origen === "extra";
+      if (protegida) return;
+      if (fechasNuevas.has(d.id)) return;
+      borrado.delete(d.ref); borradas++;
+    });
+    if (borradas > 0) await borrado.commit();
+  } catch (e) { /* la limpieza no debe tumbar la generacion */ }
 
   for (let i = 0; i < pendientes.length; i += 400) {
     const b = db.batch();
