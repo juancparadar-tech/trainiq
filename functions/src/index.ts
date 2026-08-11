@@ -55,7 +55,6 @@ import { HrVelStream } from "./strava/client";
 const STRAVA_CLIENT_ID = defineSecret("STRAVA_CLIENT_ID");
 const STRAVA_CLIENT_SECRET = defineSecret("STRAVA_CLIENT_SECRET");
 const TOKEN_ENC_KEY = defineSecret("TOKEN_ENC_KEY");
-const ANTHROPIC_API_KEY = defineSecret("ANTHROPIC_API_KEY");
 
 /**
  * El "hoy" del ATLETA, no el del servidor.
@@ -76,7 +75,6 @@ function hoyLocal(tz: string = TZ_APP): string {
 }
 
 const secrets = [STRAVA_CLIENT_ID, STRAVA_CLIENT_SECRET, TOKEN_ENC_KEY];
-const secretsIA = [STRAVA_CLIENT_ID, STRAVA_CLIENT_SECRET, TOKEN_ENC_KEY, ANTHROPIC_API_KEY];
 
 /** Lunes (00:00) de la semana que contiene la fecha dada. Ancla correcta de fechas del plan. */
 function mondayOf(d: Date): Date {
@@ -1203,53 +1201,7 @@ export const revisarDesvio = onCall({ secrets }, async (req) => {
   return { desvio, evaluados: resultados.length };
 });
 
-/** 8) PASO 6 — Coach IA: explica el plan y responde preguntas.
- *  GUARDARRAÍL: la IA solo verbaliza los datos dados; nunca inventa números.
- *  Requiere el secreto ANTHROPIC_API_KEY (crear cuenta en console.anthropic.com). */
-export const coachChat = onCall({ secrets: secretsIA }, async (req) => {
-  const uid = req.auth?.uid;
-  if (!uid) throw new HttpsError("unauthenticated", "Requiere sesión");
-  await assertBeta(uid);
-  const pregunta = String(req.data?.pregunta ?? "").trim();
-  if (!pregunta) throw new HttpsError("invalid-argument", "Falta la pregunta");
 
-  const key = ANTHROPIC_API_KEY.value();
-  if (!key) throw new HttpsError("failed-precondition", "Falta configurar ANTHROPIC_API_KEY");
-
-  // Contexto real del atleta (todo lo que la IA puede usar; nada más)
-  const planSnap = await db.doc(`users/${uid}/plan/current`).get();
-  const plan = planSnap.exists ? planSnap.data() : null;
-  const ctx = plan ? {
-    momento: plan.momento, ctlActual: plan.ctlActual, ctlPico: plan.ctlPico,
-    fcmax: plan.fcmax, umbralSegPorKm: plan.umbralSegPorKm,
-    semana1: (plan.semanas as any[])?.[0]?.dias?.filter((d: any) => d.familia !== "descanso")
-      .map((d: any) => ({ dia: d.dia, titulo: d.titulo, zona: d.zona, duracionMin: d.duracionMin, estructura: d.estructura })),
-  } : null;
-
-  const system = [
-    "Eres el coach de Threshold, un entrenador de running cercano pero riguroso. Respondes en español, breve y claro.",
-    "REGLA CRÍTICA: solo puedes usar los datos del CONTEXTO que se te da. NUNCA inventes números, ritmos, zonas ni fechas.",
-    "Si te preguntan algo que no está en el contexto, dilo con honestidad y sugiere dónde verlo en la app.",
-    "El motor de Threshold ya calculó el plan; tu trabajo es EXPLICARLO y motivar, no rediseñarlo.",
-    `CONTEXTO DEL ATLETA (JSON): ${JSON.stringify(ctx)}`,
-  ].join("\n");
-
-  const resp = await fetch("https://api.anthropic.com/v1/messages", {
-    method: "POST",
-    headers: { "content-type": "application/json", "x-api-key": key, "anthropic-version": "2023-06-01" },
-    body: JSON.stringify({
-      model: "claude-sonnet-4-6", max_tokens: 700, system,
-      messages: [{ role: "user", content: pregunta }],
-    }),
-  });
-  if (!resp.ok) {
-    const t = await resp.text();
-    throw new HttpsError("internal", `IA no disponible (${resp.status}): ${t.slice(0, 120)}`);
-  }
-  const data: any = await resp.json();
-  const texto = (data.content ?? []).filter((b: any) => b.type === "text").map((b: any) => b.text).join("\n").trim();
-  return { respuesta: texto || "No pude generar respuesta." };
-});
 
 /**
  * 7) Aceptar el test propuesto.

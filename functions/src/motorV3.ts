@@ -1112,6 +1112,25 @@ export async function escribirPlanV3(uid: string): Promise<any> {
     // dejarlas en la lista desalineaba el emparejamiento por índice y hacía
     // desaparecer un día entero de la semana.
     const propias = semana.colocaciones.filter((c: any) => !c.embebida);
+    // OPCIÓN A (fix duplicados por mover): una sesión movida a mano YA es parte
+    // del plan de su semana, solo cambió de día. Si el motor la reescribe en su
+    // día natural, crea un duplicado que la limpieza no borra (ambos protegidos:
+    // el movido por movidoManual, el natural por estar recién escrito). Solución:
+    // contar las movidas de esta semana por eje y saltar una colocación por cada
+    // una — el atleta ya tiene esa sesión donde la puso.
+    const lunSemana = new Date(lunes);
+    lunSemana.setUTCDate(lunes.getUTCDate() + offsetSemanas * 7);
+    const ejesMovidosPendientes = new Map<string, number>();
+    for (let dd = 0; dd < 7; dd++) {
+      const fSem = new Date(lunSemana);
+      fSem.setUTCDate(lunSemana.getUTCDate() + dd);
+      const fISO = fSem.toISOString().slice(0, 10);
+      const ex = existentes.get(fISO);
+      if (ex && ex.movidoManual === true && ex.estado !== "ejecutada" && ex.estado !== "saltada") {
+        const ejeMov = String(ex.eje || ex.prescripcion?.eje || "");
+        if (ejeMov) ejesMovidosPendientes.set(ejeMov, (ejesMovidosPendientes.get(ejeMov) || 0) + 1);
+      }
+    }
     propias.forEach((c: any, idx: number) => {
       const f = new Date(lunes);
       f.setUTCDate(lunes.getUTCDate() + c.dia + offsetSemanas * 7);
@@ -1130,6 +1149,15 @@ export async function escribirPlanV3(uid: string): Promise<any> {
       // primario y el fondo son ambos durabilidad.
       const d = decisiones[idx];
       if (!d || !d.sesion) return;
+      // OPCIÓN A: si esta colocación es de un eje que el atleta YA movió en esta
+      // semana, no la reescribimos en su día natural (sería el duplicado). Se
+      // "consume" una movida de ese eje.
+      const ejeColoc = String(d.eje || "");
+      const pend = ejesMovidosPendientes.get(ejeColoc) || 0;
+      if (pend > 0) {
+        ejesMovidosPendientes.set(ejeColoc, pend - 1);
+        return;   // el atleta ya tiene esta sesión, movida a su día
+      }
 
       lote.set(db.doc(`users/${uid}/sessions/${fecha}`), {
         fecha,

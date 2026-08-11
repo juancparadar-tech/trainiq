@@ -563,7 +563,6 @@ body:has(.sheet-overlay.open) .tabbar{display:none !important}
 .day-row.is-done .day-name{color:var(--good)}
 .day-row.is-skipped{opacity:.45}
 .estado-pill{font-size:10px;font-weight:800;margin-left:7px;letter-spacing:.3px}
-.coach-pill{display:inline-block;font-size:9px;font-weight:800;letter-spacing:.4px;padding:1px 6px;border-radius:6px;margin-left:6px;background:#5b6ee0;color:#fff;vertical-align:middle}
 .week-block.empty-note{text-align:center;color:var(--muted);font-size:13px;padding:24px}
 
 /* --- Analisis del motor en el sheet --- */
@@ -1607,13 +1606,6 @@ body:has(.sheet-overlay.open) .tabbar{display:none !important}
           <div class="goal-title">Threshold arma mi plan</div>
           <div class="goal-desc">El motor crea y adapta tus entrenos según tu estado</div>
         </div>
-        <div class="goal-card" data-modo="coach_externo" onclick="selModo('coach_externo',this)">
-          <div class="goal-title">Mi entrenador me envía los entrenos</div>
-          <div class="goal-desc">Tú cargas los entrenos de tu coach; Threshold los sigue y mide tu avance</div>
-        </div>
-      </div>
-      <div class="field-hint" id="modo-aviso" style="display:none;margin-top:12px;color:var(--warn)">
-        En este modo Threshold no crea tu plan. Verás y seguirás los entrenos que te envíe tu coach, y podrás medir cómo los ejecutas.
       </div>
     </div>
 
@@ -2577,10 +2569,8 @@ window.pintarModo = (modo)=>{
   document.querySelectorAll('.goal-card[data-modo]').forEach(c=>{
     c.classList.toggle('sel', c.dataset.modo === modo);
   });
-  const aviso = document.getElementById('modo-aviso');
-  if (aviso) aviso.style.display = (modo === 'coach_externo') ? 'block' : 'none';
   const motorCampos = document.getElementById('config-motor');
-  if (motorCampos) motorCampos.style.display = (modo === 'coach_externo') ? 'none' : '';
+  if (motorCampos) motorCampos.style.display = '';
 };
 
 /**
@@ -2593,7 +2583,6 @@ window.pintarModo = (modo)=>{
 window.selModo = async (modo, el)=>{
   if (modo === window.modoEntreno) return;
   const msgs = {
-    coach_externo: 'Threshold dejará de crear tu plan. Verás y seguirás los entrenos que cargues de tu coach. ¿Continuar?',
     motor: 'Threshold volverá a crear y adaptar tu plan según tu estado. ¿Continuar?',
   };
   if (!confirm(msgs[modo] || '¿Cambiar el modo?')) return;
@@ -2611,24 +2600,7 @@ window.selModo = async (modo, el)=>{
   }
 };
 
-window._selModoViejo = (modo, el)=>{
-  window.modoEntreno = modo;
-  document.querySelectorAll('.goal-card[data-modo]').forEach(c=>c.classList.remove('sel'));
-  if (el) el.classList.add('sel');
-  const motorCampos = document.getElementById('config-motor');
-  const aviso = document.getElementById('modo-aviso');
-  const btn = document.getElementById('btn-save');
-  if (modo === 'coach_externo'){
-    if (motorCampos) motorCampos.style.display = 'none';
-    if (aviso) aviso.style.display = 'block';
-    if (btn){ btn.textContent = 'Usar el modo entrenador'; btn.disabled = false; }
-  } else {
-    if (motorCampos) motorCampos.style.display = '';
-    if (aviso) aviso.style.display = 'none';
-    if (btn){ btn.textContent = 'Guardar mi plan'; }
-    if (typeof validate === 'function') validate();
-  }
-};
+
 
 
 /**
@@ -2784,15 +2756,6 @@ window.saveConfig = async ()=>{
   const btn=document.getElementById('btn-save');
   btn.innerHTML='<span class="spin"></span> Guardando…'; btn.disabled=true;
   try{
-    // Rama COACH EXTERNO: no hay objetivo ni disponibilidad; el motor no prescribe.
-    if (window.modoEntreno === 'coach_externo'){
-      const ref = doc(dbf, `users/${currentUser.uid}/planConfig/current`);
-      await setDoc(ref, { modoEntrenamiento: 'coach_externo' }, { merge: true });
-      msg('¡Listo! Ahora carga los entrenos de tu coach.','ok');
-      btn.innerHTML='Usar el modo entrenador';
-      setTimeout(()=>{ show('state'); if(typeof loadState==='function') loadState(); }, 800);
-      return;
-    }
     const objetivo = construirObjetivo();
     const disponibilidad = {
       diasEntreno: Array.from(diasSel),
@@ -4704,7 +4667,7 @@ async function renderProgreso(){
     return '<div class="next-item" onclick="openSesion(\''+s.fecha+'\')">'
       + '<span class="next-fecha">'+et+'</span>'
       + '<span class="fam fam-'+s.prescripcion.familia+'"></span>'
-      + '<span class="next-tit">'+limpiaTitulo(s.prescripcion.titulo)+(s.origen==='coach_externo'?'<span class="coach-pill">COACH</span>':'')+'</span>'
+      + '<span class="next-tit">'+limpiaTitulo(s.prescripcion.titulo)+''+'</span>'
       + '<span class="next-dur">'+s.prescripcion.duracionMin+'′</span></div>';
   }).join('');
 
@@ -6603,7 +6566,7 @@ window.loadSettings=async ()=>{
       c.classList.toggle('sel', c.dataset.modo === modo);
     });
     const av = document.getElementById('modo-aviso');
-    if(av) av.style.display = modo === 'coach_externo' ? 'block' : 'none';
+    if(av) av.style.display = 'none';
   }catch(e){ /* sin config aún: no se marca ninguna */ }
   if(ip){ip.textContent=connState.intervals?'Conectado':'Conectar';ip.className='rpill '+(connState.intervals?'on':'off');}
 };
