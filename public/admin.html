@@ -575,9 +575,7 @@ html[data-tema="claro"] .ent-r.cruz .ent-t{color:var(--info)}
     <div class="top-sp"></div>
     <div class="top-meta" id="meta">—</div>
     <button class="btn" id="btn-tema" onclick="cambiarTema()" title="Cambiar tema" aria-label="Cambiar entre tema claro y oscuro">◐</button>
-    <button class="btn" id="btn-modo" onclick="cambiarModo()">—</button>
     <button class="btn" id="btn-ref" onclick="cargar()">Refrescar</button>
-    <button class="btn" onclick="regenerarTodos()" title="Reescribe el plan de todos con la versión actual del motor">Regenerar planes</button>
     <button class="btn" onclick="salir()">Salir</button>
   </div>
 
@@ -604,6 +602,13 @@ html[data-tema="claro"] .ent-r.cruz .ent-t{color:var(--info)}
         </section>
 
         <section class="vista" id="vista-acceso" style="display:none">
+          <div class="seclbl">Estado de la beta</div>
+          <div class="inv-row" style="justify-content:space-between">
+            <div class="inv-meta" style="flex:1"><b id="modo-beta-txt">—</b><br>
+              Cerrada: solo entra quien tenga invitación. Abierta: cualquiera con Google entra sin invitación.</div>
+            <button class="btn" id="btn-modo" onclick="cambiarModo()">—</button>
+          </div>
+
           <div class="seclbl">Enlaces de invitación <span class="cnt" id="inv-cnt">0</span></div>
           <div class="inv-new">
             <div class="fld" style="flex:2;min-width:170px">
@@ -643,6 +648,12 @@ html[data-tema="claro"] .ent-r.cruz .ent-t{color:var(--info)}
               <thead><tr id="thead"></tr></thead>
               <tbody id="tbody"></tbody>
             </table>
+          </div>
+
+          <div class="seclbl">Herramientas del motor</div>
+          <div class="inv-row" style="justify-content:space-between">
+            <div class="inv-meta" style="flex:1">Reescribe el plan futuro de <b>todos</b> los atletas con la versión actual del motor. No toca lo ya ejecutado. Acción rara: úsala tras un cambio en el motor, no a diario.</div>
+            <button class="btn btn-sm" onclick="regenerarTodos()">Regenerar todos los planes</button>
           </div>
         </section>
 
@@ -838,6 +849,9 @@ function pintar(){
   const bm = document.getElementById('btn-modo');
   bm.textContent = datos.modoBeta === 'abierta' ? 'Cerrar beta' : 'Abrir beta';
   bm.className = 'btn' + (datos.modoBeta === 'abierta' ? ' btn-danger' : '');
+  document.getElementById('modo-beta-txt').innerHTML =
+    'Beta <span style="color:' + (datos.modoBeta === 'abierta' ? 'var(--danger)' : 'var(--good)') + '">'
+    + datos.modoBeta + '</span>';
 
   const pct = (a, b) => b ? Math.round((a / b) * 100) + '%' : '—';
   document.getElementById('kpis').innerHTML = [
@@ -2062,7 +2076,9 @@ let brechasCache = {};
 
 function panelBrechas(){
   const b = brechasCache[revUid];
-  if(!b) return '';
+  // Todavia no llego la respuesta (se pide siempre, en paralelo con lo demas):
+  // decirlo, no desaparecer sin explicacion.
+  if(!b) return '<div class="seclbl">Brechas · fase 1</div><div class="empty">Calculando…</div>';
   if(b.error){
     return '<div class="seclbl">Brechas · fase 1</div>'
       + '<div class="empty" style="color:var(--danger)">No se pudo calcular: ' + esc(b.error)
@@ -2128,43 +2144,8 @@ function panelBrechas(){
         + esc(JSON.stringify(b._fuentes, null, 1)) + '</pre></details>' : '')
     + '<div class="pf-diag">La brecha compara la capacidad que exige el objetivo con la capacidad actual modelada '
       + '—mejor registro de la ventana, descontado por el tiempo transcurrido—. Incluye la amplificación por abandono. '
-      + 'Sin prescribir nada todavía.</div>'
-    + panelFase2(b.fase2);
-}
-
-/* ---------- Fase 2 · prioridad y dosis (en sombra) ---------- */
-/* No sustituye nada de lo que genera el plan real: es la misma logica de
-   "esto es lo que cambiaria" que ya existe para la decision en sombra de V3,
-   aplicada a la conexion Fase1->prescripcion todavia sin cortar. */
-function panelFase2(f2){
-  if(!f2 || !f2.ranking || !f2.ranking.length) return '';
-
-  const filas = f2.ranking.map(function(r, i){
-    const barCol = i === 0 ? 'var(--accent)' : 'var(--line2)';
-    return '<tr' + (i === 0 ? ' style="font-weight:700"' : '') + '>'
-      + '<td class="br-eje">' + (i+1) + '. ' + EJE_NOM[r.eje] + '</td>'
-      + '<td><div class="br-peso"><i style="width:' + Math.round(Math.min(r.prioridad, 2) * 23) + 'px;background:' + barCol + '"></i>'
-        + '<span class="br-num">' + r.prioridad.toFixed(2) + '</span></div></td>'
-      + '<td class="br-num" style="font-size:10.5px;color:var(--faint);white-space:normal;max-width:280px">' + esc(r.razonOrden) + '</td>'
-      + '</tr>';
-  }).join('');
-
-  const dosis = f2.dosis;
-  const dosisHtml = dosis
-    ? '<div class="so-card"><div class="so-t">Dosis recomendada esta semana</div>'
-      + '<div class="so-ex">' + esc(dosis.nota) + '</div>'
-      + '<div class="so-tec"><span class="so-tk">' + dosis.minutosObjetivo + ' min</span>'
-        + '<span class="so-tk">control: ' + dosis.controlPrincipal.replace(/_/g,' ') + '</span></div>'
-      + '</div>'
-    : '<div class="empty">Falta disponibilidad configurada (días/minutos por sesión) para calcular la dosis.</div>';
-
-  return '<div class="seclbl">Prioridad y dosis · fase 2 <span class="so-ver" style="background:var(--info-dim);color:#a99bf0">EN SOMBRA</span></div>'
-    + '<div class="pf-note" style="margin-bottom:9px">Ranking de ejes (peso × (1 + brecha), desempate por menor confianza) '
-      + 'traducido a una dosis semanal. No toca el plan real de este atleta — se compara aquí antes de conmutar, '
-      + 'igual que la decisión en sombra de V3.</div>'
-    + '<div class="pf-c" style="padding:4px 14px 6px">'
-    + '<table class="br-tab"><tr><th>Eje</th><th>Prioridad</th><th>Por qué</th></tr>' + filas + '</table></div>'
-    + dosisHtml;
+      + 'Sin prescribir nada todavía. El ranking de prioridad y la dosis que se derivan de esta tabla ya existen '
+      + 'y se calculan en el motor V3 — ver «Decisión del motor v3 · en sombra», más abajo.</div>';
 }
 
 /* ---------- Perfil fisiológico · fase 0 ---------- */
@@ -2294,14 +2275,11 @@ function semanas(entrenos){
     const lun = new Date(d);
     lun.setDate(d.getDate() - ((d.getDay() + 6) % 7));
     const k = lun.toISOString().slice(0,10);
-    acc[k] = acc[k] || { ini: k, pKm: 0, pMin: 0, eKm: 0, eMin: 0, pres: 0, ejec: 0, libres: 0 };
+    acc[k] = acc[k] || { ini: k, pMin: 0, eKm: 0, eMin: 0, pres: 0, ejec: 0, libres: 0 };
     const s = acc[k];
     if(e.origen === 'plan' && e.familia && e.familia !== 'descanso'){
       s.pres++;
       s.pMin += e.pMin || 0;
-      // El plan prescribe minutos, no km: se estima a 5:30/km solo para poder
-      // comparar en la misma escala que lo ejecutado.
-      s.pKm += (e.pMin || 0) / 5.5;
     }
     if(e.estado === 'ejecutada'){
       s.eKm += e.eKm || 0;
@@ -2312,10 +2290,19 @@ function semanas(entrenos){
   return Object.values(acc).sort((a,b) => a.ini.localeCompare(b.ini));
 }
 
+/**
+ * Comparación en MINUTOS, no en km. Antes se estimaba el km prescrito a un
+ * ritmo fijo de 5:30/km para poder comparar contra el km real ejecutado: para
+ * cualquier atleta con umbral distinto de ese, la barra "prescrito" mentía
+ * (un atleta a 4:30/km parecía "excederse" sistemáticamente, uno a 6:30/km
+ * "se quedaba corto" sin haber pasado nada). Los minutos SÍ son la misma
+ * unidad en ambos lados: el plan prescribe minutos, y `eMin` es tiempo real
+ * corrido. El km ejecutado se muestra aparte, como dato, no como comparación.
+ */
 function graficaSemanas(sems){
   if(!sems.length) return '';
   const hoy = new Date().toISOString().slice(0,10);
-  const max = Math.max.apply(null, sems.map(s => Math.max(s.pKm, s.eKm)).concat([10]));
+  const max = Math.max.apply(null, sems.map(s => Math.max(s.pMin, s.eMin)).concat([30]));
   const lunHoy = (function(){
     const d = new Date(hoy + 'T12:00:00');
     d.setDate(d.getDate() - ((d.getDay() + 6) % 7));
@@ -2323,29 +2310,30 @@ function graficaSemanas(sems){
   })();
 
   const barras = sems.map(function(s){
-    const ratio = s.pKm > 0 ? s.eKm / s.pKm : null;
+    const ratio = s.pMin > 0 ? s.eMin / s.pMin : null;
     const cls = ratio == null ? '' : ratio < 0.7 ? ' bajo' : ratio > 1.3 ? ' alto' : '';
-    const hp = Math.max(2, (s.pKm / max) * 124);
-    const he = Math.max(2, (s.eKm / max) * 124);
-    const t = 'Semana del ' + fmtDia(s.ini) + ': plan ' + Math.round(s.pKm) + ' km, hecho '
-      + s.eKm.toFixed(1) + ' km' + (s.libres ? ' (' + s.libres + ' libres)' : '');
+    const hp = Math.max(2, (s.pMin / max) * 124);
+    const he = Math.max(2, (s.eMin / max) * 124);
+    const t = 'Semana del ' + fmtDia(s.ini) + ': plan ' + Math.round(s.pMin) + ' min, hecho '
+      + Math.round(s.eMin) + ' min' + (s.eKm ? ' (' + s.eKm.toFixed(1) + ' km)' : '')
+      + (s.libres ? ' · ' + s.libres + ' libres' : '');
     return '<div class="sem-c' + (s.ini === lunHoy ? ' act' : '') + '" title="' + esc(t) + '">'
       + '<div class="sem-par">'
-        + (s.pKm > 0 ? '<div class="sem-b p" style="height:' + hp + 'px"></div>' : '')
+        + (s.pMin > 0 ? '<div class="sem-b p" style="height:' + hp + 'px"></div>' : '')
         + '<div class="sem-b e' + cls + '" style="height:' + he + 'px"></div>'
       + '</div>'
       + '<div class="sem-x">'
-        + (s.eKm > 0
-            ? '<b>' + Math.round(s.eKm) + '</b>'
-            : '<b style="color:var(--faint);font-weight:600">' + Math.round(s.pKm) + '</b>')
+        + (s.eMin > 0
+            ? '<b>' + Math.round(s.eMin) + '</b>'
+            : '<b style="color:var(--faint);font-weight:600">' + Math.round(s.pMin) + '</b>')
         + fmtDia(s.ini) + '</div>'
       + '</div>';
   }).join('');
 
   return '<div class="sem"><div class="sem-g">' + barras + '</div>'
     + '<div class="tray-leg" style="margin-top:14px">'
-    + '<span><i style="background:var(--line2)"></i>Prescrito (estimado en km)</span>'
-    + '<span><i style="background:var(--accent)"></i>Ejecutado</span>'
+    + '<span><i style="background:var(--line2)"></i>Prescrito (min)</span>'
+    + '<span><i style="background:var(--accent)"></i>Ejecutado (min)</span>'
     + '<span><i style="background:var(--danger)"></i>Bajo el 70%</span>'
     + '<span><i style="background:var(--warn)"></i>Sobre el 130%</span>'
     + '</div></div>';
@@ -2500,40 +2488,49 @@ window.cerrarRev = function(){
 
 window.revPeriodo = function(d){ revDias = d; cargarRevision(); };
 
+/**
+ * Las cuatro fuentes de la Revisión (entrenos, perfil Fase 0, brechas Fase
+ * 1/2, decisión en sombra V3) se piden INDEPENDIENTES. Antes brechas y sombra
+ * vivían anidadas dentro del `if` de "hay perfil medido": si el atleta no
+ * tenía el perfil Fase 0 medido (la mayoría, porque es una acción manual),
+ * ni siquiera se intentaban pedir. La sección entera desaparecía sin aviso —
+ * no es que fallaran, es que nunca se les preguntaba nada. Ninguna de las dos
+ * depende en realidad del perfil Fase 0: brechasDe() ya sabe responder "sin
+ * perfil" con su propio mensaje, y calcularSombra() no lo usa en absoluto.
+ */
 window.cargarRevision = async function(){
   try{
     const r = await call('adminAtletaDetalle', { uid: revUid, dias: revDias });
     revDatos = r.data;
     pintarRevision();
-    // El perfil ya medido se lee aparte y sin coste: leerPerfilAtleta no toca
-    // Strava. Si falla, la revision se queda como estaba.
-    try{
-      const rp = await call('leerPerfilAtleta', { uid: revUid });
-      if(rp.data && rp.data.perfil){
-        perfilCache[revUid] = { perfil: rp.data.perfil, memoria: rp.data.memoria };
-        pintarRevision();
-        try{
-          const rb = await call('brechasAtleta', { uid: revUid });
-          brechasCache[revUid] = rb.data;
-          pintarRevision();
-        }catch(e){ brechasCache[revUid] = { error: e.message || 'error' }; pintarRevision(); }
-        // La sombra ya calculada se lee sin recomputar: leerSombra no toca nada.
-        try{
-          const rs = await call('leerSombra', { uid: revUid });
-          if(rs.data && rs.data.decision){
-            sombraCache[revUid] = Object.assign({ ok: true }, rs.data.decision);
-            pintarRevision();
-          }
-        }catch(e){ /* sin sombra todavia */ }
-      }
-    }catch(e){ /* sin perfil todavia */ }
   }catch(e){
     document.getElementById('rev-in').innerHTML = cabeceraRev()
       + '<div class="empty" style="margin-top:40px">No se pudo cargar: '
       + esc(e.message || 'error')
       + '<div style="margin-top:14px"><button class="btn" onclick="cargarRevision()">Reintentar</button>'
       + '<button class="btn" style="margin-left:8px" onclick="cerrarRev()">Cerrar</button></div></div>';
+    return;
   }
+
+  try{
+    const rp = await call('leerPerfilAtleta', { uid: revUid });
+    perfilCache[revUid] = { perfil: rp.data.perfil, memoria: rp.data.memoria };
+  }catch(e){ /* sin perfil todavia */ }
+  pintarRevision();
+
+  try{
+    const rb = await call('brechasAtleta', { uid: revUid });
+    brechasCache[revUid] = rb.data;
+  }catch(e){ brechasCache[revUid] = { error: e.message || 'error' }; }
+  pintarRevision();
+
+  try{
+    const rs = await call('leerSombra', { uid: revUid });
+    if(rs.data && rs.data.decision){
+      sombraCache[revUid] = Object.assign({ ok: true }, rs.data.decision);
+    }
+  }catch(e){ /* sin sombra todavia */ }
+  pintarRevision();
 };
 
 function pintarRevision(){
