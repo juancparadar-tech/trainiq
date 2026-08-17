@@ -2128,7 +2128,43 @@ function panelBrechas(){
         + esc(JSON.stringify(b._fuentes, null, 1)) + '</pre></details>' : '')
     + '<div class="pf-diag">La brecha compara la capacidad que exige el objetivo con la capacidad actual modelada '
       + '—mejor registro de la ventana, descontado por el tiempo transcurrido—. Incluye la amplificación por abandono. '
-      + 'Sin prescribir nada todavía.</div>';
+      + 'Sin prescribir nada todavía.</div>'
+    + panelFase2(b.fase2);
+}
+
+/* ---------- Fase 2 · prioridad y dosis (en sombra) ---------- */
+/* No sustituye nada de lo que genera el plan real: es la misma logica de
+   "esto es lo que cambiaria" que ya existe para la decision en sombra de V3,
+   aplicada a la conexion Fase1->prescripcion todavia sin cortar. */
+function panelFase2(f2){
+  if(!f2 || !f2.ranking || !f2.ranking.length) return '';
+
+  const filas = f2.ranking.map(function(r, i){
+    const barCol = i === 0 ? 'var(--accent)' : 'var(--line2)';
+    return '<tr' + (i === 0 ? ' style="font-weight:700"' : '') + '>'
+      + '<td class="br-eje">' + (i+1) + '. ' + EJE_NOM[r.eje] + '</td>'
+      + '<td><div class="br-peso"><i style="width:' + Math.round(Math.min(r.prioridad, 2) * 23) + 'px;background:' + barCol + '"></i>'
+        + '<span class="br-num">' + r.prioridad.toFixed(2) + '</span></div></td>'
+      + '<td class="br-num" style="font-size:10.5px;color:var(--faint);white-space:normal;max-width:280px">' + esc(r.razonOrden) + '</td>'
+      + '</tr>';
+  }).join('');
+
+  const dosis = f2.dosis;
+  const dosisHtml = dosis
+    ? '<div class="so-card"><div class="so-t">Dosis recomendada esta semana</div>'
+      + '<div class="so-ex">' + esc(dosis.nota) + '</div>'
+      + '<div class="so-tec"><span class="so-tk">' + dosis.minutosObjetivo + ' min</span>'
+        + '<span class="so-tk">control: ' + dosis.controlPrincipal.replace(/_/g,' ') + '</span></div>'
+      + '</div>'
+    : '<div class="empty">Falta disponibilidad configurada (días/minutos por sesión) para calcular la dosis.</div>';
+
+  return '<div class="seclbl">Prioridad y dosis · fase 2 <span class="so-ver" style="background:var(--info-dim);color:#a99bf0">EN SOMBRA</span></div>'
+    + '<div class="pf-note" style="margin-bottom:9px">Ranking de ejes (peso × (1 + brecha), desempate por menor confianza) '
+      + 'traducido a una dosis semanal. No toca el plan real de este atleta — se compara aquí antes de conmutar, '
+      + 'igual que la decisión en sombra de V3.</div>'
+    + '<div class="pf-c" style="padding:4px 14px 6px">'
+    + '<table class="br-tab"><tr><th>Eje</th><th>Prioridad</th><th>Por qué</th></tr>' + filas + '</table></div>'
+    + dosisHtml;
 }
 
 /* ---------- Perfil fisiológico · fase 0 ---------- */

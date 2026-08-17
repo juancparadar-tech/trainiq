@@ -40,6 +40,7 @@ import {
   Evento, PerfilAtleta, perfilDe, baseRequerida, MARGEN, DESACOPLE,
   VIDA_MEDIA_DIAS, VENTANA_DIAS,
 } from "./motorConfig";
+import { priorizarEjes, dosisSemana } from "./fase2";
 
 const DIA = 86400000;
 
@@ -465,6 +466,28 @@ export async function brechasDe(uid: string) {
     };
   }).sort((a, b) => b.peso - a.peso);
 
+  /* --- FASE 2 (modo sombra) — prioridad de eje y dosis --- */
+  // No sustituye nada de lo que ya genera generatePlan/motorV3: es un
+  // diagnostico, igual que decisionSombra para V2->V3. Ver fase2.ts.
+  const disp = cfg?.disponibilidad;
+  const diasEntreno = Array.isArray(disp?.diasEntreno) ? disp.diasEntreno.length : null;
+  const minPorSesion = Number(disp?.minPorSesion) || null;
+  const volumenBaseSemanaMin = (diasEntreno && minPorSesion) ? diasEntreno * minPorSesion : null;
+  const evidenceConfidence = typeof plan?.evidenceConfidence === "number" ? plan.evidenceConfidence : 0;
+
+  const ranking = priorizarEjes(filas.map((f) => ({
+    eje: f.eje, peso: f.peso, brechaEfectiva: f.brechaEfectiva,
+    confianza: f.confianza, sinReferencia: f.sinReferencia,
+  })));
+  const fase2 = {
+    ranking,
+    dosis: (ranking.length && volumenBaseSemanaMin)
+      ? dosisSemana(ranking[0], volumenBaseSemanaMin, evidenceConfidence)
+      : null,
+    volumenBaseSemanaMin,
+    evidenceConfidence,
+  };
+
   return {
     ok: true,
     evento,
@@ -507,6 +530,7 @@ export async function brechasDe(uid: string) {
     heredado: target.heredado,
     medidoAt: perfil.at || null,
     filas,
+    fase2,
   };
 }
 
