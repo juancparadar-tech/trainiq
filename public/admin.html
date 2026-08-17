@@ -1996,12 +1996,6 @@ function panelSombra(){
           + '</div>' : '')
     + sinSitio + conc
     + dec + mant
-    + '<div class="so-juz" style="border-top:1px solid var(--line);padding-top:11px">'
-      + '<b>Plan del atleta:</b>'
-      + '<button class="btn btn-sm" onclick="activarMotorV3()">Regenerar ahora</button>'
-      + '<span style="font-size:11px;color:var(--faint)">El plan se escribe solo al entrenar o al cambiar el objetivo. '
-        + 'Esto es por si algo no se disparó.</span>'
-    + '</div>'
     + '<div class="so-juz"><b>¿Mejor que el plan actual?</b>'
       + bt('mejor','Mejor') + bt('igual','Igual') + bt('peor','Peor')
       + (j ? '<span style="font-size:11px;color:var(--faint)">registrado</span>' : '')
@@ -2022,15 +2016,6 @@ window.calcularSombra = async function(){
     sombraCache[revUid] = { error: e.message || 'error' };
   }
   pintarRevision();
-};
-
-window.activarMotorV3 = async function(){
-  if(!confirm('El motor v3 pasará a escribir los entrenos de este atleta. Es reversible.')) return;
-  try{
-    const r = await call('activarV3', { uid: revUid });
-    toast(r.data.ok ? 'Motor v3 activo · ' + (r.data.escritas||[]).length + ' sesiones escritas'
-                    : 'No se pudo: ' + (r.data.motivo||''), !r.data.ok);
-  }catch(e){ toast('Error: ' + (e.message||''), true); }
 };
 
 window.desactivarMotorV3 = async function(){

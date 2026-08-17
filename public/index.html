@@ -1600,6 +1600,7 @@ body:has(.sheet-overlay.open) .tabbar{display:none !important}
     <div class="seclbl first">Tu plan</div>
     <div class="setlist">
       <div class="setrow" role="button" tabindex="0" onclick="show('config')" onkeydown="if(event.key==='Enter'){show('config')}"><span class="rico"><svg viewBox="0 0 24 24" fill="none"><path d="M4 8h9M18 8h2M4 16h2M11 16h9" stroke="currentColor" stroke-width="2" stroke-linecap="round"/><circle cx="15.5" cy="8" r="2.3" stroke="currentColor" stroke-width="2"/><circle cx="8.5" cy="16" r="2.3" stroke="currentColor" stroke-width="2"/></svg></span><span class="rbody"><span class="rt">Configurar plan</span><span class="rd">Objetivo, días y minutos por sesión</span></span><span class="rchev"><svg width="18" height="18" viewBox="0 0 24 24" fill="none"><path d="M9 6l6 6-6 6" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></svg></span></div>
+      <div class="setrow" role="button" tabindex="0" id="row-regenerar" onclick="regenerarPlanDesdeAjustes()" onkeydown="if(event.key==='Enter'){regenerarPlanDesdeAjustes()}"><span class="rico"><svg viewBox="0 0 24 24" fill="none"><path d="M20 11A8 8 0 105.5 16M4 11V6M4 11h5" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></svg></span><span class="rbody"><span class="rt">Regenerar mi plan</span><span class="rd">Recalcula tus próximas sesiones con tu estado actual</span></span><span class="rchev"><svg width="18" height="18" viewBox="0 0 24 24" fill="none"><path d="M9 6l6 6-6 6" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></svg></span></div>
     </div>
     <div class="seclbl">Cómo entrenas</div>
     <div class="field" style="padding:0 2px 4px">
@@ -2917,6 +2918,26 @@ window.renderObjetivoCard = async function(){
       </div>${aviso}</div>`;
     card.style.display = 'block';
   }catch(e){ card.style.display = 'none'; }
+};
+
+/**
+ * Regenerar el plan es una decisión del atleta, no del coach: se dispara
+ * únicamente desde acá, con advertencia previa. No toca nada ya ejecutado
+ * ni saltado — solo recalcula las sesiones pendientes con el estado actual.
+ */
+window.regenerarPlanDesdeAjustes = async function(){
+  if(!confirm('Se van a recalcular tus próximas sesiones pendientes según tu estado actual. '
+    + 'Lo que ya corriste o marcaste como hecho no se toca. ¿Regenerar tu plan ahora?')) return;
+  const row = document.getElementById('row-regenerar');
+  try{
+    if(row) row.style.pointerEvents = 'none';
+    await httpsCallable(functions, 'regenerarMiPlan')();
+    msg('Plan regenerado con tu estado actual.', 'ok');
+    window._sesiones = null; if(window.invalidarHistorial) window.invalidarHistorial();
+    if(typeof loadPlan === 'function') await loadPlan();
+    autoEnviarAReloj();
+  }catch(e){ msg('No se pudo regenerar: ' + (e.message||e), 'err'); }
+  finally{ if(row) row.style.pointerEvents = ''; }
 };
 
 /** Cambia la meta al tiempo realista y regenera el plan hacia ella. */
@@ -6136,7 +6157,10 @@ async function autoEnviarAReloj(){
 }
 
 // Actualizar plan: MANTIENE la ventana rodante (no reinicia el ciclo).
+// Regenerar es una decision del atleta: siempre con advertencia previa.
 window.actualizarPlan = async ()=>{
+  if(!confirm('Se van a recalcular tus próximas sesiones pendientes según tu estado actual. '
+    + 'Lo que ya corriste o marcaste como hecho no se toca. ¿Continuar?')) return;
   const loading=document.getElementById("plan-loading");
   if(loading) loading.style.display="block";
   msg("","");
