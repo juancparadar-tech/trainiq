@@ -22,24 +22,11 @@ import { onCall, HttpsError } from "firebase-functions/v2/https";
 import { getAuth } from "firebase-admin/auth";
 import { FieldPath } from "firebase-admin/firestore";
 import { db } from "./lib/firestore";
+import { assertAdmin } from "./lib/adminGate";
 
 const DIA = 86400000;
 const isoDia = (t: number) => new Date(t).toISOString().slice(0, 10);
 const r1 = (v: any) => (typeof v === "number" ? Math.round(v * 10) / 10 : null);
-
-async function assertAdmin(uid: string | undefined): Promise<string> {
-  if (!uid) throw new HttpsError("unauthenticated", "Requiere sesion");
-  const email = ((await getAuth().getUser(uid)).email || "").trim().toLowerCase();
-  let admins: string[] = [];
-  try {
-    admins = (((await db.doc("config/admin").get()).data() as any)?.emails || [])
-      .map((e: string) => String(e).trim().toLowerCase());
-  } catch (e) { /* sin doc */ }
-  if (!email || !admins.includes(email)) {
-    throw new HttpsError("permission-denied", "admin/no-autorizado");
-  }
-  return email;
-}
 
 /** Ritmo en segundos por km. null si no hay con qué calcularlo. */
 function ritmoSeg(distanciaM?: number, tiempoS?: number): number | null {

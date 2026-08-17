@@ -13,9 +13,9 @@
  */
 
 import { onCall, HttpsError } from "firebase-functions/v2/https";
-import { getAuth } from "firebase-admin/auth";
 import { FieldPath } from "firebase-admin/firestore";
 import { db } from "./lib/firestore";
+import { assertAdmin } from "./lib/adminGate";
 import { Eje } from "./perfil";
 import { brechasDe } from "./perfilEvento";
 import { calcularLTHR, zonasDesdeLTHR } from "./lthr";
@@ -189,19 +189,6 @@ export function dosisPermitida(
 /* ------------------------------------------------------------------ *
  * Decisión semanal
  * ------------------------------------------------------------------ */
-
-async function assertAdmin(uid: string | undefined): Promise<void> {
-  if (!uid) throw new HttpsError("unauthenticated", "Requiere sesion");
-  const email = ((await getAuth().getUser(uid)).email || "").trim().toLowerCase();
-  let admins: string[] = [];
-  try {
-    admins = (((await db.doc("config/admin").get()).data() as any)?.emails || [])
-      .map((e: string) => String(e).trim().toLowerCase());
-  } catch (e) { /* sin doc */ }
-  if (!email || !admins.includes(email)) {
-    throw new HttpsError("permission-denied", "admin/no-autorizado");
-  }
-}
 
 /**
  * Qué prescribiría el motor v3 esta semana. NO escribe en el plan.

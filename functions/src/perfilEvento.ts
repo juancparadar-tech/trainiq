@@ -32,9 +32,9 @@
  */
 
 import { onCall, HttpsError } from "firebase-functions/v2/https";
-import { getAuth } from "firebase-admin/auth";
 import { FieldPath } from "firebase-admin/firestore";
 import { db } from "./lib/firestore";
+import { assertAdmin } from "./lib/adminGate";
 import { EJES, Eje } from "./perfil";
 import {
   Evento, PerfilAtleta, perfilDe, baseRequerida, MARGEN, DESACOPLE,
@@ -286,20 +286,6 @@ export function eventoDeObjetivo(objetivo: any): string {
   if (km < 15) return "10K";
   if (km < 32) return "21K";
   return "42K";
-}
-
-async function assertAdmin(uid: string | undefined): Promise<string> {
-  if (!uid) throw new HttpsError("unauthenticated", "Requiere sesion");
-  const email = ((await getAuth().getUser(uid)).email || "").trim().toLowerCase();
-  let admins: string[] = [];
-  try {
-    admins = (((await db.doc("config/admin").get()).data() as any)?.emails || [])
-      .map((e: string) => String(e).trim().toLowerCase());
-  } catch (e) { /* sin doc */ }
-  if (!email || !admins.includes(email)) {
-    throw new HttpsError("permission-denied", "admin/no-autorizado");
-  }
-  return email;
 }
 
 /**

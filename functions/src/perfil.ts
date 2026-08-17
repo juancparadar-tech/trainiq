@@ -20,9 +20,9 @@
 
 import { onCall, HttpsError } from "firebase-functions/v2/https";
 import { defineSecret } from "firebase-functions/params";
-import { getAuth } from "firebase-admin/auth";
 import { db } from "./lib/firestore";
 import { encrypt, decrypt } from "./lib/crypto";
+import { assertAdmin } from "./lib/adminGate";
 import { ensureFresh, activityHrVelStream, StravaTokens } from "./strava/client";
 
 const STRAVA_CLIENT_ID = defineSecret("STRAVA_CLIENT_ID");
@@ -411,20 +411,6 @@ function construirMemoria(
 /* ------------------------------------------------------------------ *
  * Callable
  * ------------------------------------------------------------------ */
-
-async function assertAdmin(uid: string | undefined): Promise<string> {
-  if (!uid) throw new HttpsError("unauthenticated", "Requiere sesion");
-  const email = ((await getAuth().getUser(uid)).email || "").trim().toLowerCase();
-  let admins: string[] = [];
-  try {
-    admins = (((await db.doc("config/admin").get()).data() as any)?.emails || [])
-      .map((e: string) => String(e).trim().toLowerCase());
-  } catch (e) { /* sin doc */ }
-  if (!email || !admins.includes(email)) {
-    throw new HttpsError("permission-denied", "admin/no-autorizado");
-  }
-  return email;
-}
 
 /**
  * Mide el perfil de un atleta y reconstruye su memoria. Se invoca a mano desde

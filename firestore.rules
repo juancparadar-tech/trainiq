@@ -24,9 +24,17 @@ service cloud.firestore {
       }
     }
 
-    // --- Beta cerrada: colecciones raiz, solo lectura desde el cliente ---
+    // --- Beta cerrada: colecciones raiz, solo el backend (Admin SDK) las lee ---
+    // Ningun cliente lee estos documentos directamente: el front pasa por las
+    // Cloud Functions callables (estadoBeta, adminApi, etc.), que usan el
+    // Admin SDK y por tanto ignoran estas reglas. Antes decian
+    // `allow read: if request.auth != null`, lo que permitia a CUALQUIER
+    // usuario autenticado (incluso sin acceso a la beta) listar toda la
+    // whitelist de correos invitados o leer `config/admin` y ver quienes son
+    // administradores. Cerrado: si algun dia el front necesita leer uno de
+    // estos documentos directamente, hay que abrir esa ruta explicitamente.
     match /betaAccess/{email} {
-      allow read: if request.auth != null;
+      allow read: if false;
       allow write: if false;
     }
 
@@ -36,7 +44,7 @@ service cloud.firestore {
     }
 
     match /config/{doc} {
-      allow read: if request.auth != null;
+      allow read: if false;
       allow write: if false;
     }
   }

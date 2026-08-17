@@ -2097,7 +2097,7 @@ window.loadState = async () => {
     if(res.data.ultima){
       const u = res.data.ultima;
       const box = document.getElementById('ultima-box');
-      box.innerHTML = `<b style="color:var(--text)">Tu última actividad</b><br>${u.nombre}${u.distanciaKm?` · ${u.distanciaKm} km`:''} · ${tiempoRelativo(u.fecha)}`;
+      box.innerHTML = `<b style="color:var(--text)">Tu última actividad</b><br>${ceEsc(u.nombre)}${u.distanciaKm?` · ${u.distanciaKm} km`:''} · ${tiempoRelativo(u.fecha)}`;
       box.style.display='block';
     }
     // Fase T: computeState ahora devuelve las sesiones de la ventana visible.
@@ -4721,7 +4721,7 @@ window.openActividad = function(it){
   let html = '<div class="sh-fam" style="color:'+t.color+'">'
     + '<span style="display:inline-block;width:8px;height:8px;border-radius:50%;background:'+t.color+';margin-right:7px"></span>'
     + t.lbl.toUpperCase() + ' · FUERA DEL PLAN</div>'
-    + '<div class="sh-title">' + (limpiaTitulo(it.nombre) || t.lbl) + '</div>'
+    + '<div class="sh-title">' + ceEsc(limpiaTitulo(it.nombre) || t.lbl) + '</div>'
     + '<div class="sh-estado" style="color:var(--muted)">' + fechaLarga(it.fecha) + '</div>'
     + '<div class="sh-stats">'
     + '<div class="sh-stat"><div class="sh-stat-val">' + (e.movingTimeS ? Math.round(e.movingTimeS/60)+'′' : '—') + '</div><div class="sh-stat-lbl">Tiempo</div></div>'
@@ -5068,7 +5068,7 @@ window.loadHistorial = async ()=>{
           ? '<svg class="hist-ico" viewBox="0 0 24 24" fill="none" aria-hidden="true" style="color:'+cCol+'">' + cruzIco(it.tipo) + '</svg>'
           : '<i style="background:'+color+'"></i>';
         fila.innerHTML = '<div class="hist-dia">'+fd.toLocaleDateString('es',{weekday:'short'}).slice(0,3)+'<b>'+fd.getDate()+'</b></div>'
-          + '<div class="hist-body"><div class="hist-nom">'+marca+it.nombre + etq
+          + '<div class="hist-body"><div class="hist-nom">'+marca+ceEsc(it.nombre) + etq
           + '</div><div class="hist-datos">'+Math.round((it.ej.movingTimeS||0)/60)+'′'
           + (it.ej.distanciaM?' · '+(it.ej.distanciaM/1000).toFixed(1)+' km':'')
           + (pace?' · '+fmtPaceSeg(pace):'')
@@ -5272,7 +5272,7 @@ async function renderHuerfanas(cont){
     card.innerHTML = `
       <div class="cmp-head">
         <div>
-          <div class="cmp-title">${it.nombre||'Carrera'}</div>
+          <div class="cmp-title">${ceEsc(it.nombre)||'Carrera'}</div>
           <div class="cmp-date">${fechaLarga(it.fecha)}</div>
         </div>
         <span class="cmp-grado" style="color:var(--muted)">Fuera del plan</span>
@@ -5672,7 +5672,7 @@ function renderResumenSemana(){
       : libre ? `${libre.nombre || 'Carrera libre'} · ${mins}′ (fuera del plan)`
       : 'Descanso';
 
-    return `<div class="rs-dia ${s ? '' : 'descanso'}" title="${titulo}">
+    return `<div class="rs-dia ${s ? '' : 'descanso'}" title="${ceEsc(titulo)}">
       <span class="rs-caja"><i style="height:${alto}px;background:${color}"></i></span>
       <b>${letra}</b>
       <em style="display:block;font-size:8.5px;font-style:normal;color:var(--faint);margin-top:1px;min-height:11px">${(s || libre) ? mins + '′' : ''}</em>
