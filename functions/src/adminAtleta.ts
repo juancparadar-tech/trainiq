@@ -23,6 +23,7 @@ import { getAuth } from "firebase-admin/auth";
 import { FieldPath } from "firebase-admin/firestore";
 import { db } from "./lib/firestore";
 import { assertAdmin } from "./lib/adminGate";
+import { calcularReadiness } from "./readiness";
 
 const DIA = 86400000;
 const isoDia = (t: number) => new Date(t).toISOString().slice(0, 10);
@@ -53,7 +54,9 @@ export const adminAtletaDetalle = onCall(
 
     const uid = String(req.data?.uid || "");
     if (!uid) throw new HttpsError("invalid-argument", "Falta uid");
-    const dias = Math.max(14, Math.min(180, Number(req.data?.dias) || 60));
+    // Techo en 400 (no 365 justo) para que el toggle de "1 año" del panel
+    // nunca se quede corto por husos horarios/redondeos de fecha.
+    const dias = Math.max(7, Math.min(400, Number(req.data?.dias) || 60));
 
     const ahora = Date.now();
     const desde = isoDia(ahora - dias * DIA);
@@ -168,12 +171,19 @@ export const adminAtletaDetalle = onCall(
     const todos = [...entrenos, ...libres, ...cruz].sort((a, b) => b.fecha.localeCompare(a.fecha));
 
     /* ---------- Serie de estado: la trayectoria del motor ---------- */
+    // readiness: la misma función pura que usa el motor real (readiness.ts),
+    // no una reimplementación en el frontend — así el número que ve el coach
+    // es exactamente el que gobernó la prescripción de ese día.
     const serie = (estados?.docs || []).map((d) => {
       const s = d.data() as any;
+      const tsbNum = typeof s.tsb === "number" ? s.tsb : null;
+      const ctlNum = typeof s.ctl === "number" ? s.ctl : null;
       return {
         fecha: d.id,
         ctl: r1(s.ctl), atl: r1(s.atl), tsb: r1(s.tsb),
         carga: r1(s.cargaDia ?? s.tss ?? s.load),
+        readiness: (tsbNum !== null && ctlNum !== null)
+          ? calcularReadiness(tsbNum, ctlNum).readiness : null,
       };
     }).reverse();
 

@@ -3,6 +3,17 @@
  * Reglas v2 validadas: momento de entrenamiento (pico vs actual),
  * curva de volumen ondulante (3:1), rotación de estímulos, zonas desde FC real.
  * El motor CALCULA la estructura; la IA (Fase C) solo explicará.
+ *
+ * ============================================================================
+ * ESTADO (auditoría, ago 2026): LEGADO. `generatePlan` (index.ts) escribe con
+ * `escribirPlanV3` (motorV3.ts) para todo atleta salvo que su planConfig
+ * tenga `motorV3: false` explícito — hoy ningún atleta real de la beta lo
+ * tiene. Este módulo (curva de volumen fija 3:1, sin Target Profile por
+ * evento) sigue existiendo como fallback y sigue siendo código real y
+ * mantenido, pero ya NO es el motor que ve ningún atleta activo. No añadir
+ * funcionalidad nueva aquí: todo lo nuevo (periodización por distancia,
+ * dosis por eje) va en motorV3.ts, que sí la tiene.
+ * ============================================================================
  */
 
 import { FormCategory, interpretTSB } from "../engine";

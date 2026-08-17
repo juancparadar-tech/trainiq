@@ -2326,15 +2326,23 @@ function graficaSemanas(sems){
 }
 
 /** Miniserie de una métrica de bienestar. */
+/**
+ * Miniserie genérica. El filtro es `v != null` (no `v > 0`): readiness puede
+ * tocar 0 y TSB/carga pueden ser negativos legítimamente (un día de fatiga
+ * alta no es un dato inválido). Antes de reusarla para más que HRV/pulso en
+ * reposo (siempre positivos) esto habría descartado en silencio cualquier
+ * TSB negativo — que es la mayoría de los días de un atleta cargado.
+ */
 function mini(datosSerie, campo, col, opts){
   const o = opts || {};
-  const pts = datosSerie.map(d => d[campo]).filter(v => v != null && v > 0);
+  const esValido = (v) => v != null && typeof v === 'number' && isFinite(v);
+  const pts = datosSerie.map(d => d[campo]).filter(esValido);
   if(pts.length < 2) return '';
 
   const W = 300, H = 52;
   const min = Math.min.apply(null, pts), max = Math.max.apply(null, pts);
   const span = Math.max(0.001, max - min);
-  const validos = datosSerie.map((d, i) => ({ v: d[campo], i })).filter(x => x.v != null && x.v > 0);
+  const validos = datosSerie.map((d, i) => ({ v: d[campo], i })).filter(x => esValido(x.v));
   const px = (i) => (i / Math.max(1, datosSerie.length - 1)) * W;
   const py = (v) => H - 5 - ((v - min) / span) * (H - 12);
 
@@ -2348,7 +2356,10 @@ function mini(datosSerie, campo, col, opts){
   const ult = validos[validos.length-1].v;
   const previos = pts.slice(0, Math.max(1, pts.length - 7));
   const mediaPrev = previos.reduce((a,b) => a+b, 0) / previos.length;
-  const delta = mediaPrev ? ((media - mediaPrev) / mediaPrev) * 100 : 0;
+  // % de cambio solo tiene sentido si la base no cruza cero (TSB puede pasar
+  // de -5 a +5, y ahi un "% de cambio" es ruido, no señal).
+  const delta = (previos.length && Math.abs(mediaPrev) > 0.01 && Math.sign(mediaPrev) === Math.sign(media || mediaPrev))
+    ? ((media - mediaPrev) / mediaPrev) * 100 : 0;
 
   const svg = '<svg viewBox="0 0 ' + W + ' ' + H + '" preserveAspectRatio="none" aria-hidden="true">'
     + '<defs><linearGradient id="' + id + '" x1="0" y1="0" x2="0" y2="1">'
@@ -2375,6 +2386,50 @@ function mini(datosSerie, campo, col, opts){
     + '<div class="cond-d">Media del periodo · <b style="color:'
       + (bueno ? 'var(--good)' : malo ? 'var(--warn)' : 'var(--faint)') + '">' + tendencia + '</b>'
       + ' · último ' + fmt(ult) + (o.unidad || '') + '</div></div>';
+}
+
+/**
+ * PORTADA — vista general estilo TrainingPeaks. Lo primero que ve el coach al
+ * abrir un atleta: readiness, fatiga, recuperación, ritmo, volumen semanal y
+ * sueño, todo en el mismo rango que el selector de arriba (1sem…1año).
+ *
+ * Reusa `mini()` (la miniserie ya validada en Condición) para las seis, así
+ * que comparten exactamente el mismo lenguaje visual y la misma lógica de
+ * tendencia — no se inventa un segundo sistema de gráficas.
+ */
+function panelPortada(d, bien){
+  const readiness = mini(d.serie, 'readiness', 'var(--accent)',
+    { titulo:'Readiness', unidad:'', dec:false });
+  const fatiga = mini(d.serie, 'tsb', 'var(--c-tsb)',
+    { titulo:'Fatiga (TSB)', unidad:'', dec:false });
+  const hrv = (bien && bien.length)
+    ? mini(bien, 'hrv', 'var(--c-hrv)', { titulo:'Recuperación (HRV)', unidad:' ms', dec:true })
+    : '';
+
+  const conRitmo = d.entrenos
+    .filter(function(e){ return e.eRitmo != null && e.estado === 'ejecutada'; })
+    .sort(function(a,b){ return a.fecha.localeCompare(b.fecha); })
+    .map(function(e){ return { fecha: e.fecha, ritmo: e.eRitmo }; });
+  const pace = mini(conRitmo, 'ritmo', 'var(--c-z3)',
+    { titulo:'Ritmo ejecutado', unidad:' s/km', dec:false, invertido:true });
+
+  const sems = semanas(d.entrenos).map(function(s){ return { fecha: s.ini, min: s.eMin }; });
+  const volumen = mini(sems, 'min', 'var(--c-ctl)',
+    { titulo:'Volumen semanal', unidad:' min', dec:false });
+
+  const sueñoCant = (bien && bien.length)
+    ? mini(bien, 'sueño', 'var(--c-sueno)', { titulo:'Sueño', unidad:' h', dec:true })
+    : '';
+  const sueñoCal = (bien && bien.length)
+    ? mini(bien.filter(function(b){ return b.calidad != null; }), 'calidad', 'var(--c-calidad)',
+        { titulo:'Calidad del sueño', unidad:'', dec:false })
+    : '';
+
+  const tarjetas = [readiness, fatiga, hrv, pace, volumen, sueñoCant, sueñoCal].filter(Boolean).join('');
+  if(!tarjetas) return '<div class="seclbl">Vista general</div>'
+    + '<div class="empty">Aún no hay suficientes días de datos en este rango para dibujar nada. Prueba un rango más amplio.</div>';
+
+  return '<div class="seclbl">Vista general</div><div class="cond">' + tarjetas + '</div>';
 }
 
 function panelCondicion(bien, prev){
@@ -2405,7 +2460,7 @@ function panelCondicion(bien, prev){
     + 'Suele ser el modelo de reloj: muchos solo miden HRV si se duerme con él puesto.</div>';
 }
 
-let revUid = null, revDias = 60, revDatos = null;
+let revUid = null, revDias = 30, revDatos = null;
 
 const GRADO_COL = {
   'excelente':'ok','completo':'ok','cumplido':'ok','ok':'ok',
@@ -2418,7 +2473,7 @@ const mmss = (s) => s == null ? '—' : Math.floor(s/60) + ':' + String(s%60).pa
 
 window.revisar = function(uid){
   revUid = uid;
-  revDias = 60;
+  revDias = 30;
   revDatos = null;
   cerrarDrawer();
   document.getElementById('rev').classList.add('open');
@@ -2453,7 +2508,7 @@ function cabeceraRev(d){
     + '<div class="rev-id"><div class="rev-nom">' + esc(nom) + '</div>'
     + '<div class="rev-sub">' + sub + '</div></div>'
     + '<div class="rev-per">'
-      + [[30,'30 d'],[60,'60 d'],[90,'90 d'],[180,'6 m']].map(function(p){
+      + [[7,'1 sem'],[15,'15 d'],[30,'1 mes'],[90,'3 m'],[180,'6 m'],[365,'1 año']].map(function(p){
           return '<button class="' + (revDias === p[0] ? 'on' : '') + '"'
             + (d ? '' : ' disabled style="opacity:.45;cursor:default"')
             + ' onclick="revPeriodo(' + p[0] + ')">' + p[1] + '</button>';
@@ -2570,6 +2625,8 @@ function pintarRevision(){
     });
   }
 
+  const portada = panelPortada(d, bien);
+
   const pmc = graficaPMC(d.serie, bien);
   const tray = pmc
     ? '<div class="seclbl">Condición · lo que ve el atleta</div>' + pmc
@@ -2681,7 +2738,7 @@ function pintarRevision(){
     : '';
 
   document.getElementById('rev-in').innerHTML =
-    cab + señales + resumen + tray + semanal + cond + panelPerfil() + panelBrechas() + panelSombra() + panelProyeccion() + panelZonas() + fam + entrenos + etp;
+    cab + portada + señales + resumen + tray + semanal + cond + panelPerfil() + panelBrechas() + panelSombra() + panelProyeccion() + panelZonas() + fam + entrenos + etp;
   document.getElementById('rev').scrollTop = 0;
 }
 
