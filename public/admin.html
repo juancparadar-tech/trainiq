@@ -98,8 +98,40 @@ button{font-family:inherit}
 .gate-card .btn{width:100%}
 .gate-err{margin-top:16px;font-size:12.5px;color:var(--danger);line-height:1.5}
 
-/* ---------- Layout ---------- */
-.wrap{max-width:1500px;margin:0 auto;padding:24px 22px 70px}
+/* ---------- Layout: central con navegación lateral ---------- */
+/* Antes esto era un solo scroll largo (Resumen -> Embudo -> Invitaciones ->
+   Espera -> Atletas). Se reorganiza en tres vistas con su propia sección de
+   la barra lateral, para que la consola se sienta como una central con
+   destinos claros (Resumen / Acceso / Atletas) y no como una página que hay
+   que barrer entera para encontrar algo. Los datos y las funciones de render
+   no cambian: solo dónde vive cada bloque y cómo se navega entre ellos. */
+.shell{max-width:1500px;margin:0 auto;display:flex;align-items:flex-start}
+.side{position:sticky;top:65px;flex-shrink:0;width:196px;display:flex;
+  flex-direction:column;gap:2px;padding:22px 10px 40px 22px;
+  max-height:calc(100vh - 65px);overflow-y:auto}
+.side-btn{display:flex;align-items:center;justify-content:space-between;gap:8px;
+  width:100%;background:none;border:none;font-family:inherit;font-size:13.5px;
+  font-weight:700;color:var(--muted);padding:10px 12px;border-radius:10px;
+  cursor:pointer;text-align:left;transition:background var(--tr),color var(--tr)}
+.side-btn:hover{background:var(--surface2);color:var(--text)}
+.side-btn:focus-visible{outline:2px solid var(--accent);outline-offset:-2px}
+.side-btn.on{background:var(--accent-dim);color:var(--accent)}
+.side-badge{background:var(--surface3);color:var(--faint);font-size:10px;
+  font-weight:800;border-radius:20px;padding:1.5px 7px;min-width:18px;
+  text-align:center;font-variant-numeric:tabular-nums}
+.side-btn.on .side-badge{background:var(--accent);color:var(--on-accent)}
+.side-badge.alert{background:var(--danger-dim);color:var(--danger)}
+.side-btn.on .side-badge.alert{background:var(--danger);color:#fff}
+.content{flex:1;min-width:0;padding:24px 22px 70px}
+.vista{display:flex;flex-direction:column}
+@media(max-width:900px){
+  .shell{flex-direction:column}
+  .side{position:sticky;top:0;z-index:19;width:100%;max-height:none;
+    flex-direction:row;background:var(--bg);border-bottom:1px solid var(--line);
+    padding:8px 10px;overflow-x:auto;gap:4px}
+  .side-btn{white-space:nowrap;padding:8px 12px;width:auto}
+  .content{padding:18px 14px 60px}
+}
 .seclbl{font-family:'Space Grotesk',sans-serif;font-size:11px;font-weight:700;
   letter-spacing:.11em;text-transform:uppercase;color:var(--faint);margin:30px 0 12px;
   display:flex;align-items:center;gap:10px}
@@ -549,52 +581,71 @@ html[data-tema="claro"] .ent-r.cruz .ent-t{color:var(--info)}
     <button class="btn" onclick="salir()">Salir</button>
   </div>
 
-  <div class="wrap">
-    <div id="cargando" class="loading"><span class="spin"></span><br><br>Leyendo el estado de los atletas…</div>
-    <div id="cuerpo" style="display:none">
-      <div class="seclbl">Resumen</div>
-      <div class="kpis" id="kpis"></div>
+  <div class="shell">
+    <nav class="side" id="side" aria-label="Secciones de la consola">
+      <button class="side-btn on" data-v="resumen" onclick="mostrarVista('resumen')">Resumen</button>
+      <button class="side-btn" data-v="acceso" onclick="mostrarVista('acceso')">
+        Acceso <span class="side-badge" id="badge-acceso">0</span>
+      </button>
+      <button class="side-btn" data-v="atletas" onclick="mostrarVista('atletas')">
+        Atletas <span class="side-badge" id="badge-atletas">0</span>
+      </button>
+    </nav>
+    <div class="content">
+      <div id="cargando" class="loading"><span class="spin"></span><br><br>Leyendo el estado de los atletas…</div>
+      <div id="cuerpo" style="display:none">
 
-      <div class="seclbl">Embudo de activación</div>
-      <div class="fun" id="fun"></div>
+        <section class="vista" id="vista-resumen">
+          <div class="seclbl">Resumen</div>
+          <div class="kpis" id="kpis"></div>
 
-      <div class="seclbl">Enlaces de invitación <span class="cnt" id="inv-cnt">0</span></div>
-      <div class="inv-new">
-        <div class="fld" style="flex:2;min-width:170px">
-          <label for="inv-nota">Para quién (nota interna)</label>
-          <input class="inp" id="inv-nota" placeholder="Grupo del sábado, Ana del club…"/>
-        </div>
-        <div class="fld" style="width:104px">
-          <label for="inv-usos">Usos</label>
-          <input class="inp" id="inv-usos" type="number" min="1" max="100" value="1"/>
-        </div>
-        <div class="fld" style="width:104px">
-          <label for="inv-dias">Días</label>
-          <input class="inp" id="inv-dias" type="number" min="1" max="365" value="30"/>
-        </div>
-        <button class="btn btn-primary" id="btn-inv" onclick="crearInvitacion()">Crear enlace</button>
-      </div>
-      <div class="wl" id="inv"></div>
+          <div class="seclbl">Embudo de activación</div>
+          <div class="fun" id="fun"></div>
+        </section>
 
-      <div class="seclbl">Lista de espera <span class="cnt" id="wl-cnt">0</span></div>
-      <div class="wl" id="wl"></div>
+        <section class="vista" id="vista-acceso" style="display:none">
+          <div class="seclbl">Enlaces de invitación <span class="cnt" id="inv-cnt">0</span></div>
+          <div class="inv-new">
+            <div class="fld" style="flex:2;min-width:170px">
+              <label for="inv-nota">Para quién (nota interna)</label>
+              <input class="inp" id="inv-nota" placeholder="Grupo del sábado, Ana del club…"/>
+            </div>
+            <div class="fld" style="width:104px">
+              <label for="inv-usos">Usos</label>
+              <input class="inp" id="inv-usos" type="number" min="1" max="100" value="1"/>
+            </div>
+            <div class="fld" style="width:104px">
+              <label for="inv-dias">Días</label>
+              <input class="inp" id="inv-dias" type="number" min="1" max="365" value="30"/>
+            </div>
+            <button class="btn btn-primary" id="btn-inv" onclick="crearInvitacion()">Crear enlace</button>
+          </div>
+          <div class="wl" id="inv"></div>
 
-      <div class="seclbl">Atletas <span class="cnt" id="at-cnt">0</span></div>
-      <div class="tbl-tools">
-        <input class="inp" id="buscar" placeholder="Buscar por correo o nombre…" oninput="pintarTabla()" style="flex:1;min-width:180px"/>
-        <div class="segs" id="filtros">
-          <button class="on" data-f="todos" onclick="filtrar('todos')">Todos</button>
-          <button data-f="alertas" onclick="filtrar('alertas')">Con alertas</button>
-          <button data-f="activos" onclick="filtrar('activos')">Activos 7d</button>
-          <button data-f="inactivos" onclick="filtrar('inactivos')">Inactivos</button>
-        </div>
-        <button class="btn btn-sm" onclick="invitarManual()">+ Invitar correo</button>
-      </div>
-      <div class="tbl-scroll">
-        <table>
-          <thead><tr id="thead"></tr></thead>
-          <tbody id="tbody"></tbody>
-        </table>
+          <div class="seclbl">Lista de espera <span class="cnt" id="wl-cnt">0</span></div>
+          <div class="wl" id="wl"></div>
+        </section>
+
+        <section class="vista" id="vista-atletas" style="display:none">
+          <div class="seclbl">Atletas <span class="cnt" id="at-cnt">0</span></div>
+          <div class="tbl-tools">
+            <input class="inp" id="buscar" placeholder="Buscar por correo o nombre…" oninput="pintarTabla()" style="flex:1;min-width:180px"/>
+            <div class="segs" id="filtros">
+              <button class="on" data-f="todos" onclick="filtrar('todos')">Todos</button>
+              <button data-f="alertas" onclick="filtrar('alertas')">Con alertas</button>
+              <button data-f="activos" onclick="filtrar('activos')">Activos 7d</button>
+              <button data-f="inactivos" onclick="filtrar('inactivos')">Inactivos</button>
+            </div>
+            <button class="btn btn-sm" onclick="invitarManual()">+ Invitar correo</button>
+          </div>
+          <div class="tbl-scroll">
+            <table>
+              <thead><tr id="thead"></tr></thead>
+              <tbody id="tbody"></tbody>
+            </table>
+          </div>
+        </section>
+
       </div>
     </div>
   </div>
@@ -664,7 +715,7 @@ const auth = getAuth(app);
 const functions = getFunctions(app);
 const call = (n, d) => httpsCallable(functions, n)(d || {});
 
-let datos = null, filtro = 'todos', orden = { col: 'ultimoAcceso', desc: true };
+let datos = null, filtro = 'todos', orden = { col: 'ultimoAcceso', desc: true }, primeraPintada = true;
 
 /* ---------- Utilidades ---------- */
 const fmtDia = (iso) => {
@@ -753,11 +804,33 @@ window.cargar = async function(silencioso){
   }
 };
 
+/* ---------- Navegación entre vistas ---------- */
+let vistaActual = 'resumen';
+window.mostrarVista = function(v){
+  vistaActual = v;
+  document.querySelectorAll('.vista').forEach(function(s){
+    s.style.display = (s.id === 'vista-' + v) ? 'flex' : 'none';
+  });
+  document.querySelectorAll('.side-btn').forEach(function(b){
+    b.classList.toggle('on', b.dataset.v === v);
+  });
+  try{ localStorage.setItem('th_admin_vista', v); }catch(e){}
+  window.scrollTo(0, 0);
+};
+
 function pintar(){
   document.getElementById('cargando').style.display = 'none';
   document.getElementById('cuerpo').style.display = 'block';
 
   const m = datos.metricas;
+
+  // Badges de la barra lateral: cuántas cosas piden atención en cada sección.
+  const badgeAcceso = document.getElementById('badge-acceso');
+  badgeAcceso.textContent = m.enEspera || 0;
+  badgeAcceso.className = 'side-badge' + (m.enEspera ? ' alert' : '');
+  const badgeAtletas = document.getElementById('badge-atletas');
+  badgeAtletas.textContent = m.conAlertas || 0;
+  badgeAtletas.className = 'side-badge' + (m.conAlertas ? ' alert' : '');
   document.getElementById('meta').innerHTML =
     'Actualizado <b>' + new Date(datos.generadoAt).toLocaleTimeString('es',{hour:'2-digit',minute:'2-digit'}) + '</b>'
     + '<br>Beta <b>' + datos.modoBeta + '</b>';
@@ -788,6 +861,13 @@ function pintar(){
   pintarInvitaciones();
   pintarEspera();
   pintarTabla();
+
+  if(primeraPintada){
+    primeraPintada = false;
+    let v = 'resumen';
+    try{ v = localStorage.getItem('th_admin_vista') || 'resumen'; }catch(e){}
+    mostrarVista(v);
+  }
 }
 
 /* ---------- Embudo ---------- */
