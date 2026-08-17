@@ -100,11 +100,24 @@ export const BASE_POR_ESTADO: Record<FatigueState, number> = {
 // ============================================================================
 
 /**
- * El CTL no cambia el estado de fatiga. Modula cuánto puedes EXPRESAR.
+ * El CTL no cambia el estado de fatiga. En teoría modula cuánto puedes
+ * EXPRESAR: un atleta con CTL 20 puede estar perfectamente fresco (TSB
+ * positivo), pero aún no tolera sesiones tan exigentes como uno con CTL 80.
  *
- * Un atleta con CTL 20 puede estar perfectamente fresco (TSB positivo), pero
- * aún no tolera sesiones tan exigentes como uno con CTL 80. El multiplicador
- * no penaliza la frescura: ajusta la agresividad de la prescripción.
+ * ESTADO (auditoría, ago 2026): esta función se calcula y se expone en
+ * `ReadinessResult`, pero NINGÚN módulo de prescripción la consume — ni
+ * `prescripcion.ts` ni `motorV3.ts` la leen para limitar nada. El comentario
+ * original decía "el CTL pasa a limitar el ESTÍMULO MÁXIMO prescribible (ver
+ * maxEstimuloMult)", pero esa función nunca se escribió: el rol de "limitar
+ * el volumen por lo que el atleta ha demostrado tolerar" lo cumple hoy la
+ * Capacidad Demostrada (`capacidad.ts`, DCS), que es más robusta porque mira
+ * evidencia real del propio atleta en vez de solo el CTL agregado.
+ *
+ * Se mantiene la función (es pura y barata) por si se retoma como límite
+ * superior independiente del DCS, pero YA NO se expone en `ReadinessResult`
+ * ni se escribe en `plan/current`: mostrar un número que no hace nada es peor
+ * que no mostrarlo. Si se vuelve a cablear, hacerlo con una decisión explícita
+ * de qué reemplaza o complementa, no como campo informativo suelto.
  */
 export const MODIFICADORES_CTL: Array<{ maxCtl: number; mult: number }> = [
   { maxCtl: 30,       mult: 0.85 },
@@ -267,7 +280,6 @@ export interface ReadinessResult {
 
   // Las dos variables explícitas, visibles por separado
   fatigueState: FatigueState;
-  capacityModifier: number;
   baseFatiga: number;
 
   // Insumos
@@ -313,9 +325,9 @@ export function calcularReadiness(tsb: number, ctl: number): ReadinessResult {
   // "Readiness responde ¿qué tan preparado estoy HOY para asimilar
   //  entrenamiento?, no ¿qué tan bueno soy corriendo?". Un principiante
   //  recuperado debe tener readiness alto aunque solo pueda correr 30 min.
-  // El CTL pasa a limitar el ESTIMULO MAXIMO prescribible (capacidad),
-  // no la disponibilidad. Ver maxEstimuloMult.
-  const mult = capacityModifier(ctl);   // se conserva como limite de estimulo
+  // El límite de estímulo por capacidad lo cumple hoy la Capacidad Demostrada
+  // (capacidad.ts, DCS), no capacityModifier() — ver el comentario junto a su
+  // definición más arriba.
 
   // Readiness = solo estado de fatiga, acotado a [0, 100]
   const readiness = Math.max(0, Math.min(100, Math.round(base)));
@@ -337,7 +349,6 @@ export function calcularReadiness(tsb: number, ctl: number): ReadinessResult {
   return {
     readiness,
     fatigueState: estado,
-    capacityModifier: mult,
     baseFatiga: base,
     tsb, ctl,
     accion,

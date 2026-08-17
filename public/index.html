@@ -5319,25 +5319,35 @@ const DAY_ES = { MO:"Lun", TU:"Mar", WE:"Mié", TH:"Jue", FR:"Vie", SA:"Sáb", S
  * Los multiplicadores son sobre el ritmo umbral en seg/km: más alto = más
  * lento. Sin ETP no se dibuja nada — inventar rangos sería peor que no
  * mostrarlos.
+ *
+ * DEBEN COINCIDIR SIEMPRE con functions/src/planner/index.ts::zonasRitmoDesdeUmbral.
+ * Antes esta tabla tenía sus propios multiplicadores, congelados desde antes
+ * del fix de julio 2026 (Z3 1.08->1.03, ver planner/index.ts): el backend ya
+ * prescribía el tempo correctamente pero esta tarjeta seguía mostrando el
+ * límite viejo, ya desmentido por dos atletas independientes. Un atleta podía
+ * ver "Tempo 6:15-5:47" en esta tarjeta y recibir "6:01-5:47" en el plan real.
  */
 const ZONAS_RITMO = [
   { id:'Z1', lbl:'Suave',    desde:null,  hasta:1.18, color:'var(--paso-recuperacion)', barra:22 },
-  { id:'Z2', lbl:'Aeróbico', desde:1.18,  hasta:1.08, color:'var(--paso-enfriamiento)', barra:44 },
-  { id:'Z3', lbl:'Tempo',    desde:1.08,  hasta:1.015,color:'var(--paso-calentamiento)',barra:62 },
-  { id:'Z4', lbl:'Umbral',   desde:1.015, hasta:0.96, color:'var(--paso-trabajo)',      barra:80 },
-  { id:'Z5', lbl:'VO₂ máx',  desde:0.96,  hasta:null, color:'var(--danger)',            barra:100 },
+  { id:'Z2', lbl:'Aeróbico', desde:1.18,  hasta:1.03, color:'var(--paso-enfriamiento)', barra:44 },
+  { id:'Z3', lbl:'Tempo',    desde:1.03,  hasta:1.00, color:'var(--paso-calentamiento)',barra:62 },
+  { id:'Z4', lbl:'Umbral',   desde:1.00,  hasta:0.94, color:'var(--paso-trabajo)',      barra:80 },
+  { id:'Z5', lbl:'VO₂ máx',  desde:0.94,  hasta:null, color:'var(--danger)',            barra:100 },
 ];
 /**
  * Zonas de pulso, en porcentaje de la FC máxima. Los tramos son los mismos
  * cinco que las de ritmo para que un entreno en Z3 signifique lo mismo mires
  * el reloj o el plan.
+ *
+ * DEBEN COINCIDIR con functions/src/planner/index.ts::zonasDesdeFCmax
+ * (0.68 / 0.79 / 0.80 / 0.87 / 0.88 / 0.92 / 0.92 / 1.00).
  */
 const ZONAS_FC = [
   { id:'Z1', desde:0.50, hasta:0.68 },
-  { id:'Z2', desde:0.68, hasta:0.78 },
-  { id:'Z3', desde:0.78, hasta:0.87 },
-  { id:'Z4', desde:0.87, hasta:0.93 },
-  { id:'Z5', desde:0.93, hasta:1.00 },
+  { id:'Z2', desde:0.68, hasta:0.79 },
+  { id:'Z3', desde:0.80, hasta:0.87 },
+  { id:'Z4', desde:0.88, hasta:0.92 },
+  { id:'Z5', desde:0.92, hasta:1.00 },
 ];
 
 /**

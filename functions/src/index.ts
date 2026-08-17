@@ -900,7 +900,6 @@ export const generatePlan = onCall({ secrets }, async (req) => {
     umbralSegPorKm: etp.etpSegPorKm ?? null,
     criticalSpeed: etp.criticalSpeed ?? null,
     incertidumbre: etp.incertidumbre ?? null,
-    capacityModifier: readiness.capacityModifier,
     generadoEn: Date.now(),
     semanas: plan,   // el frontend viejo aún lo lee; se quitará al migrar la UI
   });
