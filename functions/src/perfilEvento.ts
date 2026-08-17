@@ -40,6 +40,7 @@ import {
   Evento, PerfilAtleta, perfilDe, baseRequerida, MARGEN, DESACOPLE,
   VIDA_MEDIA_DIAS, VENTANA_DIAS,
 } from "./motorConfig";
+import { estimarTiempoObjetivo, EsfuerzoResumen, VENTANA_BUSQUEDA_DIAS_DEFAULT } from "./tiempoObjetivo";
 
 const DIA = 86400000;
 
@@ -294,7 +295,8 @@ export function eventoDeObjetivo(objetivo: any): string {
  */
 export async function brechasDe(uid: string) {
 
-  const [pSnap, mSnap, cfgSnap, planSnap, histSnap, stSnap, motorCfgSnap] = await Promise.all([
+  const desdeEsfuerzos = new Date(Date.now() - VENTANA_BUSQUEDA_DIAS_DEFAULT * DIA).toISOString().slice(0, 10);
+  const [pSnap, mSnap, cfgSnap, planSnap, histSnap, stSnap, motorCfgSnap, actSnap, sesSnap] = await Promise.all([
     db.doc(`users/${uid}/perfil/current`).get(),
     db.collection(`users/${uid}/adaptationMemory`).get(),
     db.doc(`users/${uid}/planConfig/current`).get(),
@@ -305,6 +307,11 @@ export async function brechasDe(uid: string) {
       .where(FieldPath.documentId(), ">=", new Date(Date.now() - 21 * DIA).toISOString().slice(0, 10))
       .get().catch((e) => { console.error("state", e?.message); return null; }),
     db.doc("config/motorV3").get().catch(() => null),
+    // Para estimar el tiempo objetivo por Riegel cuando no hay umbral (ver
+    // tiempoObjetivo.ts): carreras libres y sesiones ejecutadas, misma
+    // ventana que usa el estimador.
+    db.collection(`users/${uid}/actividades`).where("fecha", ">=", desdeEsfuerzos).get().catch(() => null),
+    db.collection(`users/${uid}/sessions`).where("fecha", ">=", desdeEsfuerzos).get().catch(() => null),
   ]);
   // Desacople sobrescribible desde config/motorV3; si no está, el defecto firmado.
   const motorCfg = (motorCfgSnap?.data() as any) || {};
@@ -367,9 +374,34 @@ export async function brechasDe(uid: string) {
   const FACTOR_RITMO: Record<string, number> = {
     "5K": 0.96, "10K": 1.00, "21K": 1.06, "32K": 1.10, "42K": 1.13,
   };
+  // Sin tiempo meta: umbral medido primero; si no hay umbral, el mejor
+  // esfuerzo a distancia estándar reciente (10K preferido) proyectado con
+  // Riegel. Ver tiempoObjetivo.ts — nunca inventa un tiempo sin ninguna de
+  // las dos fuentes.
   let tiempoPropuesto: number | null = null;
-  if (!tiempoObjetivoMin && umbralSeg && km) {
-    tiempoPropuesto = Math.round((umbralSeg * (FACTOR_RITMO[evento] ?? 1.06) * km) / 60);
+  let fuenteTiempoPropuesto: "umbral" | "riegel" | null = null;
+  if (!tiempoObjetivoMin && km) {
+    const esfuerzos: EsfuerzoResumen[] = [];
+    actSnap?.forEach((d) => {
+      const a = d.data() as any;
+      if (a.fecha && a.distanciaM && a.movingTimeS) {
+        esfuerzos.push({ fecha: a.fecha, distanciaM: a.distanciaM, movingTimeS: a.movingTimeS });
+      }
+    });
+    sesSnap?.forEach((d) => {
+      const s = d.data() as any;
+      const e = s.ejecucion;
+      if (e && e.fechaReal && e.distanciaM && e.movingTimeS) {
+        esfuerzos.push({ fecha: e.fechaReal, distanciaM: e.distanciaM, movingTimeS: e.movingTimeS });
+      }
+    });
+    const est = estimarTiempoObjetivo({
+      distanciaObjetivoM: km * 1000,
+      umbralSegPorKm: umbralSeg,
+      factorRitmoUmbral: FACTOR_RITMO[evento] ?? 1.06,
+      actividades: esfuerzos,
+    });
+    if (est) { tiempoPropuesto = est.tiempoMin; fuenteTiempoPropuesto = est.fuente; }
   }
   const tiempoUsado = tiempoObjetivoMin ?? tiempoPropuesto;
 
@@ -476,6 +508,7 @@ export async function brechasDe(uid: string) {
     momento: target.momento,
     tiempoObjetivoMin: tiempoUsado,
     tiempoPropuesto,
+    fuenteTiempoPropuesto,
     ritmoObjetivoSeg,
     perfilAtleta,
     sinTiempoObjetivo: !tiempoUsado,

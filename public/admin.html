@@ -649,12 +649,6 @@ html[data-tema="claro"] .ent-r.cruz .ent-t{color:var(--info)}
               <tbody id="tbody"></tbody>
             </table>
           </div>
-
-          <div class="seclbl">Herramientas del motor</div>
-          <div class="inv-row" style="justify-content:space-between">
-            <div class="inv-meta" style="flex:1">Reescribe el plan futuro de <b>todos</b> los atletas con la versión actual del motor. No toca lo ya ejecutado. Acción rara: úsala tras un cambio en el motor, no a diario.</div>
-            <button class="btn btn-sm" onclick="regenerarTodos()">Regenerar todos los planes</button>
-          </div>
         </section>
 
       </div>
@@ -2018,18 +2012,6 @@ function panelSombra(){
 window.dumpSombra = function(){ return JSON.stringify(sombraCache[revUid], null, 1); };
 
 /** Reescribe el plan de todos los atletas con la versión actual del motor. */
-window.regenerarTodos = async function(){
-  if(!confirm('Se reescribirán los planes futuros de TODOS los atletas con la versión actual del motor. No se toca nada ejecutado.')) return;
-  toast('Regenerando… puede tardar un minuto.');
-  try{
-    const r = await call('regenerarTodos');
-    const ok = (r.data.atletas||[]).filter(function(a){ return a.ok; }).length;
-    const no = (r.data.atletas||[]).length - ok;
-    toast(ok + ' planes reescritos' + (no ? ' · ' + no + ' sin objetivo o con error' : ''));
-    await cargar(true);
-  }catch(e){ toast('No se pudo: ' + (e.message||''), true); }
-};
-
 window.calcularSombra = async function(){
   const btn = document.getElementById('so-btn');
   if(btn){ btn.disabled = true; btn.textContent = 'Calculando…'; }
@@ -2103,7 +2085,11 @@ function panelBrechas(){
     + (b.cicloSupuesto ? '<br><span style="color:var(--warn)">Duración del ciclo supuesta: el objetivo no guarda cuándo se fijó, así que el % es orientativo.</span>' : '')
     + (b.tiempoPropuesto
         ? '<br><span style="color:var(--faint)">Sin tiempo objetivo fijado: el motor propone <b>'
-          + hhmm(b.tiempoPropuesto) + '</b> desde su umbral actual, y sobre eso calcula las exigencias.</span>'
+          + hhmm(b.tiempoPropuesto) + '</b>'
+          + (b.fuenteTiempoPropuesto === 'riegel'
+              ? ' estimado desde su mejor esfuerzo reciente a distancia estándar (fórmula de Riegel, sin umbral medido todavía)'
+              : ' desde su umbral actual')
+          + ', y sobre eso calcula las exigencias.</span>'
         : '')
     + (b.sinTiempoObjetivo ? '<br><span style="color:var(--warn)">Sin tiempo objetivo ni umbral medido: las brechas salen solo del volumen de referencia.</span>' : '')
     + (b.heredado ? '<br><span style="color:var(--warn)">Rankings heredados del 21K: este evento aún no tiene los suyos firmados.</span>' : '')
