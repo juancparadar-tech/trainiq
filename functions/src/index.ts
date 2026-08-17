@@ -28,7 +28,7 @@ export { adminPanel, adminInvitar, adminRevocar, adminRechazar, adminModoBeta } 
 export { adminCrearInvitacion, adminBorrarInvitacion, canjearInvitacion } from "./invitaciones";
 export { medirPerfilAtleta, leerPerfilAtleta } from "./perfil";
 export { brechasAtleta } from "./perfilEvento";
-export { decisionSombra, leerSombra, juzgarSombra, proyectarPlan, activarV3, desactivarV3, regenerarMiPlan, regenerarTodos } from "./motorV3";
+export { decisionSombra, leerSombra, juzgarSombra, proyectarPlan, activarV3, desactivarV3, regenerarMiPlan, regenerarTodos, miEnfoqueActual } from "./motorV3";
 export { avisarSolicitud, avisarCanje } from "./avisosAdmin";
 export { adminAtletaDetalle } from "./adminAtleta";
 export { estadoConexiones } from "./connections";

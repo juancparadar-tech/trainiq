@@ -16,8 +16,10 @@ import { onCall, HttpsError } from "firebase-functions/v2/https";
 import { FieldPath } from "firebase-admin/firestore";
 import { db } from "./lib/firestore";
 import { assertAdmin } from "./lib/adminGate";
+import { assertBeta } from "./betaGate";
 import { Eje } from "./perfil";
 import { brechasDe } from "./perfilEvento";
+import { explicarEnfoque } from "./miEnfoque";
 import { calcularLTHR, zonasDesdeLTHR } from "./lthr";
 import { zonasDesdeFCmax } from "./planner";
 import { elegirSesion, explicar, firmaEstructura, Contexto } from "./catalogo";
@@ -1658,6 +1660,27 @@ export const desactivarV3 = onCall(async (req) => {
 });
 
 /** Lo ya calculado, sin recomputar. */
+/**
+ * "Por qué tu plan prioriza esto" — la versión del atleta. Reusa la MISMA
+ * decisión que ya escribe su plan real (calcularSombra -> escribirPlanV3):
+ * no se recalcula nada distinto, solo se traduce a lenguaje llano (ver
+ * miEnfoque.ts). Self-service: siempre sobre el propio uid, nunca uno ajeno.
+ */
+export const miEnfoqueActual = onCall(async (req) => {
+  const uid = req.auth?.uid;
+  if (!uid) throw new HttpsError("unauthenticated", "Requiere sesion");
+  await assertBeta(uid);
+
+  const dec: any = await calcularSombra(uid);
+  if (!dec?.ok) return { ok: false, motivo: dec?.motivo || "sin-datos" };
+
+  const rankingSimple = (dec.ranking || []).map((r: FilaRanking) => ({ eje: r.eje, prioridad: r.prioridad }));
+  const porqueTop = dec.ranking?.[0]?.porque ?? null;
+  const enfoque = explicarEnfoque(rankingSimple, porqueTop);
+
+  return { ok: true, enfoque };
+});
+
 export const leerSombra = onCall(async (req) => {
   await assertAdmin(req.auth?.uid);
   const uid = String(req.data?.uid || "");

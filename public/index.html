@@ -1242,6 +1242,8 @@ body:has(.sheet-overlay.open) .tabbar{display:none !important}
       <div id="hoy-sesion-card" style="display:none"></div>
       <!-- Resumen de la semana (lun-dom): entrenos, tiempo, cumplimiento -->
       <div id="resumen-semana" style="display:none"></div>
+      <!-- Por qué el plan prioriza lo que prioriza esta semana (lenguaje llano) -->
+      <div id="mi-enfoque-card" style="display:none"></div>
 
       <div class="state-grid">
         <div class="metric m-green" role="button" tabindex="0" onclick="openMetric('ctl')" onkeydown="if(event.key==='Enter'||event.key===' '){event.preventDefault();openMetric('ctl')}"><div class="metric-label">Base aeróbica <span class="mi">i</span></div><div class="metric-val" id="m-ctl">—</div><div class="metric-scale" id="sc-ctl"></div><div class="metric-lvl" id="lv-ctl"></div></div>
@@ -2124,6 +2126,7 @@ window.loadState = async () => {
     renderHistMini();
     renderHoySesion();
     renderResumenSemana();
+    renderMiEnfoque();
     renderTendencia();
     document.getElementById('state-loading').style.display='none';
     document.getElementById('state-result').style.display='block';
@@ -5718,6 +5721,39 @@ function renderResumenSemana(){
       ${barra}
     </div>`;
   card.style.display='block';
+}
+
+/**
+ * "Por qué tu plan prioriza esto." Traducción en español llano de la misma
+ * decisión que ya escribió tu plan (miEnfoqueActual, backend) — sin ritmos,
+ * porcentajes de confianza ni nombres de eje en jerga. Se pide una sola vez
+ * por sesión de la app (no en cada refresco): la prioridad de la semana no
+ * cambia entrenamiento a entrenamiento.
+ */
+let _miEnfoquePedido = false;
+async function renderMiEnfoque(){
+  const card = document.getElementById('mi-enfoque-card');
+  if(!card || _miEnfoquePedido) return;
+  _miEnfoquePedido = true;
+  try{
+    const r = await httpsCallable(functions, 'miEnfoqueActual')();
+    const d = r.data;
+    if(!d || !d.ok || !d.enfoque){ card.style.display='none'; return; }
+    const e = d.enfoque;
+    card.innerHTML = `
+      <div class="rs-lbl">Por qué tu plan es así</div>
+      <div class="rs-card" style="padding:16px 18px">
+        <div style="font-size:14.5px;line-height:1.55;color:var(--text)">${e.mensaje}</div>
+        ${e.segundoEjeNombre
+          ? `<div style="font-size:12.5px;color:var(--muted);margin-top:8px">También seguimos trabajando ${e.segundoEjeNombre} de fondo.</div>`
+          : ''}
+      </div>`;
+    card.style.display='block';
+  }catch(err){
+    // Silencioso a propósito: es una explicación, no un dato crítico. Si
+    // falla, la app sigue funcionando sin ella.
+    card.style.display='none';
+  }
 }
 function renderReadiness(plan){
   const card = document.getElementById('readiness-card');
