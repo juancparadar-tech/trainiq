@@ -40,6 +40,7 @@ import { calcularReadiness, ReadinessResult } from "./readiness";
 import {
   Sesion, PlanRodante, isoDay as isoDayT, mondayOf as mondayOfT,
   fechaDeSesion, semanasFaltantes, debeRecalcularETP,
+  lunesDeFecha, semanaIdxDeFecha,
 } from "./sesiones";
 import { SemanaGenerada, ActividadStrava, ContextoMotor } from "./motorSesiones";
 import { guardarSesionesLibres } from "./sesionesLibres";
@@ -1662,14 +1663,9 @@ export const agendarSesionExtra = onCall({ secrets }, async (req) => {
 
   // Heredar semanaIdx/semanaPlan de una sesión del plan en la misma semana
   // calendario (lunes-domingo), para que la extra se agrupe en su semana y no
-  // en una aparte. Si no hay vecina, se calcula desde inicioPlan.
-  const lunesDe = (iso: string) => {
-    const d = new Date(iso + "T12:00:00Z");
-    const dow = (d.getUTCDay() + 6) % 7;   // 0 = lunes
-    d.setUTCDate(d.getUTCDate() - dow);
-    return d.toISOString().slice(0, 10);
-  };
-  const lunFecha = lunesDe(fecha);
+  // en una aparte. Si no hay vecina, se calcula desde inicioPlan (misma
+  // función que usa moverSesion.ts — una sola fuente de verdad).
+  const lunFecha = lunesDeFecha(fecha);
   const domFecha = new Date(new Date(lunFecha + "T12:00:00Z").getTime() + 6 * 86400000).toISOString().slice(0, 10);
   let semanaIdx: number | null = null;
   let semanaPlan: number | null = null;
@@ -1685,8 +1681,7 @@ export const agendarSesionExtra = onCall({ secrets }, async (req) => {
     // Sin vecinas: calcular desde inicioPlan.
     const inicio = String(planCur.inicioPlan || "");
     if (inicio) {
-      const diff = (new Date(lunFecha + "T12:00:00Z").getTime() - new Date(lunesDe(inicio) + "T12:00:00Z").getTime()) / (7 * 86400000);
-      semanaIdx = Math.round(diff);
+      semanaIdx = semanaIdxDeFecha(inicio, fecha);
       semanaPlan = semanaIdx + 1;
     }
   }
