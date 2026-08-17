@@ -57,7 +57,7 @@ export interface FilaRanking {
  * resistencia a la fatiga— tolera ir por detrás hasta tarde; uno con k bajo
  * —velocidad— tiene que estar hecho pronto o ya no llega.
  */
-function ventanaDe(eje: Eje, diasRestantes: number | null, cicloDias: number | null): number {
+export function ventanaDe(eje: Eje, diasRestantes: number | null, cicloDias: number | null): number {
   if (diasRestantes === null || !cicloDias) return 1;
   const restanteRel = Math.max(0, Math.min(1, diasRestantes / cicloDias));
   // Con k > 1 el eje conserva valor hasta el final; con k < 1 lo pierde antes.
