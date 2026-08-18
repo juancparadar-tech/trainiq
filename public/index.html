@@ -1906,6 +1906,35 @@ function msg(text,type){ document.getElementById('msg-box').innerHTML =
 function initials(name){ return (name||'U').split(' ').map(w=>w[0]).slice(0,2).join('').toUpperCase(); }
 
 /**
+ * Traduce el error de una llamada al backend a algo que un atleta pueda leer.
+ *
+ * Los mensajes que YA vienen en español desde nuestras propias funciones
+ * (un HttpsError escrito a mano, ej. "Conecta Strava primero") se muestran
+ * tal cual — son buenos, guían qué hacer. Los de infraestructura (internal,
+ * unavailable, deadline-exceeded, un fetch que falló) se traducían crudos:
+ * nadie entiende "internal" ni "Failed to fetch" ni una promesa rechazada
+ * sin mensaje. Esos se cambian por una frase corta y accionable.
+ */
+function mensajeError(e, generico){
+  const code = (e && e.code) || '';
+  const MAPA_COD = {
+    'functions/internal': 'Algo falló de nuestro lado. Intenta de nuevo en un momento.',
+    'functions/unavailable': 'No hay conexión con el servidor. Revisa tu internet e intenta de nuevo.',
+    'functions/deadline-exceeded': 'Se demoró demasiado. Intenta de nuevo.',
+    'functions/resource-exhausted': 'Demasiadas solicitudes seguidas. Espera un momento e intenta de nuevo.',
+    'functions/unauthenticated': 'Tu sesión expiró. Vuelve a iniciar sesión.',
+    'functions/permission-denied': 'No tienes permiso para hacer esto.',
+    'functions/cancelled': 'Se canceló. Intenta de nuevo.',
+  };
+  if(MAPA_COD[code]) return MAPA_COD[code];
+  const txt = String((e && e.message) || '').trim();
+  if(!txt || /fetch|network error|xhr|undefined is not|cannot read propert|\[object /i.test(txt)){
+    return generico || 'No se pudo completar. Intenta de nuevo.';
+  }
+  return txt;
+}
+
+/**
  * ¿Es un entorno donde los popups no funcionan bien?
  *
  * iOS bloquea popups de forma agresiva, y una PWA instalada no tiene barra de
@@ -1959,7 +1988,7 @@ window.doLogin = async () => {
     if(e.code === 'auth/popup-blocked'){
       try { await signInWithRedirect(auth, provider); return; } catch(_){}
     }
-    msg('No se pudo iniciar sesión: '+e.message,'err');
+    msg('No se pudo iniciar sesión: '+mensajeError(e),'err');
     btn.innerHTML = 'Continuar con Google';
   }
 };
@@ -2187,8 +2216,8 @@ window.loadState = async () => {
       try{ const r=await httpsCallable(functions,'estadoConexiones')(); connState={strava:!!r.data.strava,intervals:!!r.data.intervals}; }catch(_){}
       document.getElementById('state-result').style.display='block';
       renderOnboarding();
-      if(e.message) msg(e.message,'err');
-    } else { msg('Error calculando estado: '+e.message,'err');
+      if(e.message) msg(mensajeError(e),'err');
+    } else { msg('Error calculando estado: '+mensajeError(e),'err');
       document.getElementById('state-result').style.display='block';
       renderOnboarding(); }
   }
@@ -2206,7 +2235,7 @@ window.loadConnections = async ()=>{
     renderConnections();
   }catch(e){
     // Si falla, mostramos el contenido igual con estado desconocido (no bloqueamos al usuario)
-    msg('No pude revisar tus conexiones: '+e.message,'err');
+    msg('No pude revisar tus conexiones: '+mensajeError(e),'err');
     renderConnections();
   }
   document.getElementById('conn-loading').style.display='none';
@@ -2417,7 +2446,7 @@ window.toggleNotificaciones = async ()=>{
       await setDoc(doc(dbf, 'users', currentUser.uid, 'connections', 'push'),
         { activo:false, actualizado:new Date().toISOString() }, { merge:true });
       pintarNotif('off', 'Recordatorios desactivados.');
-    }catch(e){ pintarNotif('on', 'No se pudieron desactivar: ' + e.message); }
+    }catch(e){ pintarNotif('on', 'No se pudieron desactivar: ' + mensajeError(e)); }
     return;
   }
   await activarNotificaciones();
@@ -2429,9 +2458,38 @@ async function initNotificaciones(){
     pintarNotif('off', 'Este navegador no admite recordatorios.');
     return;
   }
-  if(Notification.permission === 'granted') pintarNotif('on', 'Recibirás un aviso cada noche con el entreno del día siguiente.');
+  if(Notification.permission === 'granted'){
+    pintarNotif('on', 'Recibirás un aviso cada noche con el entreno del día siguiente.');
+    registrarForegroundMsg();
+  }
   else if(Notification.permission === 'denied') pintarNotif('bloqueado', 'Los bloqueaste en los ajustes del navegador. Habilítalos ahí para volver a recibirlos.');
   else pintarNotif('off');
+}
+
+/**
+ * Push con la app YA ABIERTA.
+ *
+ * El service worker (firebase-messaging-sw.js) solo recibe mensajes con la
+ * app cerrada o en segundo plano — es el comportamiento normal de Firebase
+ * Messaging. Con la pestaña abierta, un push llegaba y no pasaba NADA: ni
+ * toast, ni aviso, ni forma de enterarse de que el entreno se detectó o el
+ * umbral cambió salvo refrescando a mano. Este handler cubre ese hueco.
+ *
+ * Se registra una sola vez por carga de página (no por cada activación).
+ */
+let _fgMsgRegistrado = false;
+async function registrarForegroundMsg(){
+  if(_fgMsgRegistrado || !('Notification' in window) || Notification.permission !== 'granted') return;
+  _fgMsgRegistrado = true;
+  try{
+    const { getMessaging, onMessage } = await import('https://www.gstatic.com/firebasejs/10.12.0/firebase-messaging.js');
+    const messaging = getMessaging(app);
+    onMessage(messaging, function(payload){
+      const d = (payload && payload.data) || {};
+      if(!d.titulo && !d.cuerpo) return;
+      msg((d.titulo ? '<b>' + ceEsc(d.titulo) + '</b><br>' : '') + ceEsc(d.cuerpo || ''), 'ok');
+    });
+  }catch(e){ _fgMsgRegistrado = false; /* sin romper la app por esto */ }
 }
 
 window.activarNotificaciones = async ()=>{
@@ -2466,8 +2524,9 @@ window.activarNotificaciones = async ()=>{
     }, { merge: true });
 
     pintarNotif('on', 'Listo. El aviso llega cada noche a las 8 con el entreno del día siguiente.');
+    registrarForegroundMsg();
   }catch(e){
-    pintarNotif('off', 'No se pudieron activar: ' + e.message);
+    pintarNotif('off', 'No se pudieron activar: ' + mensajeError(e));
   }
 };
 
@@ -2488,7 +2547,7 @@ window.connectIntervals = async ()=>{
     renderConnections();
     msg('¡Intervals.icu conectado! Ya puedes enviar tus entrenos al reloj.','ok');
   }catch(e){
-    msg('No se pudo conectar: '+(e.message||'revisa tu API Key'),'err');
+    msg('No se pudo conectar: '+mensajeError(e, 'revisa tu API Key'),'err');
   }
   btn.innerHTML=orig; btn.disabled=false;
 };
@@ -2534,7 +2593,7 @@ window.enviarSesionAReloj = async (ev, fecha)=>{
     btn.classList.remove('load');
     msg(e.code === 'functions/failed-precondition'
       ? 'Falta un paso: conecta Intervals.icu o genera tu plan primero.'
-      : 'No se pudo enviar: '+e.message, 'err');
+      : 'No se pudo enviar: '+mensajeError(e), 'err');
   }
 };
 
@@ -2566,7 +2625,7 @@ window.sendToWatch = async ()=>{
     if(e.code==='functions/failed-precondition'){
       msg('Falta un paso: conecta Intervals.icu o genera tu plan primero.','err');
     } else {
-      msg('No se pudo enviar: '+e.message,'err');
+      msg('No se pudo enviar: '+mensajeError(e),'err');
     }
   }
   btn.innerHTML=orig; btn.disabled=false;
@@ -2810,7 +2869,7 @@ window.saveConfig = async ()=>{
     try{ const gen = httpsCallable(functions,'generatePlan'); await gen(); }catch(ge){}
     setTimeout(()=>{ show('plan'); if(typeof loadPlan==='function') loadPlan(); }, 800);
   }catch(e){
-    msg('Error guardando: '+(e.message||e),'err');
+    msg('Error guardando: '+mensajeError(e),'err');
     btn.innerHTML='Guardar mi plan'; btn.disabled=false;
   }
 };
@@ -3345,6 +3404,9 @@ const CE_FAM_ICON = {
   fuerza:'<path d="M4 9v6M2.3 10v4M20 9v6M21.7 10v4M6 12h12M6 9v6M18 9v6" stroke="CURR" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"/>',
   natacion:'<path d="M2 17c1.5 1.3 3 1.3 4.5 0s3-1.3 4.5 0 3 1.3 4.5 0 3-1.3 4.5 0M4 12l6-5 4 3-3 4M14 7l3 2" stroke="CURR" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" fill="none"/>',
   ciclismo:'<circle cx="6" cy="17" r="3.2" stroke="CURR" stroke-width="1.6"/><circle cx="18" cy="17" r="3.2" stroke="CURR" stroke-width="1.6"/><path d="M6 17l4-9h4l3 9M10 8h3M14.5 8L18 17" stroke="CURR" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" fill="none"/>',
+  // Caminata/movilidad/cardio/otro comparten esta: antes caían todas en el
+  // ícono de pesas de "Fuerza" sin ninguna relación con lo que hicieron.
+  cardio:'<path d="M3 12h4l2-5 3 10 2.5-6 2 3h4" stroke="CURR" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"/>',
 };
 function ceFamKey(d){
   // deducir la familia desde el tipo/color si no viene explicita
@@ -3359,11 +3421,11 @@ function ceFamKey(d){
   return 'facil';
 }
 const CE_FAM_COLOR = { facil:'#3ecf8e', largo:'#B8FF2E', tempo:'#e0a83a', intervalos:'#e05c4c', cuestas:'#c98bdb', test:'#B8FF2E',
-  fuerza:'#e05c4c', natacion:'#5271eb', ciclismo:'#3ecf8e' };
+  fuerza:'#e05c4c', natacion:'#5271eb', ciclismo:'#3ecf8e', cardio:'#e0a83a' };
 /** Plantillas de carga libre: el motor no las prescribe, las llena el atleta a mano. */
-const CE_LIBRES = ['fuerza','natacion','ciclismo'];
-const CE_LIBRE_LBL = { fuerza:'Fuerza', natacion:'Natación', ciclismo:'Ciclismo' };
-const CE_LIBRE_DIST = { fuerza:'Series', natacion:'Distancia', ciclismo:'Distancia' };
+const CE_LIBRES = ['fuerza','natacion','ciclismo','cardio'];
+const CE_LIBRE_LBL = { fuerza:'Fuerza', natacion:'Natación', ciclismo:'Ciclismo', cardio:'Cardio' };
+const CE_LIBRE_DIST = { fuerza:'Series', natacion:'Distancia', ciclismo:'Distancia', cardio:'Distancia' };
 const CE_ACCENT = '#B8FF2E';
 let ceEstado = { plantilla:'a', foto:null, datos:null, ajuste:{ x:50, y:50, zoom:1 }, libreForm:{ duracion:'', distancia:'', nota:'' } };
 // El arco volt estaba dibujado a mano como un trozo de arco que EMPIEZA en
@@ -3784,7 +3846,8 @@ window.abrirCompartirLibre = function(){
  * Tipo de entreno cruzado (fuerza/bici/natación) -> plantilla de compartir.
  * "bici" en el resto de la app es "ciclismo" en las plantillas.
  */
-const CRUZ_A_CE = { fuerza:'fuerza', natacion:'natacion', bici:'ciclismo' };
+const CRUZ_A_CE = { fuerza:'fuerza', natacion:'natacion', bici:'ciclismo',
+  caminata:'cardio', movilidad:'cardio', cardio:'cardio', otro:'cardio' };
 /**
  * Comparte una actividad cruzada con sus datos reales (duración, distancia
  * si la hay, FC media) — llega de Strava/Intervals, no hay nada que rellenar
@@ -6436,7 +6499,7 @@ window.actualizarPlan = async ()=>{
     autoEnviarAReloj();
   }catch(e){
     if(loading) loading.style.display="none";
-    msg("Error actualizando: "+(e.message||e),"err");
+    msg("Error actualizando: "+mensajeError(e),"err");
   }finally{ if(btn) btn.disabled = false; if(row) row.style.pointerEvents = ''; }
 };
 window.generatePlan = async ()=>{
@@ -6488,7 +6551,7 @@ window.generatePlan = async ()=>{
     document.getElementById('plan-loading').style.display='none';
     if(e.code==='functions/failed-precondition'){
       msg('Primero configura tu plan (objetivo y disponibilidad).','err'); show('config');
-    } else { msg('Error generando plan: '+e.message,'err');
+    } else { msg('Error generando plan: '+mensajeError(e),'err');
       document.getElementById('plan-empty').style.display='block'; }
   }finally{ if(btn) btn.disabled = false; }
 };
@@ -6725,7 +6788,7 @@ window.aceptarTest = async ()=>{
     window._sesiones = null; if(window.invalidarHistorial) window.invalidarHistorial();   // forzar relectura
     setTimeout(()=>loadPlan(), 1200);
   }catch(e){
-    msg('No se pudo agendar: '+(e.message||''),'err');
+    msg('No se pudo agendar: '+mensajeError(e),'err');
     renderPropuestaTest(window._planData||{});
   }
 };
@@ -7094,7 +7157,7 @@ window.buscarSesionExtra = async function(){
     window._sesionExtraActual = { data: r.data, fecha: fecha };
     out.innerHTML = renderSesionExtra(r.data);
   }catch(e){
-    out.innerHTML = '<div style="color:#e66;font-size:13px">No se pudo generar: '+(e.message||e)+'</div>';
+    out.innerHTML = '<div style="color:#e66;font-size:13px">No se pudo generar: '+mensajeError(e)+'</div>';
   }
   btn.disabled = false; btn.textContent = 'Buscar mi sesión';
 };
@@ -7138,7 +7201,7 @@ window.agendarSesionExtraUI = async function(){
   }catch(e){
     const msg = (e.code==='functions/already-exists')
       ? 'Ya tienes una sesión ese día. Elige otro día para la extra.'
-      : ('No se pudo agendar: '+(e.message||e));
+      : ('No se pudo agendar: '+mensajeError(e));
     out.innerHTML = out.innerHTML.replace('</div>', '<div style="color:#e66;font-size:13px;margin-top:8px">'+msg+'</div></div>');
     btns.forEach(function(b){ b.disabled = false; });
   }
@@ -7297,7 +7360,7 @@ window.calNuevaBuscar = async function(){
     }
     res.innerHTML = out;
   }catch(e){
-    res.innerHTML = '<div style="color:#e66;font-size:13px">No se pudo generar: '+(e.message||e)+'</div>';
+    res.innerHTML = '<div style="color:#e66;font-size:13px">No se pudo generar: '+mensajeError(e)+'</div>';
   }
   btn.disabled = false; btn.textContent = 'Buscar mi sesion';
 };
@@ -7311,7 +7374,7 @@ window.calNuevaAgendar = async function(){
     await calRecargar();
   }catch(e){
     const res = document.getElementById('cn-res');
-    const msg = (e.code==='functions/already-exists') ? 'Ya tienes una sesion ese dia.' : ('No se pudo agendar: '+(e.message||e));
+    const msg = (e.code==='functions/already-exists') ? 'Ya tienes una sesion ese dia.' : ('No se pudo agendar: '+mensajeError(e));
     if(res) res.innerHTML += '<div style="color:#e66;font-size:13px;margin-top:8px">'+msg+'</div>';
   }
 };
@@ -7417,6 +7480,7 @@ async function calRecargarSilencioso(){
           <button class="ce-tab" role="tab" aria-selected="false" data-plantilla="fuerza" onclick="cePlantilla('fuerza')">Fuerza</button>
           <button class="ce-tab" role="tab" aria-selected="false" data-plantilla="natacion" onclick="cePlantilla('natacion')">Natación</button>
           <button class="ce-tab" role="tab" aria-selected="false" data-plantilla="ciclismo" onclick="cePlantilla('ciclismo')">Ciclismo</button>
+          <button class="ce-tab" role="tab" aria-selected="false" data-plantilla="cardio" onclick="cePlantilla('cardio')">Cardio</button>
         </div>
       </div>
     </div>
