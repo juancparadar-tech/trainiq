@@ -781,17 +781,9 @@ body:has(.sheet-overlay.open) .tabbar{display:none !important}
 .par-row:last-child{margin-bottom:0}
 .par-km{font-size:11px;font-weight:700;width:22px;flex-shrink:0;text-align:right;color:var(--muted);font-variant-numeric:tabular-nums}
 .par-bar-wrap{position:relative;flex:1;min-width:0;height:20px;border-radius:6px;background:var(--line2);overflow:hidden;display:block}
-.par-bar{position:relative;z-index:1;display:flex;align-items:center;height:100%;min-width:34px;border-radius:6px;color:#0B0C0E;font-size:10.5px;font-weight:700;font-variant-numeric:tabular-nums;padding:0 7px;white-space:nowrap;transition:width .2s ease}
-/* Banda del rango objetivo prescrito -- el mismo lenguaje del "Laps" de
-   Garmin: el hueco claro detrás marca el objetivo, la barra de color
-   encima es lo real. Sin objetivo (facil/largo, sin bloques con pace),
-   no se dibuja nada -- no se inventa un rango. */
-.par-target{position:absolute;top:0;bottom:0;background:rgba(255,255,255,.16);border-left:1px solid rgba(255,255,255,.3);border-right:1px solid rgba(255,255,255,.3)}
+.par-bar{position:relative;z-index:1;display:flex;align-items:center;height:100%;min-width:34px;border-radius:6px;background:var(--accent);color:#0B0C0E;font-size:10.5px;font-weight:700;font-variant-numeric:tabular-nums;padding:0 7px;white-space:nowrap;transition:width .2s ease}
 .par-delta-wrap{width:46px;flex-shrink:0;text-align:right}
 .par-delta{font-size:10.5px;font-weight:700;font-variant-numeric:tabular-nums}
-.par-leg{display:flex;gap:14px;font-size:10px;color:var(--muted);margin-top:10px;flex-wrap:wrap}
-.par-leg i{display:inline-block;width:9px;height:9px;border-radius:3px;margin-right:5px;vertical-align:middle}
-.par-leg-band{display:inline-block;width:9px;height:9px;border-radius:3px;margin-right:5px;vertical-align:middle;background:rgba(255,255,255,.16);border:1px solid rgba(255,255,255,.3)}
 
 /* --- Actividades huerfanas (corriste fuera del plan) --- */
 .huerf-head{font-size:13px;font-weight:800;margin:22px 0 4px}
@@ -3365,7 +3357,7 @@ function graficaRitmoBarrasSVG(velMs, timeS, bloques){
   const todos = paces.concat(objetivos.filter(Boolean).reduce((a,o)=>a.concat([o.min,o.max]), []));
   const pMin = Math.min.apply(null, todos), pMax = Math.max.apply(null, todos);
 
-  const W = 300, H = 128, padL = 32, padR = 6, padT = 8, padB = 20;
+  const W = 300, H = 128, padL = 6, padR = 6, padT = 8, padB = 20;
   const plotH = H - padT - padB, plotW = W - padL - padR;
   const n = splits.length, gap = 4;
   const bw = Math.max(6, (plotW - gap*(n-1))/n);
@@ -3373,14 +3365,12 @@ function graficaRitmoBarrasSVG(velMs, timeS, bloques){
   const alto = pace => plotH > 0 ? Math.max(3, ((pMax-pace)/((pMax-pMin)||1))*plotH) : 3;
   const yTop = pace => padT + plotH - alto(pace);
 
-  const fmtP = s => `${Math.floor(s/60)}:${String(Math.round(s%60)).padStart(2,'0')}`;
-
-  // Cuadrícula horizontal legible: valor real de pace a la izquierda, no un
-  // eje decorativo -- letra grande a propósito, esto es lo que hay que leer.
+  // Cuadrícula horizontal de referencia, sin etiqueta de valor -- el número
+  // exacto se lee tocando la barra (ejPuntoRitmo), no hacía falta repetirlo
+  // al lado y se cortaba contra el borde del recuadro.
   const gridH = [pMin, (pMin+pMax)/2, pMax].map(p => {
     const yy = yTop(p).toFixed(1);
-    return `<line x1="${padL}" y1="${yy}" x2="${W-padR}" y2="${yy}" stroke="var(--line)" stroke-width="0.6"/>`
-      + `<text x="2" y="${(yTop(p)-3).toFixed(1)}" font-size="10" fill="var(--muted)" font-family="Space Mono,monospace">${fmtP(p)}</text>`;
+    return `<line x1="${padL}" y1="${yy}" x2="${W-padR}" y2="${yy}" stroke="var(--line)" stroke-width="0.6"/>`;
   }).join('');
 
   window._ejPtsRitmo = { splits, paces };
@@ -4458,7 +4448,7 @@ async function cargarGraficaEjecutada(stravaId, bloques){
     box.innerHTML = graficaRitmoBarrasSVG(st.velMs, st.timeS, bloques)
       + graficaFcSVG(st)
       + graficaDesnivelSVG(st)
-      + tablaParcialesHTML(st.velMs, st.timeS, bloques);
+      + tablaParcialesHTML(st.velMs, st.timeS);
   }catch(e){
     box.innerHTML = '';
   }
@@ -4639,41 +4629,20 @@ function fmtDeltaSeg(seg){
   return (m>0 ? m+':'+String(r).padStart(2,'0') : r+'s');
 }
 /**
- * Tabla de parciales por km: barra por ritmo (más rápido = barra más larga),
- * con el rango objetivo prescrito como banda detrás (estilo "Laps" de
- * Garmin) cuando el tramo cae dentro de un bloque con pace, y delta vs el
- * km anterior (no vs el promedio: es lo que se siente al correr, "más
- * rápido/lento que el tramo anterior").
+ * Tabla de parciales por km: barra por ritmo (más rápido = barra más larga,
+ * con el verde de la app) y delta vs el km anterior (no vs el promedio: es
+ * lo que se siente al correr, "más rápido/lento que el tramo anterior").
+ * El objetivo prescrito ya no se compara aquí -- vive en la gráfica de
+ * Ritmo por km, que es donde tiene sentido verlo junto a la barra real.
  */
-function tablaParcialesHTML(velMs, timeS, bloques){
+function tablaParcialesHTML(velMs, timeS){
   const splits = splitsPorKm(velMs, timeS);
   if(splits.length < 2) return '';
   const paces = splits.map(function(s){ return s.segS / s.distKm; });
-  const objetivos = splits.map(function(s){ return objetivoParaTramo(bloques, s.tIni, s.tFin); });
-
-  // La escala de las barras incluye los objetivos: si no, la banda se sale
-  // del track cuando el objetivo es más rápido que cualquier km real.
-  const todos = paces.concat(
-    objetivos.filter(Boolean).reduce(function(a,o){ return a.concat([o.min, o.max]); }, [])
-  );
-  const pMin = Math.min.apply(null, todos), pMax = Math.max.apply(null, todos);
-  const ancho = function(pace){
-    return pMax > pMin ? Math.max(4, Math.round(100*(pMax-pace)/(pMax-pMin))) : 60;
-  };
-
-  let huboObjetivo = false;
+  const pMin = Math.min.apply(null, paces), pMax = Math.max.apply(null, paces);
   const filas = splits.map(function(s, i){
     const paceS = paces[i];
-    const obj = objetivos[i];
-    const w = Math.max(16, ancho(paceS));
-    let banda = '', color = 'var(--accent)';
-    if(obj){
-      huboObjetivo = true;
-      const wIzq = ancho(obj.max), wDer = Math.max(wIzq+2, ancho(obj.min));
-      banda = '<span class="par-target" style="left:'+wIzq+'%;width:'+(wDer-wIzq)+'%"></span>';
-      const dentro = paceS >= obj.min && paceS <= obj.max;
-      color = dentro ? 'var(--good)' : 'var(--warn)';
-    }
+    const w = pMax > pMin ? Math.max(16, Math.round(100*(pMax-paceS)/(pMax-pMin))) : 60;
     let delta = '';
     if(i > 0){
       const d = Math.round(paces[i-1] - paceS);
@@ -4684,16 +4653,11 @@ function tablaParcialesHTML(velMs, timeS, bloques){
     const lbl = s.parcial ? s.km.toFixed(2) : String(s.km);
     return '<div class="par-row">'
       + '<span class="par-km">'+lbl+'</span>'
-      + '<span class="par-bar-wrap">'+banda+'<span class="par-bar" style="width:'+w+'%;background:'+color+'">'+(fmtPaceSeg(Math.round(paceS))||'—').replace('/km','')+'</span></span>'
+      + '<span class="par-bar-wrap"><span class="par-bar" style="width:'+w+'%">'+(fmtPaceSeg(Math.round(paceS))||'—').replace('/km','')+'</span></span>'
       + '<span class="par-delta-wrap">'+delta+'</span>'
       + '</div>';
   }).join('');
-  const leyenda = huboObjetivo
-    ? '<div class="par-leg"><span><i style="background:var(--good)"></i>dentro del objetivo</span>'
-      + '<span><i style="background:var(--warn)"></i>fuera</span>'
-      + '<span><span class="par-leg-band"></span>rango objetivo</span></div>'
-    : '';
-  return '<div class="par"><div class="par-lbl">Parciales</div>'+filas+leyenda+'</div>';
+  return '<div class="par"><div class="par-lbl">Parciales</div>'+filas+'</div>';
 }
 
 
