@@ -512,6 +512,7 @@ td.t-right{font-variant-numeric:tabular-nums}
 .cond-c.flag{border-left:3px solid var(--warn)}
 .cond-rango{display:flex;justify-content:space-between;font-size:9.5px;color:var(--faint);
   margin-top:-3px}
+.cond-punto{min-height:14px;font-size:10.5px;color:var(--text);margin-top:2px;font-variant-numeric:tabular-nums}
 
 /* Trayectoria: base, fatiga y frescura en el mismo eje que ve el atleta. */
 .tray{background:var(--surface);border:1px solid var(--line);border-radius:var(--r-md);padding:16px 18px}
@@ -1477,6 +1478,18 @@ function diaCorto(iso){
  * Sin selector de rango propio: el periodo del tablero ya lo gobierna, y dos
  * controles compitiendo confundirían sobre qué manda.
  */
+/** Lectura al tocar/pasar por un punto de la gráfica de base aeróbica/fatiga. */
+window.pmcPunto = function(i){
+  const serie = window._pmcSerie;
+  const el = document.getElementById('pmc-punto');
+  if(!serie || !el || !serie[i]) return;
+  const p = serie[i];
+  const fp = String(p.fecha || '').split('-');
+  const fTxt = fp.length === 3 ? (+fp[2] + ' ' + MES_CORTO[+fp[1]-1]) : p.fecha;
+  el.innerHTML = '<b>' + fTxt + '</b> · <span style="color:var(--c-ctl)">base ' + p.ctl.toFixed(1) + '</span>'
+    + ' · <span style="color:var(--c-atl)">fatiga ' + p.atl.toFixed(1) + '</span>'
+    + (p.tsb != null ? ' · recuperación ' + (p.tsb>0?'+':'') + p.tsb.toFixed(1) : '');
+};
 function graficaPMC(serie, bien){
   const pmc = (serie || []).filter(function(p){ return p.ctl != null && p.atl != null; });
   const n = pmc.length;
@@ -1506,6 +1519,14 @@ function graficaPMC(serie, bien){
   }).join('');
   const etiqY = [1, 0.5].map(function(f){
     return '<span style="bottom:' + (f*100).toFixed(0) + '%">' + Math.round(maxCarga*f) + '</span>';
+  }).join('');
+
+  // Puntos tocables sobre la base aeróbica (CTL): mismo patrón que Vista
+  // General y las miniseries -- tocar/pasar por un día muestra su valor real.
+  window._pmcSerie = pmc;
+  const puntosPMC = pmc.map(function(p, i){
+    return '<circle cx="' + x(i).toFixed(1) + '" cy="' + y(p.ctl).toFixed(1) + '" r="9" fill="transparent" '
+      + 'style="cursor:pointer" onmouseenter="pmcPunto(' + i + ')" onclick="pmcPunto(' + i + ')"/>';
   }).join('');
 
   /* --- Recuperación: barras ± sobre el cero --- */
@@ -1610,7 +1631,8 @@ function graficaPMC(serie, bien){
     + '</div>'
     + '<div class="pmc-card">'
       + '<div class="pmc-plot"><div class="pmc-yaxis">' + etiqY + '</div>'
-      + '<svg class="pmc-chart" viewBox="0 0 ' + W + ' ' + H + '" preserveAspectRatio="none" role="img" aria-label="Base aeróbica y fatiga reciente">'
+      + '<svg class="pmc-chart" viewBox="0 0 ' + W + ' ' + H + '" preserveAspectRatio="none" role="img" aria-label="Base aeróbica y fatiga reciente" '
+        + 'onmouseleave="var p=document.getElementById(\'pmc-punto\');if(p)p.textContent=\'\';">'
         + '<defs><linearGradient id="pmcFade" x1="0" y1="0" x2="0" y2="1">'
         + '<stop offset="0%" style="stop-color:var(--c-ctl);stop-opacity:.28"/>'
         + '<stop offset="100%" style="stop-color:var(--c-ctl);stop-opacity:0"/></linearGradient></defs>'
@@ -1621,9 +1643,11 @@ function graficaPMC(serie, bien){
         + '<path d="' + linea(lcl) + '" fill="none" stroke="var(--text)" stroke-width="0.9" stroke-opacity="0.35" stroke-dasharray="2 4" vector-effect="non-scaling-stroke"/>'
         + '<path d="' + linea(ctls) + '" fill="none" style="stroke:var(--c-ctl)" stroke-width="2.2" stroke-linejoin="round" vector-effect="non-scaling-stroke"/>'
         + '<path d="' + linea(atls) + '" fill="none" style="stroke:var(--c-atl)" stroke-width="1.4" stroke-dasharray="3 2.5" stroke-linejoin="round" vector-effect="non-scaling-stroke"/>'
+        + puntosPMC
         + '<circle cx="' + x(n-1).toFixed(1) + '" cy="' + y(ult.ctl).toFixed(1) + '" r="6" style="fill:var(--c-ctl)" fill-opacity="0.22"/>'
-        + '<circle cx="' + x(n-1).toFixed(1) + '" cy="' + y(ult.ctl).toFixed(1) + '" r="2.6" style="fill:var(--c-ctl)"/>'
+        + '<circle cx="' + x(n-1).toFixed(1) + '" cy="' + y(ult.ctl).toFixed(1) + '" r="2.6" style="fill:var(--c-ctl);pointer-events:none"/>'
       + '</svg></div>'
+      + '<div class="cond-punto" id="pmc-punto"></div>'
 
       + '<div class="pmc-divider"></div>'
       + '<div class="pmc-striplbl"><b>Recuperación</b><span style="color:' + estadoCol + ';font-weight:700">' + estado + '</span></div>'
@@ -2342,22 +2366,34 @@ function graficaSemanas(sems){
  * reposo (siempre positivos) esto habría descartado en silencio cualquier
  * TSB negativo — que es la mayoría de los días de un atleta cargado.
  */
+/** Lectura al tocar/pasar por un punto de una miniserie (mini()). */
+window.miniPunto = function(campo, i){
+  const d = window._miniPts && window._miniPts[campo];
+  const el = document.getElementById('mini-punto-' + campo);
+  if(!d || !el || !d.datosSerie[i]) return;
+  const v = d.datosSerie[i][campo];
+  if(v == null) return;
+  const p = String(d.datosSerie[i].fecha || '').split('-');
+  const fTxt = p.length === 3 ? (+p[2] + ' ' + MES_CORTO[+p[1]-1]) : (d.datosSerie[i].fecha || '');
+  const val = d.o.dec ? v.toFixed(1) : Math.round(v);
+  el.innerHTML = '<b style="color:' + d.col + '">' + fTxt + '</b> · ' + val + (d.o.unidad || '');
+};
 function mini(datosSerie, campo, col, opts){
   const o = opts || {};
   const esValido = (v) => v != null && typeof v === 'number' && isFinite(v);
   const pts = datosSerie.map(d => d[campo]).filter(esValido);
   if(pts.length < 2) return '';
 
-  const W = 300, H = 52;
+  const W = 300, H = 64, padT = 6, padB = 16;
   const min = Math.min.apply(null, pts), max = Math.max.apply(null, pts);
   const span = Math.max(0.001, max - min);
   const validos = datosSerie.map((d, i) => ({ v: d[campo], i })).filter(x => esValido(x.v));
   const px = (i) => (i / Math.max(1, datosSerie.length - 1)) * W;
-  const py = (v) => H - 5 - ((v - min) / span) * (H - 12);
+  const py = (v) => (H - padB) - ((v - min) / span) * (H - padT - padB);
 
   const linea = validos.map((x, k) => (k ? 'L' : 'M') + px(x.i).toFixed(1) + ' ' + py(x.v).toFixed(1)).join(' ');
-  const area = linea + ' L' + px(validos[validos.length-1].i).toFixed(1) + ' ' + H + ' L'
-    + px(validos[0].i).toFixed(1) + ' ' + H + ' Z';
+  const area = linea + ' L' + px(validos[validos.length-1].i).toFixed(1) + ' ' + (H-padB) + ' L'
+    + px(validos[0].i).toFixed(1) + ' ' + (H-padB) + ' Z';
   const id = 'g' + campo;
 
   // Media del periodo: sin referencia, una miniserie solo dice "sube o baja".
@@ -2370,19 +2406,38 @@ function mini(datosSerie, campo, col, opts){
   const delta = (previos.length && Math.abs(mediaPrev) > 0.01 && Math.sign(mediaPrev) === Math.sign(media || mediaPrev))
     ? ((media - mediaPrev) / mediaPrev) * 100 : 0;
 
-  const svg = '<svg viewBox="0 0 ' + W + ' ' + H + '" preserveAspectRatio="none" aria-hidden="true">'
+  const fmt = (v) => o.dec ? v.toFixed(1) : Math.round(v);
+
+  // Cuadrícula estilo Runna: líneas finas mín/máx con su valor, no un marco.
+  const gridH = [min, max].map(function(v){
+    return '<line x1="0" y1="' + py(v).toFixed(1) + '" x2="' + W + '" y2="' + py(v).toFixed(1)
+      + '" stroke="var(--line)" stroke-width="0.6"/>'
+      + '<text x="4" y="' + (py(v)-3).toFixed(1) + '" font-size="8" fill="var(--faint)" font-family="Space Mono,monospace">' + fmt(v) + '</text>';
+  }).join('');
+
+  // Puntos tocables: círculo invisible más grande para el toque, visible chico.
+  window._miniPts = window._miniPts || {};
+  window._miniPts[campo] = { datosSerie, col, o };
+  const puntos = validos.map(function(x){
+    return '<circle cx="' + px(x.i).toFixed(1) + '" cy="' + py(x.v).toFixed(1) + '" r="9" fill="transparent" '
+      + 'style="cursor:pointer" onmouseenter="miniPunto(\'' + campo + '\',' + x.i + ')" onclick="miniPunto(\'' + campo + '\',' + x.i + ')"/>';
+  }).join('');
+
+  const svg = '<svg viewBox="0 0 ' + W + ' ' + H + '" preserveAspectRatio="none" '
+    + 'onmouseleave="var p=document.getElementById(\'mini-punto-' + campo + '\');if(p)p.textContent=\'\';">'
     + '<defs><linearGradient id="' + id + '" x1="0" y1="0" x2="0" y2="1">'
     + '<stop offset="0" style="stop-color:' + col + ';stop-opacity:.26"/>'
     + '<stop offset="1" style="stop-color:' + col + ';stop-opacity:0"/></linearGradient></defs>'
+    + gridH
     + '<line x1="0" y1="' + py(media).toFixed(1) + '" x2="' + W + '" y2="' + py(media).toFixed(1)
       + '" stroke="rgba(255,255,255,.14)" stroke-width="1" stroke-dasharray="3 4"/>'
     + '<path d="' + area + '" fill="url(#' + id + ')"/>'
     + '<path d="' + linea + '" fill="none" style="stroke:' + col + '" stroke-width="1.9" '
       + 'stroke-linejoin="round" stroke-linecap="round"/>'
+    + puntos
     + '<circle cx="' + px(validos[validos.length-1].i).toFixed(1) + '" cy="' + py(ult).toFixed(1)
-      + '" r="2.8" style="fill:' + col + '"/></svg>';
+      + '" r="2.8" style="fill:' + col + ';pointer-events:none"/></svg>';
 
-  const fmt = (v) => o.dec ? v.toFixed(1) : Math.round(v);
   const tendencia = Math.abs(delta) < 3 ? 'estable'
     : (delta > 0 ? 'sube ' : 'baja ') + Math.abs(Math.round(delta)) + '%';
   const bueno = o.invertido ? delta < -3 : delta > 3;
@@ -2401,7 +2456,9 @@ function mini(datosSerie, campo, col, opts){
   return '<div class="cond-c' + (malo ? ' flag' : '') + '"><div class="cond-h"><span class="cond-t">' + o.titulo + '</span>'
     + '<span class="cond-v" style="color:' + col + '">' + fmt(media)
       + '<small>' + (o.unidad || '') + '</small></span></div>'
-    + svg + rango
+    + svg
+    + '<div class="cond-punto" id="mini-punto-' + campo + '"></div>'
+    + rango
     + '<div class="cond-d">Media del periodo · <b style="color:'
       + (bueno ? 'var(--good)' : malo ? 'var(--warn)' : 'var(--faint)') + '">' + tendencia + '</b>'
       + ' · último ' + fmt(ult) + (o.unidad || '') + '</div></div>';
