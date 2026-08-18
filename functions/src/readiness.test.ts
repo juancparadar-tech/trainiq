@@ -69,6 +69,44 @@ describe("capacityModifier", () => {
   });
 });
 
+describe("calcularReadiness — interpolación continua (ago 2026)", () => {
+  it("en los 5 anclas del fisiólogo, el número no cambió respecto al escalón anterior", () => {
+    expect(calcularReadiness(-20, 40).readiness).toBe(35);
+    expect(calcularReadiness(-10, 40).readiness).toBe(55);
+    expect(calcularReadiness(0, 40).readiness).toBe(75);   // ancla real del fisiólogo
+    expect(calcularReadiness(10, 40).readiness).toBe(90);
+    expect(calcularReadiness(25, 40).readiness).toBe(85);
+  });
+
+  it("ya no se queda pegado dentro de una banda: TSB distintos dan readiness distintos", () => {
+    const a = calcularReadiness(-9, 40).readiness;
+    const b = calcularReadiness(0, 40).readiness;
+    const c = calcularReadiness(6, 40).readiness;
+    expect(a).not.toBe(b);
+    expect(b).not.toBe(c);
+    expect(a).toBeLessThan(b);
+    expect(b).toBeLessThan(c);
+  });
+
+  it("es monótono creciente entre -20 y +10", () => {
+    const tsbs = [-20, -15, -10, -5, 0, 5, 10];
+    const valores = tsbs.map((t) => calcularReadiness(t, 40).readiness);
+    for (let i = 1; i < valores.length; i++) expect(valores[i]).toBeGreaterThanOrEqual(valores[i - 1]);
+  });
+
+  it("no extrapola más allá de los anclas: se queda en el valor de borde", () => {
+    expect(calcularReadiness(-40, 40).readiness).toBe(35);
+    expect(calcularReadiness(-20, 40).readiness).toBe(35);
+    expect(calcularReadiness(50, 40).readiness).toBe(85);
+    expect(calcularReadiness(25, 40).readiness).toBe(85);
+  });
+
+  it("sigue sin depender del CTL en ningún punto de la interpolación", () => {
+    expect(calcularReadiness(6, 20).readiness).toBe(calcularReadiness(6, 120).readiness);
+    expect(calcularReadiness(-15, 20).readiness).toBe(calcularReadiness(-15, 120).readiness);
+  });
+});
+
 describe("calcularReadiness — advertencias de bienestar", () => {
   it("nunca empuja a entrenar con fatiga alta: siempre trae advertencia", () => {
     const r = calcularReadiness(-25, 50);

@@ -33,16 +33,22 @@
  *    realidad solo está poco entrenado. Además, el cociente no está validado
  *    en la literatura clásica de modelado de carga.
  *
- * 3. IMPLEMENTADO: dos variables explícitas, moduladas.
- *    TSB describe el equilibrio fatiga-recuperación.
- *    CTL describe el nivel de adaptación crónica.
- *    Son dos dimensiones distintas. Se modelan por separado.
+ * 3. IMPLEMENTADO (jul 2026): Readiness = base(FatigueState), solo TSB.
+ *    El modificador de CTL se retiró después: mezclaba "qué tan preparado
+ *    estoy hoy" con "qué tan bueno soy corriendo", que son preguntas
+ *    distintas (ver el comentario junto a `capacityModifier`, más abajo).
  *
- *      Readiness = base(FatigueState) × modificador(CTL)
+ * 4. REFINADO (ago 2026): de escalón a interpolación continua.
+ *    `base(FatigueState)` era un escalón de 5 valores fijos (35/55/75/90/85):
+ *    dentro de una banda, el TSB podía moverse 20 puntos sin que el número
+ *    cambiara un solo punto. Un atleta real con TSB oscilando en -10..+10
+ *    (el caso normal) veía SIEMPRE 75, y el número se sentía "pegado".
  *
- *    Más robusto, más fácil de explicar, y defendible desde la fisiología.
- *    El multiplicador de CTL NO penaliza la frescura: modula la AGRESIVIDAD
- *    con la que el motor prescribe la carga.
+ *    Ahora se interpola linealmente entre los mismos 5 anclas (ver
+ *    `PUNTOS_INTERPOLACION_READINESS`, más abajo) — ningún valor nuevo, solo
+ *    se deja de saltar entre ellos. El único punto dado explícitamente por
+ *    el fisiólogo (equilibrado=75 en TSB=0) queda intacto; el resto sigue
+ *    siendo la misma derivación nuestra de antes, ahora sin discontinuidad.
  */
 
 // ============================================================================
@@ -318,6 +324,46 @@ const RECOMENDACION: Record<AccionReadiness, string> = {
     "Hoy toca recuperar. La sesión se convirtió en un rodaje suave gobernado por tu frecuencia cardíaca. Forzar aquí no construye forma, la destruye.",
 };
 
+/**
+ * Puntos de control para la interpolación continua del readiness (coach, ago
+ * 2026). Son EXACTAMENTE los mismos anclas que ya tenía el escalón por
+ * bandas — ningún valor nuevo, solo se deja de saltar entre ellos.
+ *
+ * Antes, TSB=-9 y TSB=+9 daban el MISMO readiness (75, el escalón plano de
+ * "equilibrado"), aunque fisiológicamente uno está casi entrando en fatiga
+ * moderada y el otro casi saliendo hacia fresco. Un atleta real con TSB
+ * oscilando en -10..+10 (el caso normal semana a semana) veía el mismo
+ * número casi todos los días — que es exactamente el síntoma que reportó el
+ * coach: "siempre me aparece en 75 y a veces en 35, pero no valores
+ * distintos".
+ *
+ * Fuera de [-20, +25] se mantiene el valor de borde (sin extrapolar): no
+ * hay ancla del fisiólogo más allá de ese rango, y extrapolar sin límite
+ * podría producir números absurdos con un TSB muy extremo.
+ */
+const PUNTOS_INTERPOLACION_READINESS: Array<[tsb: number, readiness: number]> = [
+  [-20, 35],
+  [-10, 55],
+  [0, 75],   // <- ANCLA dada por el fisiólogo, intacta
+  [10, 90],
+  [25, 85],
+];
+
+function readinessInterpolado(tsb: number): number {
+  const pts = PUNTOS_INTERPOLACION_READINESS;
+  if (tsb <= pts[0][0]) return pts[0][1];
+  if (tsb >= pts[pts.length - 1][0]) return pts[pts.length - 1][1];
+  for (let i = 0; i < pts.length - 1; i++) {
+    const [x0, y0] = pts[i];
+    const [x1, y1] = pts[i + 1];
+    if (tsb >= x0 && tsb <= x1) {
+      const t = (tsb - x0) / (x1 - x0);
+      return y0 + t * (y1 - y0);
+    }
+  }
+  return pts[pts.length - 1][1];   // inalcanzable, por completitud
+}
+
 export function calcularReadiness(tsb: number, ctl: number): ReadinessResult {
   const estado = fatigueState(tsb);
   const base = BASE_POR_ESTADO[estado];
@@ -329,8 +375,10 @@ export function calcularReadiness(tsb: number, ctl: number): ReadinessResult {
   // (capacidad.ts, DCS), no capacityModifier() — ver el comentario junto a su
   // definición más arriba.
 
-  // Readiness = solo estado de fatiga, acotado a [0, 100]
-  const readiness = Math.max(0, Math.min(100, Math.round(base)));
+  // Readiness = interpolación continua sobre el TSB, acotada a [0, 100].
+  // `base` (el escalón por bandas) se conserva solo en `baseFatiga`, como
+  // referencia de auditoría de qué banda ancla el número.
+  const readiness = Math.max(0, Math.min(100, Math.round(readinessInterpolado(tsb))));
 
   const accion = accionPorReadiness(readiness);
   const escalas = ESCALAS_POR_ACCION[accion];
