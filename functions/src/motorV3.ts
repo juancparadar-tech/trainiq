@@ -1107,6 +1107,14 @@ export async function escribirPlanV3(uid: string): Promise<any> {
     // el movido por movidoManual, el natural por estar recién escrito). Solución:
     // contar las movidas de esta semana por eje y saltar una colocación por cada
     // una — el atleta ya tiene esa sesión donde la puso.
+    //
+    // BUG (encontrado con datos reales): la condición excluía las movidas ya
+    // "ejecutada"/"saltada" de esta cuenta -- justo el caso más común, porque
+    // el atleta suele mover la sesión ANTES de correrla. En cuanto la corría,
+    // dejaba de contar como "ya colocada" y el motor volvía a poner una fresca
+    // en el día natural: el duplicado que esta opción decía evitar. Movida es
+    // movida, se haya corrido, saltado o siga pendiente -- su eje ya está
+    // servido esta semana en los tres casos.
     const lunSemana = new Date(lunes);
     lunSemana.setUTCDate(lunes.getUTCDate() + offsetSemanas * 7);
     const ejesMovidosPendientes = new Map<string, number>();
@@ -1115,7 +1123,7 @@ export async function escribirPlanV3(uid: string): Promise<any> {
       fSem.setUTCDate(lunSemana.getUTCDate() + dd);
       const fISO = fSem.toISOString().slice(0, 10);
       const ex = existentes.get(fISO);
-      if (ex && ex.movidoManual === true && ex.estado !== "ejecutada" && ex.estado !== "saltada") {
+      if (ex && ex.movidoManual === true) {
         const ejeMov = String(ex.eje || ex.prescripcion?.eje || "");
         if (ejeMov) ejesMovidosPendientes.set(ejeMov, (ejesMovidosPendientes.get(ejeMov) || 0) + 1);
       }

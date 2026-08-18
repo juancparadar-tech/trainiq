@@ -651,6 +651,15 @@ html[data-tema="claro"] .ent-r.cruz .ent-t{color:var(--info)}
             <button class="btn" id="btn-modo" onclick="cambiarModo()">—</button>
           </div>
 
+          <div class="seclbl">Herramientas</div>
+          <div class="inv-row" style="justify-content:space-between">
+            <div class="inv-meta" style="flex:1"><b>Reenviar el plan a todos los relojes</b><br>
+              Empuja de nuevo a Intervals.icu → Garmin las sesiones pendientes de cada atleta con Intervals conectado.
+              Úsalo después de un cambio de motor que ya se regeneró en Firestore (ej. calentamiento, ritmo) para que
+              también llegue al reloj sin que cada atleta toque su propio botón.</div>
+            <button class="btn" id="btn-reenviar-relojes" onclick="reenviarTodosLosRelojes()">Reenviar a todos</button>
+          </div>
+
           <div class="seclbl">Enlaces de invitación <span class="cnt" id="inv-cnt">0</span></div>
           <div class="inv-new">
             <div class="fld" style="flex:2;min-width:170px">
@@ -1220,6 +1229,21 @@ window.cambiarModo = async function(){
     await cargar(true);
   }catch(e){ toast('No se pudo cambiar el modo.', true); }
   btn.disabled = false;
+};
+
+window.reenviarTodosLosRelojes = async function(){
+  if(!confirm('Esto reenvía el plan pendiente de CADA atleta con Intervals.icu conectado. ¿Seguro?')) return;
+  const btn = document.getElementById('btn-reenviar-relojes');
+  btn.disabled = true; btn.textContent = 'Enviando…';
+  try{
+    const r = await call('enviarATodosLosRelojes');
+    const atletas = (r.data && r.data.atletas) || [];
+    const ok = atletas.filter(a => a.ok);
+    const totalEnviados = ok.reduce((s, a) => s + (a.enviados || 0), 0);
+    toast(`${ok.length} atleta(s) actualizados, ${totalEnviados} sesiones enviadas.`);
+    console.log('enviarATodosLosRelojes:', atletas);
+  }catch(e){ toast('No se pudo reenviar a los relojes.', true); }
+  btn.disabled = false; btn.textContent = 'Reenviar a todos';
 };
 
 /* ---------- Tabla ---------- */

@@ -23,6 +23,7 @@ import { entrenoAIntervals, prefijoThreshold, prefijoLegacyTrainIQ } from "./int
 import { pushEvent, deleteThresholdEvents, verifyCredentials, resolveAthleteId } from "./intervals/client";
 import { sincronizarWellness } from "./intervals/wellness";
 import { assertBeta, puedePasar } from "./betaGate";
+import { assertAdmin } from "./lib/adminGate";
 export { estadoBeta, solicitarAcceso } from "./betaGate";
 export { adminPanel, adminInvitar, adminRevocar, adminRechazar, adminModoBeta } from "./adminApi";
 export { adminCrearInvitacion, adminBorrarInvitacion, canjearInvitacion } from "./invitaciones";
@@ -1114,22 +1115,21 @@ export const guardarObjetivo = onCall({ secrets }, async (req) => {
   return { ok: true };
   });
 
-/** 6) Enviar el plan restante (desde HOY) a Intervals.icu → Garmin.
- *  Borra los entrenos de Threshold previos (evita duplicados/huérfanos) y reenvía. */
-export const enviarAReloj = onCall({ secrets }, async (req) => {
-  const uid = req.auth?.uid;
-  if (!uid) throw new HttpsError("unauthenticated", "Requiere sesión");
-  await assertBeta(uid);
-
+/**
+ * Núcleo compartido de "enviar el plan a Intervals.icu → Garmin".
+ *
+ * Extraído de `enviarAReloj` para que la variante admin (`enviarATodosLosRelojes`)
+ * empuje exactamente lo mismo, por el mismo camino, en vez de reimplementar la
+ * llamada a Intervals con otro criterio (el anti-patrón de "dos representaciones
+ * de la misma sesión por caminos distintos" que ya pagamos antes en este motor).
+ * Borra los entrenos de Threshold previos en el rango (evita duplicados/huérfanos)
+ * y reenvía. Lanza si el atleta no tiene Intervals.icu conectado o no hay
+ * sesiones en el rango — el llamador decide si eso es fatal o se salta.
+ */
+async function enviarPlanAIntervalsDe(uid: string, soloFecha: string | null) {
   const cSnap = await db.doc(`users/${uid}/connections/intervals`).get();
   if (!cSnap.exists) throw new HttpsError("failed-precondition", "Conecta Intervals.icu primero");
   const { apiKey, athleteId } = JSON.parse(decrypt(cSnap.data()!.enc as string));
-
-  // Con `fecha` se envia UNA sesion; sin ella, el plan entero. El boton por
-  // entreno necesitaba esto: antes solo existia el envio completo, que borra y
-  // reescribe los 45 dias en Intervals para reenviar un solo dia.
-  const soloFecha: string | null = (req.data && typeof req.data.fecha === "string")
-    ? req.data.fecha : null;
 
   const hoy = new Date(); hoy.setHours(0, 0, 0, 0);
   const hoyStr = soloFecha || hoy.toISOString().slice(0, 10);
@@ -1175,6 +1175,51 @@ export const enviarAReloj = onCall({ secrets }, async (req) => {
     enviados++;
   }
   return { ok: true, enviados, borrados, omitidosNatacion };
+}
+
+/** 6) Enviar el plan restante (desde HOY) a Intervals.icu → Garmin.
+ *  Borra los entrenos de Threshold previos (evita duplicados/huérfanos) y reenvía. */
+export const enviarAReloj = onCall({ secrets }, async (req) => {
+  const uid = req.auth?.uid;
+  if (!uid) throw new HttpsError("unauthenticated", "Requiere sesión");
+  await assertBeta(uid);
+
+  // Con `fecha` se envia UNA sesion; sin ella, el plan entero. El boton por
+  // entreno necesitaba esto: antes solo existia el envio completo, que borra y
+  // reescribe los 45 dias en Intervals para reenviar un solo dia.
+  const soloFecha: string | null = (req.data && typeof req.data.fecha === "string")
+    ? req.data.fecha : null;
+  return enviarPlanAIntervalsDe(uid, soloFecha);
+});
+
+/**
+ * 6b) ADMIN — reenvía el plan completo de TODOS los atletas con Intervals.icu
+ * conectado. Pensada para el día que un cambio de motor (ej. calentamiento o
+ * ritmo) ya se regeneró en Firestore vía `regenerarTodos` y hace falta que
+ * también llegue a los relojes, sin que cada atleta tenga que entrar a la app
+ * y tocar el botón uno por uno.
+ *
+ * Reusa `enviarPlanAIntervalsDe`: mismo camino que el envío individual, nunca
+ * una segunda implementación de la llamada a Intervals con otro criterio.
+ * Nunca falla en bloque: un atleta sin Intervals conectado, o sin sesiones en
+ * rango, se anota como "sin acción" y se sigue con el resto.
+ */
+export const enviarATodosLosRelojes = onCall({ secrets, timeoutSeconds: 540, memory: "1GiB" }, async (req) => {
+  await assertAdmin(req.auth?.uid);
+  const refs = await db.collection("users").listDocuments();
+  const out: { uid: string; ok: boolean; enviados?: number; borrados?: number; motivo?: string }[] = [];
+  for (const ref of refs) {
+    const uid = ref.id;
+    try {
+      const conn = await ref.collection("connections").doc("intervals").get();
+      if (!conn.exists) { out.push({ uid, ok: false, motivo: "sin Intervals.icu conectado" }); continue; }
+      const r = await enviarPlanAIntervalsDe(uid, null);
+      out.push({ uid, ok: true, enviados: r.enviados, borrados: r.borrados });
+    } catch (e: any) {
+      out.push({ uid, ok: false, motivo: e?.message || "error" });
+    }
+  }
+  return { ok: true, atletas: out };
 });
 
 /** 7) PASO 5 — Revisar desvío: corre el comparador y decide si SUGERIR ajuste. */
