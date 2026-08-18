@@ -989,8 +989,12 @@ body:has(.sheet-overlay.open) .tabbar{display:none !important}
 .ce-libre-row .ce-nombre{border-color:rgba(255,255,255,.18)}
 .ce-libre-row .ce-nombre:focus{border-color:#B8FF2E;box-shadow:0 0 0 3px rgba(184,255,46,.16)}
 .ce-libre-lbl{font-size:10.5px;font-weight:700;letter-spacing:.05em;text-transform:uppercase;color:rgba(255,255,255,.45);margin-bottom:-2px;padding:0 2px}
-.ce-stagewrap{width:100%;overflow:hidden;border-radius:22px;box-shadow:0 24px 60px -20px rgba(0,0,0,.6);position:relative;background:#0B0C0E;touch-action:none}
-.ce-stagewrap.ce-draggable{cursor:grab}
+.ce-stagewrap{width:100%;overflow:hidden;border-radius:22px;box-shadow:0 24px 60px -20px rgba(0,0,0,.6);position:relative;background:#0B0C0E}
+/* touch-action:none SOLO cuando de verdad hay algo que arrastrar (foto propia
+   cargada). Sin esto, la tarjeta bloqueaba el scroll táctil del overlay
+   incluso en las plantillas sin foto -- que son la mayoría -- y solo se
+   podía bajar/subir tocando fuera de la tarjeta. */
+.ce-stagewrap.ce-draggable{cursor:grab;touch-action:none}
 .ce-stagewrap.ce-dragging{cursor:grabbing}
 .ce-card{width:1080px;height:1920px;transform-origin:top left;position:relative;font-family:'Instrument Sans',system-ui,sans-serif;color:#fff;background:#0B0C0E;overflow:hidden}
 .ce-photo{position:absolute;inset:0;width:100%;height:100%;object-fit:cover;background:#141614;transform-origin:center;will-change:transform;-webkit-user-drag:none;user-select:none}
