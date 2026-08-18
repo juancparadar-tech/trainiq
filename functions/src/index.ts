@@ -50,6 +50,7 @@ import {
 } from "./faseT";
 import * as ledger from "./ledger";
 import { enviarPushAAtleta } from "./pushAvisos";
+import { FAM_LABEL } from "./avisoNocturno";
 import { calcularCapacidadDemostrada } from "./capacidad";
 import { HrVelStream } from "./strava/client";
 
@@ -477,6 +478,21 @@ async function computeStateCore(uid: string) {
       const batch = db.batch();
       for (const s of proc.actualizadas) batch.set(db.doc(`users/${uid}/sessions/${s.fecha}`), s, { merge: true });
       await batch.commit();
+
+      // Aviso: se acaba de detectar un entreno del plan como ejecutado.
+      // Solo las que ESTE pase marcó (no las que ya venían "ejecutada"):
+      // procesarEjecuciones es idempotente y solo agrega a `actualizadas` las
+      // que recién cambiaron, así que esto nunca reenvía en corridas futuras.
+      for (const s of proc.actualizadas) {
+        if (s.estado !== "ejecutada") continue;
+        const nombre = String(s.prescripcion?.titulo || FAM_LABEL[s.prescripcion?.familia || ""] || "Entreno");
+        const veredicto = (s.analisis?.explicacion || "").split(".")[0];
+        enviarPushAAtleta(uid,
+          `Registramos tu ${nombre.toLowerCase()}`,
+          veredicto || "Toca para ver el análisis completo.",
+          "entreno-ejecutado", "/",
+        ).catch(() => { /* push opcional */ });
+      }
     }
 
     // 3) Ajuste de ETP:

@@ -2,7 +2,7 @@ import { onSchedule } from "firebase-functions/v2/scheduler";
 import * as admin from "firebase-admin";
 import { db } from "./lib/firestore";
 
-const FAM_LABEL: Record<string, string> = {
+export const FAM_LABEL: Record<string, string> = {
   facil: "Rodaje fácil",
   largo: "Tirada larga",
   tempo: "Tempo / Umbral",
