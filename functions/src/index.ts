@@ -6,6 +6,7 @@ import { onRequest, onCall, HttpsError } from "firebase-functions/v2/https";
 import { onSchedule } from "firebase-functions/v2/scheduler";
 import { defineSecret } from "firebase-functions/params";
 import { getMessaging } from "firebase-admin/messaging";
+import { getAuth } from "firebase-admin/auth";
 import { db } from "./lib/firestore";
 import { encrypt, decrypt } from "./lib/crypto";
 import { exchangeCode, ensureFresh, listActivities, activityMeanAltitude, activityHrStream, activityHrVelStream, StravaTokens } from "./strava/client";
@@ -1904,4 +1905,46 @@ export const moverSesionCallable = onCall({ secrets }, async (req) => {
   const r = await moverSesion(uid, fechaOrigen, fechaDestino);
   if (!r.ok) throw new HttpsError("failed-precondition", r.motivo || "No se pudo mover");
   return r;
+});
+
+/**
+ * Elimina la cuenta del atleta por completo: revoca el acceso a Strava
+ * (best-effort), borra TODO su árbol en Firestore (users/{uid} y todas sus
+ * subcolecciones: connections, plan, planConfig, sessions, streams,
+ * actividades, crossTraining, state) y borra el usuario de Firebase Auth.
+ *
+ * Es irreversible. La confirmación ("estás seguro") vive en el frontend;
+ * aquí no se pide confirmación adicional porque quien llama YA está
+ * autenticado como ese uid — no se puede borrar la cuenta de otra persona.
+ */
+export const eliminarCuenta = onCall({ secrets }, async (req) => {
+  const uid = req.auth?.uid;
+  if (!uid) throw new HttpsError("unauthenticated", "Requiere sesión");
+
+  // Revocar el acceso en Strava es best-effort: si falla (token vencido,
+  // Strava caído), no debe bloquear el borrado de los datos del atleta.
+  try {
+    const snap = await db.doc(`users/${uid}/connections/strava`).get();
+    if (snap.exists) {
+      const tokens = JSON.parse(decrypt(snap.data()!.enc as string)) as StravaTokens;
+      await fetch("https://www.strava.com/oauth/deauthorize", {
+        method: "POST",
+        headers: { "Content-Type": "application/x-www-form-urlencoded" },
+        body: `access_token=${encodeURIComponent(tokens.access_token)}`,
+      });
+    }
+  } catch (e) { /* best-effort: no bloquea el borrado */ }
+
+  // Borra el documento del usuario y TODAS sus subcolecciones de un solo
+  // golpe. No hace falta enumerar cada subcolección a mano ni mantener esa
+  // lista sincronizada cuando se agregue una nueva.
+  await db.recursiveDelete(db.doc(`users/${uid}`));
+
+  // Por último, la cuenta de Auth. Si esto falla tras borrar Firestore, el
+  // atleta queda sin datos pero con login: se puede reintentar sin duplicar
+  // nada, porque el borrado de Firestore ya es idempotente (recursiveDelete
+  // sobre un doc que ya no existe no falla).
+  await getAuth().deleteUser(uid);
+
+  return { ok: true };
 });

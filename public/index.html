@@ -1336,6 +1336,10 @@ body:has(.sheet-overlay.open) .tabbar{display:none !important}
       <svg width="18" height="18" viewBox="0 0 48 48"><path fill="#4285F4" d="M45.12 24.5c0-1.56-.14-3.06-.4-4.5H24v8.51h11.84c-.51 2.75-2.06 5.08-4.39 6.64v5.52h7.11c4.16-3.83 6.56-9.47 6.56-16.17z"/><path fill="#34A853" d="M24 46c5.94 0 10.92-1.97 14.56-5.33l-7.11-5.52c-1.97 1.32-4.49 2.1-7.45 2.1-5.73 0-10.58-3.87-12.31-9.07H4.34v5.7C7.96 41.07 15.4 46 24 46z"/><path fill="#FBBC05" d="M11.69 28.18C11.25 26.86 11 25.45 11 24s.25-2.86.69-4.18v-5.7H4.34C2.85 17.09 2 20.45 2 24s.85 6.91 2.34 9.88l7.35-5.7z"/><path fill="#EA4335" d="M24 10.75c3.23 0 6.13 1.11 8.41 3.29l6.31-6.31C34.91 4.18 29.93 2 24 2 15.4 2 7.96 6.93 4.34 14.12l7.35 5.7c1.73-5.2 6.58-9.07 12.31-9.07z"/></svg>
       Continuar con Google
     </button>
+    <p style="font-size:11px;color:var(--muted);text-align:center;line-height:1.5;margin:12px 0 0">
+      Al continuar aceptas los <a href="/terminos.html" target="_blank" rel="noopener" style="color:inherit;text-decoration:underline">términos de uso</a>
+      y la <a href="/privacidad.html" target="_blank" rel="noopener" style="color:inherit;text-decoration:underline">política de privacidad</a>.
+    </p>
     </div>
   </div>
 
@@ -1804,12 +1808,36 @@ body:has(.sheet-overlay.open) .tabbar{display:none !important}
     </div>
     <div class="seclbl">Cuenta</div>
     <button class="btn btn-ghost" onclick="logout()">Cerrar sesión</button>
+    <button class="btn btn-ghost" style="color:var(--danger);margin-top:8px" onclick="abrirBorrarCuenta()">Eliminar cuenta</button>
   </div>
 
   <div id="msg-box"></div>
   <div class="foot">
     Threshold lee tus actividades de Strava para calcular tu carga, fatiga y forma.<br>
-    Tus datos son privados y puedes desconectarlos cuando quieras.
+    Tus datos son privados y puedes desconectarlos cuando quieras. Lee la
+    <a href="/privacidad.html" target="_blank" rel="noopener" style="color:inherit;text-decoration:underline">política de privacidad</a>
+    y los <a href="/terminos.html" target="_blank" rel="noopener" style="color:inherit;text-decoration:underline">términos de uso</a>.
+  </div>
+
+  <!-- Confirmación de borrado de cuenta: irreversible, así que se pide
+       escribir una palabra en vez de un solo tap para evitar un borrado
+       accidental. -->
+  <div class="mx-scrim" id="bc-scrim" onclick="cerrarBorrarCuenta()"></div>
+  <div class="mx-sheet" id="bc-sheet" role="dialog" aria-modal="true" aria-label="Eliminar cuenta">
+    <div class="mx-grab"></div>
+    <div class="mx-top"><div class="mx-t" style="color:var(--danger)">Eliminar cuenta</div></div>
+    <p style="font-size:13px;color:var(--muted);line-height:1.5;margin:10px 2px 4px">
+      Esto borra tu plan, tu historial, tus conexiones con Strava e Intervals.icu
+      y toda tu cuenta de Threshold. <b style="color:var(--text)">No se puede deshacer.</b>
+    </p>
+    <p style="font-size:13px;color:var(--muted);line-height:1.5;margin:0 2px 10px">
+      Escribe <b style="color:var(--text)">ELIMINAR</b> para confirmar.
+    </p>
+    <input id="bc-input" type="text" autocomplete="off" autocapitalize="off" spellcheck="false"
+      oninput="document.getElementById('bc-btn').disabled = this.value.trim() !== 'ELIMINAR'"
+      style="width:100%;box-sizing:border-box;padding:12px 14px;border-radius:10px;border:1px solid var(--line);background:var(--surface2);color:var(--text);font-family:inherit;font-size:14px;margin-bottom:12px">
+    <button id="bc-btn" class="btn" disabled style="width:100%;background:var(--danger);color:#fff" onclick="confirmarBorrarCuenta()">Eliminar mi cuenta para siempre</button>
+    <button class="btn btn-ghost" style="width:100%;margin-top:8px" onclick="cerrarBorrarCuenta()">Cancelar</button>
   </div>
 
   <!-- Hoja de explicación de métrica -->
@@ -1862,6 +1890,14 @@ const CALLBACK = "https://us-central1-runthreshold.cloudfunctions.net/stravaCall
 
 const app = initializeApp(firebaseConfig);
 const auth = getAuth(app);
+
+// Registrar el service worker desde el arranque (no solo al activar
+// notificaciones): así el "app shell" queda cacheado y la PWA instalada abre
+// algo aunque no haya señal. Es la misma función/registro que ya usa el flujo
+// de push — registrar dos veces con la misma URL no crea un segundo worker.
+if('serviceWorker' in navigator){
+  navigator.serviceWorker.register('/firebase-messaging-sw.js').catch(function(){});
+}
 
 /**
  * PERSISTENCIA DE LA SESIÓN.
@@ -2136,6 +2172,36 @@ window.doLogin = async () => {
   }
 };
 window.logout = async () => { await signOut(auth); msg('',''); };
+
+/**
+ * Eliminar cuenta: irreversible, así que se pide escribir "ELIMINAR" (el
+ * input habilita el botón solo con ese texto exacto, ver el oninput del
+ * markup) antes de llamar al backend, que borra Firestore + Auth de una vez.
+ */
+window.abrirBorrarCuenta = function(){
+  const input = document.getElementById('bc-input');
+  if(input) input.value = '';
+  const btn = document.getElementById('bc-btn');
+  if(btn) btn.disabled = true;
+  document.getElementById('bc-scrim').classList.add('show');
+  document.getElementById('bc-sheet').classList.add('show');
+};
+window.cerrarBorrarCuenta = function(){
+  document.getElementById('bc-scrim').classList.remove('show');
+  document.getElementById('bc-sheet').classList.remove('show');
+};
+window.confirmarBorrarCuenta = async function(){
+  const btn = document.getElementById('bc-btn');
+  await conCarga(btn, 'Eliminando…', async () => {
+    try{
+      await httpsCallable(functions, 'eliminarCuenta')();
+      window.cerrarBorrarCuenta();
+      await signOut(auth);
+    }catch(e){
+      msg('No se pudo eliminar la cuenta: '+mensajeError(e), 'err');
+    }
+  });
+};
 window.connectStrava = () => {
   const url = `https://www.strava.com/oauth/authorize?client_id=${STRAVA_CLIENT_ID}`
     + `&response_type=code&redirect_uri=${encodeURIComponent(CALLBACK)}`
