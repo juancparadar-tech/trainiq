@@ -4101,8 +4101,18 @@ document.addEventListener('click', function(ev){
   window.compartirSesion(b.dataset.fecha);
 });
 
-window.compartirSesion = function(fecha){
-  const s = (window._sesiones||[]).find(function(x){ return x.fecha===fecha; });
+window.compartirSesion = async function(fecha){
+  let s = (window._sesiones||[]).find(function(x){ return x.fecha===fecha; });
+  // window._sesiones solo cachea la ventana visible del plan (actual/futura).
+  // Las carreras de "Progreso > últimos 30 días" caen fuera de esa ventana
+  // casi siempre, así que sin este fallback el botón quedaba muerto: la
+  // búsqueda fallaba en silencio y no pasaba nada (mismo caso que openSesion).
+  if(!s && currentUser){
+    try{
+      const snap = await getDoc(doc(dbf, `users/${currentUser.uid}/sessions/${fecha}`));
+      if(snap.exists()) s = snap.data();
+    }catch(e){ /* cae al mensaje de abajo */ }
+  }
   // La ejecución puede venir en `ejecucion` o dentro del análisis, según
   // quién marcó la sesión. Salir en silencio dejaba el botón muerto.
   const eje = s && (s.ejecucion || (s.analisis && s.analisis.ejecucion));

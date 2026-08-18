@@ -16,13 +16,30 @@
  *   - Sus pasos se miden en metros, no en minutos: así se ve en cualquier
  *     reloj/piscina, igual que el resto del entrenamiento de natación.
  *
- * ESTATUS EPISTÉMICO DE LOS NÚMEROS DE ABAJO:
- *   - El umbral (1:50/100m para el atleta piloto) es un dato real, dado por
- *     el coach — no inventado.
- *   - Los % de velocidad por zona (85–90 / 90–95 / 98–102) son una decisión
- *     de diseño nuestra: se tomó como referencia el criterio ya validado
- *     para el umbral de CARRERA (ver trainiq-physiology) y se extrapoló a
- *     natación. NO está confirmado por el coach para este deporte. Pendiente.
+ * ESTATUS EPISTÉMICO DE LOS NÚMEROS DE ABAJO (revisado, ago 2026):
+ *   - El umbral (CSS, Critical Swim Speed) es un dato real leído de
+ *     Intervals.icu — no inventado. Para el atleta piloto el coach dio
+ *     1:50/100m como el valor correcto (Intervals sigue en 2:00/100m,
+ *     desactualizado ahí — hay que corregirlo en Intervals, no en código).
+ *   - Los % de velocidad por zona son INFERENCIA RAZONABLE, no evidencia
+ *     directa ni decisión arbitraria: se derivan del modelo de zonas por
+ *     CSS ampliamente usado en entrenamiento de natación (Sokolovas / USA
+ *     Swimming / Swim Smooth — el equivalente en natación al %vVO2max o al
+ *     %velocidad-umbral en carrera), NO de una extrapolación directa de las
+ *     bandas de running del proyecto:
+ *       · Recuperación 88–92%: en natación, a diferencia de correr, bajar
+ *         mucho el ritmo degrada la técnica en vez de solo bajar el
+ *         esfuerzo — por eso la banda de recuperación es más angosta que
+ *         la de running (que usa 75–85% para Z2, no para recuperación).
+ *       · Base aeróbica 92–96%: equivalente al "EN2"/aeróbico extensivo de
+ *         los protocolos CSS, típicamente CSS + 4–8% más lento.
+ *       · Umbral 98–102%: mismo criterio que ya está validado en el
+ *         proyecto para running (IR 0.98–1.00), extendido simétricamente
+ *         porque el trabajo "en CSS" de natación sí se prescribe alrededor
+ *         del valor, no solo por debajo.
+ *     Sigue sin ser el fisiólogo del proyecto quien lo validó para
+ *     natación específicamente — es mi mejor juicio con el criterio que sí
+ *     está validado, no una medición directa de este atleta.
  *   - La estructura del set (calentamiento/serie/enfriamiento, tamaño de
  *     repetición) es una primera versión razonable, no un protocolo de
  *     entrenamiento de natación validado. El coach puede y debe ajustarla.
@@ -51,10 +68,11 @@ export interface EleccionNatacion {
   distTotalM: number;
 }
 
-// [DECISIÓN DE DISEÑO — pendiente de validar con el coach, ver cabecera]
+// [INFERENCIA RAZONABLE — modelo de zonas por CSS, ver cabecera. No es
+// evidencia medida en este atleta ni una extrapolación arbitraria de running.]
 const PORC_VELOCIDAD: Record<ZonaNatacion, { lo: number; hi: number }> = {
-  recuperacion: { lo: 0.85, hi: 0.90 },
-  base: { lo: 0.90, hi: 0.95 },
+  recuperacion: { lo: 0.88, hi: 0.92 },
+  base: { lo: 0.92, hi: 0.96 },
   umbral: { lo: 0.98, hi: 1.02 },
 };
 
