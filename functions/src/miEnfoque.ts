@@ -1,5 +1,5 @@
 /**
- * TrainIQ — "Por qué tu plan prioriza esto" (vista del atleta)
+ * Threshold — "Por qué tu plan prioriza esto" (vista del atleta)
  * ============================================================================
  * El coach ya ve el ranking completo de ejes en la consola de admin
  * (`panelSombra`, con prioridad/ventana/confianza en crudo). El atleta no

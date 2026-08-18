@@ -1,5 +1,5 @@
 /**
- * TrainIQ — Comparador Planeado vs Ejecutado
+ * Threshold — Comparador Planeado vs Ejecutado
  * ------------------------------------------------------------------
  * Empareja un entreno planeado con la actividad de Strava del mismo día
  * (por fecha + tipo carrera) y evalúa si se cumplió la INTENCIÓN del entreno:

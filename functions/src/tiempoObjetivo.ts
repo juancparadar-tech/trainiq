@@ -1,5 +1,5 @@
 /**
- * TrainIQ — Tiempo objetivo estimado
+ * Threshold — Tiempo objetivo estimado
  * ============================================================================
  * Cuando el atleta configura una carrera sin poner tiempo meta, el motor
  * necesita uno igual: sin tiempo objetivo, `perfilEvento.ts` no puede derivar

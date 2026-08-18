@@ -1,5 +1,5 @@
 /**
- * TrainIQ — Fase T (Temporalidad)
+ * Threshold — Fase T (Temporalidad)
  * ============================================================================
  * EL PROBLEMA QUE RESUELVE
  * ----------------------------------------------------------------------------
@@ -121,7 +121,7 @@ export interface EjecucionSesion {
 
 /**
  * LO QUE EL MOTOR CONCLUYE. Su lectura de la sesión.
- * Aquí es donde TrainIQ deja de ser un generador y pasa a ser un coach:
+ * Aquí es donde Threshold deja de ser un generador y pasa a ser un coach:
  * no solo compara, sino que explica y decide.
  */
 export interface AnalisisSesion {

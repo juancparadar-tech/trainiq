@@ -1,5 +1,5 @@
 /**
- * TrainIQ — Cloud Functions (V1)
+ * Threshold — Cloud Functions (V1)
  * OAuth por usuario + ingesta + estado + generación de plan (motor determinista).
  */
 import { onRequest, onCall, HttpsError } from "firebase-functions/v2/https";
@@ -19,8 +19,8 @@ import { generarBloque, PlanConfig, EntrenoDia, zonasDesdeFCmax,
 import { calcularLTHR, zonasDesdeLTHR } from "./lthr";
 import { compararEntreno, ActividadEjecutada } from "./comparador";
 import { detectarDesvio } from "./comparador/desvio";
-import { entrenoAIntervals, prefijoTrainIQ } from "./intervals/format";
-import { pushEvent, deleteTrainIQEvents, verifyCredentials, resolveAthleteId } from "./intervals/client";
+import { entrenoAIntervals, prefijoThreshold, prefijoLegacyTrainIQ } from "./intervals/format";
+import { pushEvent, deleteThresholdEvents, verifyCredentials, resolveAthleteId } from "./intervals/client";
 import { sincronizarWellness } from "./intervals/wellness";
 import { assertBeta, puedePasar } from "./betaGate";
 export { estadoBeta, solicitarAcceso } from "./betaGate";
@@ -1115,7 +1115,7 @@ export const guardarObjetivo = onCall({ secrets }, async (req) => {
   });
 
 /** 6) Enviar el plan restante (desde HOY) a Intervals.icu → Garmin.
- *  Borra los entrenos TrainIQ previos (evita duplicados/huérfanos) y reenvía. */
+ *  Borra los entrenos de Threshold previos (evita duplicados/huérfanos) y reenvía. */
 export const enviarAReloj = onCall({ secrets }, async (req) => {
   const uid = req.auth?.uid;
   if (!uid) throw new HttpsError("unauthenticated", "Requiere sesión");
@@ -1141,9 +1141,14 @@ export const enviarAReloj = onCall({ secrets }, async (req) => {
     .where("fecha", ">=", hoyStr).where("fecha", "<=", newest).get();
   if (snap.empty) throw new HttpsError("failed-precondition", "No hay sesiones para enviar");
 
-  // borrar los TrainIQ previos en el rango (idempotente)
+  // borrar los entrenos de Threshold previos en el rango (idempotente) — se
+  // incluye el prefijo legacy de TrainIQ para limpiar también los eventos
+  // viejos que quedaron con el external_id de antes del renombre.
   let borrados = 0;
-  try { borrados = await deleteTrainIQEvents(apiKey, athleteId, prefijoTrainIQ(uid), hoyStr, newest); } catch (e) { /* seguir */ }
+  try {
+    borrados = await deleteThresholdEvents(
+      apiKey, athleteId, [prefijoThreshold(uid), prefijoLegacyTrainIQ(uid)], hoyStr, newest);
+  } catch (e) { /* seguir */ }
 
   // empujar solo sesiones PENDIENTES (no reenviar ejecutadas ni saltadas)
   let enviados = 0;

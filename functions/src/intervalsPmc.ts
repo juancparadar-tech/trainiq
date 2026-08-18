@@ -1,11 +1,11 @@
 /**
- * TrainIQ — PMC desde Intervals.icu
+ * Threshold — PMC desde Intervals.icu
  * ============================================================================
  * DECISION DE ARQUITECTURA (validada con datos reales, jul 2026):
- * El PMC (CTL/ATL/TSB) NO lo calcula TrainIQ. Se LEE de Intervals.icu.
+ * El PMC (CTL/ATL/TSB) NO lo calcula Threshold. Se LEE de Intervals.icu.
  *
  * Por que: el PMC es el estandar de Banister que toda herramienta calcula igual;
- * no es la ciencia diferenciadora de TrainIQ (esa es ETP/CS, Evidence, Readiness).
+ * no es la ciencia diferenciadora de Threshold (esa es ETP/CS, Evidence, Readiness).
  * Intervals ya expone ctl/atl por dia via API, con su TSS propio y auditado, y
  * coincide con lo que ve el coach. Calcular un TRIMP propio producia otra escala
  * (Banister crudo dio 328 para un long run que Intervals valora en 132) y exigia

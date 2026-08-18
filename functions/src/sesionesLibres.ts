@@ -1,5 +1,5 @@
 /**
- * TrainIQ — Sesiones Libres (carreras huerfanas)
+ * Threshold — Sesiones Libres (carreras huerfanas)
  * ============================================================================
  * Una actividad de Strava que ninguna sesion del plan reclama se registra como
  * SESION LIBRE real en users/{uid}/sessions/: estado "ejecutada" + ejecucion,

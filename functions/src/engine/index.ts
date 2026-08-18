@@ -1,5 +1,5 @@
 /**
- * TrainIQ — Motor Determinista Fisiológico (V1)
+ * Threshold — Motor Determinista Fisiológico (V1)
  * PRINCIPIO #1: calcula fisiología con CIENCIA, no con IA. Fórmula tipada y verificable.
  */
 export interface PMCPoint { day: string; load: number; ctl: number; atl: number; tsb: number; }

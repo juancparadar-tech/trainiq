@@ -1,5 +1,5 @@
 /**
- * TrainIQ — Motor de Sesiones (Fase T)
+ * Threshold — Motor de Sesiones (Fase T)
  * ============================================================================
  * Las tres operaciones que dan vida a la línea de tiempo:
  *

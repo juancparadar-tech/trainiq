@@ -1,5 +1,5 @@
 /**
- * TrainIQ — Evidence Ledger
+ * Threshold — Evidence Ledger
  * ============================================================================
  * QUÉ ES
  * ----------------------------------------------------------------------------
@@ -12,7 +12,7 @@
  *   - El atleta entiende por qué cambió su umbral.
  *   - Puedes depurar el motor rápidamente cuando algo no cuadra.
  *   - Facilita validar el algoritmo frente a entrenadores y fisiólogos.
- *   - Hace TrainIQ completamente auditable — algo muy poco común en apps de
+ *   - Hace Threshold completamente auditable — algo muy poco común en apps de
  *     entrenamiento.
  *
  * ----------------------------------------------------------------------------

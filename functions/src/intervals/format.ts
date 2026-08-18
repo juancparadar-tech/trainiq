@@ -1,5 +1,5 @@
 /**
- * TrainIQ — Mapeo EntrenoDia → formato Intervals.icu
+ * Threshold — Mapeo EntrenoDia → formato Intervals.icu
  * ------------------------------------------------------------------
  * Traduce los BLOQUES estructurados del motor a la sintaxis de Intervals.icu
  * VALIDADA en el reloj (ver SINTAXIS_VALIDADA.md):
@@ -136,11 +136,21 @@ export function entrenoAIntervals(e: EntrenoDia, uid: string, fechaISO: string, 
     start_date_local: `${fechaISO}T06:00:00`,
     type: "Run",
     description,
-    external_id: `trainiq-${uid}-w${semanaIdx}-${e.dia}`,
+    external_id: `threshold-${uid}-w${semanaIdx}-${e.dia}`,
   };
 }
 
 /** Prefijo de external_id para encontrar/borrar todos los entrenos de un usuario. */
-export function prefijoTrainIQ(uid: string): string {
+export function prefijoThreshold(uid: string): string {
+  return `threshold-${uid}-`;
+}
+
+/**
+ * Prefijo histórico (antes de renombrar la app de TrainIQ a Threshold).
+ * Se mantiene solo para poder seguir borrando entrenos viejos que quedaron
+ * en Intervals.icu con el external_id antiguo — sin esto quedarían huérfanos
+ * y nunca se limpiarían.
+ */
+export function prefijoLegacyTrainIQ(uid: string): string {
   return `trainiq-${uid}-`;
 }

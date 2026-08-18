@@ -1,5 +1,5 @@
 /**
- * TrainIQ — Critical Speed (CS) y Estimated Threshold Pace (ETP)
+ * Threshold — Critical Speed (CS) y Estimated Threshold Pace (ETP)
  * ============================================================================
  * FUNDAMENTO CIENTÍFICO (validado con fisiólogo del deporte)
  * ----------------------------------------------------------------------------

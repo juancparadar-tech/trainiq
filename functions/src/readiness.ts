@@ -1,5 +1,5 @@
 /**
- * TrainIQ — Readiness (Disponibilidad)
+ * Threshold — Readiness (Disponibilidad)
  * ============================================================================
  * QUÉ MIDE — la definición correcta
  * ----------------------------------------------------------------------------
@@ -340,7 +340,7 @@ export function calcularReadiness(tsb: number, ctl: number): ReadinessResult {
   if (estado === "fatiga_alta") {
     advertencia = "Tu fatiga acumulada está alta (riesgo de sobreentrenamiento). " +
       "Considera descansar más días o consultar a tu entrenador. " +
-      "TrainIQ no reemplaza a un médico ni a un entrenador humano.";
+      "Threshold no reemplaza a un médico ni a un entrenador humano.";
   } else if (estado === "muy_fresco") {
     advertencia = "Llevas tiempo con poca carga. Esto suele indicar pérdida de forma " +
       "por descanso prolongado, no disponibilidad superior. Retoma progresivamente.";

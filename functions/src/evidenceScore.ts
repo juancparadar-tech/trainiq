@@ -1,7 +1,7 @@
 /**
- * TrainIQ — Evidence Score (scores continuos)
+ * Threshold — Evidence Score (scores continuos)
  * ============================================================================
- * FILOSOFÍA (del fisiólogo, adoptada para todo TrainIQ):
+ * FILOSOFÍA (del fisiólogo, adoptada para todo Threshold):
  *
  *   "La fisiología define la ESTRUCTURA del modelo.
  *    Los datos reales calibran los PARÁMETROS."

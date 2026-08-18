@@ -1,5 +1,5 @@
 /**
- * TrainIQ — Estado de conexiones del usuario.
+ * Threshold — Estado de conexiones del usuario.
  * ------------------------------------------------------------------
  * Función liviana que le dice al frontend qué integraciones tiene conectadas
  * el usuario (Strava, Intervals.icu), para mostrar el estado correcto en la

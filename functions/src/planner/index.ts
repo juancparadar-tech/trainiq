@@ -1,5 +1,5 @@
 /**
- * TrainIQ — Generador de Plan Determinista (Fase B)
+ * Threshold — Generador de Plan Determinista (Fase B)
  * Reglas v2 validadas: momento de entrenamiento (pico vs actual),
  * curva de volumen ondulante (3:1), rotación de estímulos, zonas desde FC real.
  * El motor CALCULA la estructura; la IA (Fase C) solo explicará.

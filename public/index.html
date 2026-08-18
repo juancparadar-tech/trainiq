@@ -1960,8 +1960,8 @@ function prefiereRedirect(){
  *   3. Volvimos a popup -> bloqueado otra vez. Y en la PWA instalada, sin barra
  *      de navegación, el atleta quedaba atrapado.
  *
- * La causa raíz de LOS DOS síntomas era el authDomain: Firebase usaba
- * `trainiqia.firebaseapp.com` mientras la app vive en `trainiqia.web.app`.
+ * La causa raíz de LOS DOS síntomas era el authDomain: Firebase usaba el
+ * dominio `*.firebaseapp.com` por defecto mientras la app vive en `*.web.app`.
  * Safari los trata como cross-site y particiona el sessionStorage.
  *
  * Con el authDomain apuntando al mismo dominio, ambos métodos funcionan. Usamos

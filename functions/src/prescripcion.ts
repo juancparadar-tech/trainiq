@@ -1,8 +1,8 @@
 /**
- * TrainIQ — Prescripción por Intensidad Relativa y Precisión del ritmo
+ * Threshold — Prescripción por Intensidad Relativa y Precisión del ritmo
  * ============================================================================
  * FILOSOFÍA (coach, jul 2026): el ritmo es una PREDICCIÓN, no una orden.
- * "TrainIQ admite explícitamente cuándo no sabe." En vez de un pace fijo falso,
+ * "Threshold admite explícitamente cuándo no sabe." En vez de un pace fijo falso,
  * el motor da un RANGO cuyo ancho refleja cuánto conoce (Prediction Quality), y
  * degrada la prioridad del pace cuando la precisión es baja: el atleta persigue
  * una respuesta fisiológica (RPE/FC), no un número.

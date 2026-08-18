@@ -1,5 +1,5 @@
 /**
- * TrainIQ — Orquestador de la Fase T (para index.ts)
+ * Threshold — Orquestador de la Fase T (para index.ts)
  * ============================================================================
  * Reúne el motor de sesiones y lo conecta con Firestore y Strava. Expone dos
  * operaciones que index.ts invoca desde las Cloud Functions:

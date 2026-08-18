@@ -1,5 +1,5 @@
 /**
- * TrainIQ — Incertidumbre del ETP
+ * Threshold — Incertidumbre del ETP
  * ============================================================================
  * LA DISTINCIÓN QUE ESTO RESUELVE
  * ----------------------------------------------------------------------------
