@@ -315,6 +315,16 @@ p.sub{font-size:14px;color:var(--muted);margin-bottom:24px}
 .momento-pill{background:var(--accent-dim);color:var(--accent-ink);border-radius:12px;padding:14px;margin-bottom:20px;text-align:center}
 .momento-lbl{font-size:16px;font-weight:700;margin-bottom:3px;color:var(--text)}
 .momento-note{font-size:12px;color:var(--muted);line-height:1.4}
+/* Estado vacío con icono: antes era una .momento-pill compartida con el
+   banner de "momento del plan" -- misma pastilla verde para "aquí no hay
+   nada todavía" que para un dato en vivo. Componente propio, reservado para
+   "todavía no hay X": un icono grande relacionado con lo que falta, un
+   título corto y el texto explicativo que ya existía. */
+.empty-state{display:flex;flex-direction:column;align-items:center;text-align:center;padding:32px 20px 28px;margin-bottom:20px}
+.empty-state .es-ic{width:56px;height:56px;border-radius:50%;background:var(--surface2);border:1px solid var(--line);color:var(--faint);display:flex;align-items:center;justify-content:center;margin-bottom:16px;flex-shrink:0}
+.empty-state .es-ic svg{width:24px;height:24px}
+.empty-state .es-t{font-family:'Space Grotesk',sans-serif;font-size:15.5px;font-weight:700;letter-spacing:-.3px;margin-bottom:6px;color:var(--text)}
+.empty-state .es-d{font-size:12.5px;color:var(--muted);line-height:1.5;max-width:280px}
 
 
 /* --- Detalle de entreno (bottom sheet) --- */
@@ -1631,7 +1641,11 @@ body:has(.sheet-overlay.open) .tabbar{display:none !important}
       <p style="font-size:13px;color:var(--muted);margin-top:12px">Leyendo tu carga…</p>
     </div>
     <div id="fit-empty" style="display:none">
-      <div class="momento-pill"><div class="momento-note">Todavía no hay suficientes días para dibujar tu evolución. Con una semana de carreras registradas aparece aquí.</div></div>
+      <div class="empty-state">
+        <div class="es-ic"><svg viewBox="0 0 24 24" fill="none"><path d="M3 17l6-6 4 4 8-8M21 7v6h-6" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></svg></div>
+        <div class="es-t">Aún no hay evolución que mostrar</div>
+        <div class="es-d">Todavía no hay suficientes días para dibujar tu curva. Con una semana de carreras registradas aparece aquí.</div>
+      </div>
     </div>
     <div id="fit-results"></div>
     <div id="fit-zonas"></div>
@@ -1645,7 +1659,11 @@ body:has(.sheet-overlay.open) .tabbar{display:none !important}
       <p style="font-size:13px;color:var(--muted);margin-top:12px">Comparando con tus carreras…</p>
     </div>
     <div id="cmp-empty" style="display:none">
-      <div class="momento-pill"><div class="momento-note">Todavía no hay entrenos pasados para comparar. Cuando corras los primeros días de tu plan, acá verás cómo te fue.</div></div>
+      <div class="empty-state">
+        <div class="es-ic"><svg viewBox="0 0 24 24" fill="none"><rect x="3.5" y="4.5" width="17" height="16" rx="2" stroke="currentColor" stroke-width="2"/><path d="M3.5 9h17M8 2.5v4M16 2.5v4M8.5 14.5l2 2 4.5-4.5" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></svg></div>
+        <div class="es-t">Aún no hay nada que comparar</div>
+        <div class="es-d">Todavía no hay entrenos pasados para comparar. Cuando corras los primeros días de tu plan, acá verás cómo te fue.</div>
+      </div>
     </div>
     <div id="cmp-results"></div>
     <button class="btn btn-ghost" onclick="navTo('historial')" style="margin-bottom:10px">Ver todo mi historial</button>
@@ -1662,7 +1680,11 @@ body:has(.sheet-overlay.open) .tabbar{display:none !important}
       <p style="font-size:13px;color:var(--muted);margin-top:12px">Reuniendo tus carreras…</p>
     </div>
     <div id="hist-empty" style="display:none">
-      <div class="momento-pill"><div class="momento-note">Todavía no hay carreras registradas. En cuanto corras, aparecerán acá.</div></div>
+      <div class="empty-state">
+        <div class="es-ic"><svg viewBox="0 0 24 24" fill="none"><path d="M4 19V5M4 19h16M8 15l3.5-4 3 2L20 7" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></svg></div>
+        <div class="es-t">Aún no hay carreras registradas</div>
+        <div class="es-d">En cuanto corras, tu historial completo va a ir apareciendo acá.</div>
+      </div>
     </div>
     <div id="hist-results"></div>
   </div>
