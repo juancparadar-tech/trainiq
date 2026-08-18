@@ -1416,7 +1416,12 @@ body:has(.sheet-overlay.open) .tabbar{display:none !important}
       <button class="btn btn-primary" id="btn-update-plan" onclick="actualizarPlan()">Actualizar mi plan</button>
       <div id="se-modal" style="display:none;margin-top:14px;padding:14px;border:1px solid var(--line);border-radius:14px">
         <b style="color:var(--text)">Programar una sesión extra</b>
-        <p style="font-size:13px;color:var(--muted);margin:6px 0 10px">El motor elige del catálogo la que más aporta a tu objetivo y cabe en tu tiempo.</p>
+        <p style="font-size:13px;color:var(--muted);margin:6px 0 10px" id="se-explica">El motor elige del catálogo la que más aporta a tu objetivo y cabe en tu tiempo.</p>
+        <div style="font-size:12px;color:var(--muted);margin-bottom:4px">¿Qué deporte?</div>
+        <div style="display:flex;gap:6px;margin-bottom:12px;flex-wrap:wrap">
+          <button class="btn se-dep-btn" data-dep="running" onclick="seSetDeporte('running')" style="border:1px solid var(--line)">Running</button>
+          <button class="btn se-dep-btn" data-dep="natacion" onclick="seSetDeporte('natacion')" style="border:1px solid var(--line)">Natación</button>
+        </div>
         <div style="font-size:12px;color:var(--muted);margin-bottom:4px">¿Qué día?</div>
         <div style="display:flex;gap:6px;margin-bottom:10px;flex-wrap:wrap">
           <button class="btn" id="se-dia-manana" onclick="seSetDia('manana')" style="border:1px solid var(--line)">Mañana</button>
@@ -7156,12 +7161,12 @@ onAuthStateChanged(auth, async (user) => {
 });
 
 /* ===== Sesión extra ===== */
-let seDia = 'manana', seMin = 45;
+let seDia = 'manana', seMin = 45, seDeporte = 'running';
 window.abrirSesionExtra = function(){
   const m = document.getElementById('se-modal');
   const abierto = m.style.display !== 'none';
   m.style.display = abierto ? 'none' : 'block';
-  if(!abierto){ seDia='manana'; seMin=45;
+  if(!abierto){ seDia='manana'; seMin=45; seDeporte='running';
     const f=document.getElementById('se-fecha'); if(f) f.value='';
     const mi=document.getElementById('se-min'); if(mi) mi.value='';
     document.getElementById('se-resultado').innerHTML='';
@@ -7170,12 +7175,23 @@ window.abrirSesionExtra = function(){
 };
 window.seSetDia = function(k){ seDia = k; seMarcarChips(); };
 window.seSetMin = function(n){ seMin = n; const mi=document.getElementById('se-min'); if(mi) mi.value=''; seMarcarChips(); };
+window.seSetDeporte = function(dep){
+  seDeporte = dep;
+  const ex = document.getElementById('se-explica');
+  if(ex) ex.textContent = (dep==='natacion')
+    ? 'El motor arma una sesión de natación corta según cómo vengas: base aeróbica o recuperación, con ritmos por 100m desde tu umbral de Intervals.icu.'
+    : 'El motor elige del catálogo la que más aporta a tu objetivo y cabe en tu tiempo.';
+  seMarcarChips();
+};
 function seMarcarChips(){
   const man=document.getElementById('se-dia-manana');
   if(man) man.style.outline = (seDia==='manana')?'2px solid var(--accent,#B8FF2E)':'none';
   document.querySelectorAll('.se-min-btn').forEach(function(b){
     const activo = parseInt(b.getAttribute('data-min'))===seMin;
     b.style.outline = activo ? '2px solid var(--accent,#B8FF2E)' : 'none';
+  });
+  document.querySelectorAll('.se-dep-btn').forEach(function(b){
+    b.style.outline = (b.getAttribute('data-dep')===seDeporte) ? '2px solid var(--accent,#B8FF2E)' : 'none';
   });
 }
 window.buscarSesionExtra = async function(){
@@ -7190,9 +7206,13 @@ window.buscarSesionExtra = async function(){
   btn.disabled = true; btn.textContent = 'Buscando…'; out.innerHTML = '';
   try{
     const fn = httpsCallable(functions,'sesionExtraCallable');
-    const r = await fn({ fechaObjetivo: fecha, minutosDisponibles: min });
+    const r = await fn({ fechaObjetivo: fecha, minutosDisponibles: min, deporte: seDeporte });
     window._sesionExtraActual = { data: r.data, fecha: fecha };
-    out.innerHTML = renderSesionExtra(r.data);
+    let html = renderSesionExtra(r.data);
+    if(r.data && r.data.ok){
+      html += '<button onclick="agendarSesionExtraUI()" style="width:100%;margin-top:10px;padding:12px;border:none;border-radius:10px;background:var(--accent,#B8FF2E);color:#000;font-weight:600;cursor:pointer">Agendar este día</button>';
+    }
+    out.innerHTML = html;
   }catch(e){
     out.innerHTML = '<div style="color:#e66;font-size:13px">No se pudo generar: '+mensajeError(e)+'</div>';
   }
@@ -7200,26 +7220,35 @@ window.buscarSesionExtra = async function(){
 };
 function renderSesionExtra(d){
   if(!d || !d.ok) return '<div style="color:var(--muted);font-size:13px">'+((d&&d.motivo)||'Sin resultado')+'</div>';
+  const esNat = d.deporte === 'natacion';
   const pasos = d.eleccion.pasos.map(function(p){
+    const tipo = p.tipo==='calentamiento'?'calent.':p.tipo==='enfriamiento'?'enfr.':'';
+    if(esNat){
+      const rep = p.reps ? (p.reps+' × ') : '';
+      const rec = p.recuperacionSeg ? (' desc '+p.recuperacionSeg+'s') : '';
+      const rit = (p.paceMinSeg100m!=null) ? (' · '+fmtPace100(p.paceMinSeg100m)+'–'+fmtPace100(p.paceMaxSeg100m)+'/100m') : '';
+      return '<div style="display:flex;justify-content:space-between;padding:3px 0;font-size:14px"><span>'+rep+p.distM+'m'+rec+rit+'</span><span style="color:var(--muted);font-size:12px">'+tipo+'</span></div>';
+    }
     const rep = p.reps ? (p.reps+' × ') : '';
     const rec = p.recuperacionMin ? (' rec '+p.recuperacionMin+'′') : '';
-    const tipo = p.tipo==='calentamiento'?'calent.':p.tipo==='enfriamiento'?'enfr.':'';
     return '<div style="display:flex;justify-content:space-between;padding:3px 0;font-size:14px"><span>'+rep+p.min+'′ Z'+p.zona+rec+'</span><span style="color:var(--muted);font-size:12px">'+tipo+'</span></div>';
   }).join('');
   const carga = (d.impactoCargaPct!=null)
     ? '<div style="font-size:12px;color:var(--muted);margin-top:8px">Carga: +'+d.cargaExtra+' · añade ~'+d.impactoCargaPct+'% a tu semana</div>' : '';
   const aviso = d.advertencia
     ? '<div style="font-size:12px;color:#d90;margin-top:6px">⚠️ '+d.advertencia+'</div>' : '';
+  const nombre = esNat ? d.eleccion.nombre : d.eleccion.plantilla.nombre;
+  const intencion = esNat ? d.eleccion.intencion : (d.eleccion.plantilla.intencion||'');
+  const dist = (esNat && d.eleccion.distTotalM) ? ' · '+d.eleccion.distTotalM+'m' : '';
   return ''+
     '<div style="padding:12px;border:1px solid var(--line);border-radius:12px">'+
       '<div style="font-size:11px;color:var(--accent,#B8FF2E);text-transform:uppercase;letter-spacing:.5px">'+d.eje+'</div>'+
-      '<b style="color:var(--text);font-size:16px">'+d.eleccion.plantilla.nombre+'</b>'+
-      '<span style="color:var(--muted)"> · '+d.eleccion.minTotales+' min</span>'+
-      '<p style="font-size:13px;color:var(--muted);margin:6px 0">'+(d.eleccion.plantilla.intencion||'')+'</p>'+
+      '<b style="color:var(--text);font-size:16px">'+nombre+'</b>'+
+      '<span style="color:var(--muted)"> · '+d.eleccion.minTotales+' min'+dist+'</span>'+
+      '<p style="font-size:13px;color:var(--muted);margin:6px 0">'+intencion+'</p>'+
       '<div style="margin:8px 0">'+pasos+'</div>'+
       '<div style="font-size:13px;color:var(--text);margin-top:8px">'+d.porque+'</div>'+
       carga+aviso+
-      ''+
     '</div>';
 }
 window.agendarSesionExtraUI = async function(){
@@ -7230,9 +7259,12 @@ window.agendarSesionExtraUI = async function(){
   btns.forEach(function(b){ b.disabled = true; });
   try{
     const fn = httpsCallable(functions,'agendarSesionExtra');
-    const r = await fn({ fecha: cur.fecha, eje: cur.data.eje, eleccion: cur.data.eleccion });
+    const esNat = cur.data.deporte === 'natacion';
+    const r = await fn({ fecha: cur.fecha, eje: cur.data.eje, eleccion: cur.data.eleccion, deporte: cur.data.deporte||'running' });
+    const nota = esNat ? 'Aparecerá en tu semana. Aún no se envía al reloj — hazla desde la app.'
+      : 'Aparecerá en tu semana. Usa "Enviar a mi reloj" para mandarla a Garmin.';
     out.innerHTML = '<div style="padding:14px;border:1px solid var(--accent,#B8FF2E);border-radius:12px;color:var(--text)">'+
-      '✓ Agendada para el '+r.data.fecha+'. Aparecerá en tu semana. Usa "Enviar a mi reloj" para mandarla a Garmin.'+
+      '✓ Agendada para el '+r.data.fecha+'. '+nota+
       '</div>';
     if(typeof loadPlan==='function') setTimeout(loadPlan, 500);
   }catch(e){
@@ -7243,6 +7275,12 @@ window.agendarSesionExtraUI = async function(){
     btns.forEach(function(b){ b.disabled = false; });
   }
 };
+/** mm:ss para un ritmo en segundos por 100m. */
+function fmtPace100(seg){
+  if(seg==null) return '';
+  const m = Math.floor(seg/60), s = Math.round(seg%60);
+  return m+':'+String(s).padStart(2,'0');
+}
 
 
 /* ===== Calendario (mover entrenos) ===== */
@@ -7362,6 +7400,11 @@ window.calNuevaSesion = function(fecha){
   h += '<b style="color:var(--text);font-size:17px">Sesion extra</b>';
   h += '<button onclick="calNuevaCerrar()" style="background:none;border:none;font-size:22px;color:var(--text);cursor:pointer">&times;</button></div>';
   h += '<div style="font-size:13px;color:var(--muted);margin-bottom:12px">Para el '+fLeg+'. El motor elige la que mas aporta a tu objetivo.</div>';
+  h += '<div style="font-size:12px;color:var(--muted);margin-bottom:6px">Que deporte?</div>';
+  h += '<div style="display:flex;gap:6px;margin-bottom:12px">';
+  h += '<button class="cn-dep" data-d="running" onclick="calNuevaDeporte(\'running\')" style="flex:1;padding:10px;border:1px solid var(--line);border-radius:10px;background:transparent;color:var(--text);cursor:pointer">Running</button>';
+  h += '<button class="cn-dep" data-d="natacion" onclick="calNuevaDeporte(\'natacion\')" style="flex:1;padding:10px;border:1px solid var(--line);border-radius:10px;background:transparent;color:var(--text);cursor:pointer">Natacion</button>';
+  h += '</div>';
   h += '<div style="font-size:12px;color:var(--muted);margin-bottom:6px">Cuantos minutos tienes?</div>';
   h += '<div style="display:flex;gap:6px;margin-bottom:12px">';
   h += '<button class="cn-min" data-m="30" onclick="calNuevaMin(30)" style="flex:1;padding:10px;border:1px solid var(--line);border-radius:10px;background:transparent;color:var(--text);cursor:pointer">30</button>';
@@ -7372,8 +7415,15 @@ window.calNuevaSesion = function(fecha){
   h += '<div id="cn-res" style="margin-top:12px"></div>';
   box.innerHTML = h;
   document.body.appendChild(box);
-  window._cnMin = 45; window._cnFecha = fecha;
+  window._cnMin = 45; window._cnFecha = fecha; window._cnDeporte = 'running';
   calNuevaMin(45);
+  calNuevaDeporte('running');
+};
+window.calNuevaDeporte = function(dep){
+  window._cnDeporte = dep;
+  document.querySelectorAll('.cn-dep').forEach(function(b){
+    b.style.outline = (b.getAttribute('data-d')===dep) ? '2px solid var(--accent,#B8FF2E)' : 'none';
+  });
 };
 window.calNuevaCerrar = function(){ const b=document.getElementById('cal-nueva'); if(b) b.remove(); };
 window.calNuevaMin = function(n){
@@ -7389,7 +7439,7 @@ window.calNuevaBuscar = async function(){
   btn.disabled = true; btn.textContent = 'Buscando...';
   try{
     const fn = httpsCallable(functions,'sesionExtraCallable');
-    const r = await fn({ fechaObjetivo: fecha, minutosDisponibles: window._cnMin });
+    const r = await fn({ fechaObjetivo: fecha, minutosDisponibles: window._cnMin, deporte: window._cnDeporte||'running' });
     window._sesionExtraActual = { data: r.data, fecha: fecha };
     let out = renderSesionExtra(r.data);
     if(r.data && r.data.ok){
@@ -7406,7 +7456,7 @@ window.calNuevaAgendar = async function(){
   if(!cur || !cur.data || !cur.data.ok) return;
   try{
     const fn = httpsCallable(functions,'agendarSesionExtra');
-    await fn({ fecha: cur.fecha, eje: cur.data.eje, eleccion: cur.data.eleccion });
+    await fn({ fecha: cur.fecha, eje: cur.data.eje, eleccion: cur.data.eleccion, deporte: cur.data.deporte||'running' });
     calNuevaCerrar();
     await calRecargar();
   }catch(e){

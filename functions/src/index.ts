@@ -1153,8 +1153,14 @@ export const enviarAReloj = onCall({ secrets }, async (req) => {
   // empujar solo sesiones PENDIENTES (no reenviar ejecutadas ni saltadas)
   let enviados = 0;
   const sesiones = snap.docs.map((d: FirebaseFirestore.QueryDocumentSnapshot) => d.data() as Sesion).sort((a: Sesion, b: Sesion) => a.fecha.localeCompare(b.fecha));
+  let omitidosNatacion = 0;
   for (const s of sesiones) {
     if (s.prescripcion.familia === "descanso") continue;
+    // Natación todavía no tiene su Workout Compiler (entrenoAIntervals solo
+    // sabe generar sintaxis de running: pace en /km, tipo "Run"). Enviarla
+    // igual produciría un entreno sin sentido en el reloj. Se omite adrede
+    // hasta que exista el mapeo propio para Swim.
+    if ((s.prescripcion as any).deporte === "natacion") { omitidosNatacion++; continue; }
     // Al pedir una fecha concreta el atleta sabe lo que hace (p. ej. la cambio
     // a mano en el reloj), asi que ahi si se permite reenviar.
     if (!soloFecha && (s.estado === "ejecutada" || s.estado === "saltada")) continue;
@@ -1168,7 +1174,7 @@ export const enviarAReloj = onCall({ secrets }, async (req) => {
     await pushEvent(apiKey, athleteId, entrenoAIntervals(d, uid, s.fecha, s.semanaIdx));
     enviados++;
   }
-  return { ok: true, enviados, borrados };
+  return { ok: true, enviados, borrados, omitidosNatacion };
 });
 
 /** 7) PASO 5 — Revisar desvío: corre el comparador y decide si SUGERIR ajuste. */
@@ -1616,12 +1622,23 @@ export const sesionExtraCallable = onCall({ secrets }, async (req) => {
   await assertBeta(uid);
   const fechaObjetivo = String(req.data?.fechaObjetivo || "");
   const minutosDisponibles = Number(req.data?.minutosDisponibles || 0);
+  const deporte = req.data?.deporte === "natacion" ? "natacion" as const : "running" as const;
   if (!fechaObjetivo) throw new HttpsError("invalid-argument", "Falta la fecha objetivo");
   if (!minutosDisponibles || minutosDisponibles < 1) {
     throw new HttpsError("invalid-argument", "Faltan los minutos disponibles");
   }
   const { sesionExtra } = await import("./sesionExtra");
-  return await sesionExtra({ uid, fechaObjetivo, minutosDisponibles });
+
+  let umbralNatacionSeg100m: number | null = null;
+  if (deporte === "natacion") {
+    const iSnap = await db.doc(`users/${uid}/connections/intervals`).get();
+    if (iSnap.exists) {
+      const iCred = JSON.parse(decrypt(iSnap.data()!.enc as string)) as { apiKey: string; athleteId: string };
+      const { umbralNatacionIntervals } = await import("./intervalsPmc");
+      umbralNatacionSeg100m = await umbralNatacionIntervals(iCred);
+    }
+  }
+  return await sesionExtra({ uid, fechaObjetivo, minutosDisponibles, deporte, umbralNatacionSeg100m });
 });
 
 /** Agenda una sesión extra: la escribe en sessions/{fecha} con el formato del
@@ -1634,6 +1651,7 @@ export const agendarSesionExtra = onCall({ secrets }, async (req) => {
   const fecha = String(req.data?.fecha || "");
   const eje = String(req.data?.eje || "base");
   const eleccion = req.data?.eleccion;
+  const deporte = req.data?.deporte === "natacion" ? "natacion" as const : "running" as const;
   if (!fecha || !eleccion || !eleccion.pasos) {
     throw new HttpsError("invalid-argument", "Faltan datos de la sesión");
   }
@@ -1643,6 +1661,67 @@ export const agendarSesionExtra = onCall({ secrets }, async (req) => {
   if (existe.exists) {
     throw new HttpsError("already-exists", "Ya tienes una sesión ese día. Elige otro día para la extra.");
   }
+
+  // ---- Natación: estructura y unidades propias (metros, pace/100m), no pasa
+  // por la tabla RITMO_ZONA de running (ver natacion.ts). No se envía al
+  // reloj todavía: entrenoAIntervals solo sabe exportar running (Workout
+  // Compiler pendiente de extender a Swim). ----
+  if (deporte === "natacion") {
+    const txtNat = (tipo: string) => {
+      const ps = eleccion.pasos.filter((p: any) => p.tipo === tipo);
+      if (!ps.length) return "";
+      return ps.map((p: any) => {
+        const rep = p.reps && p.reps > 1 ? `${p.reps} × ` : "";
+        const rec = p.recuperacionSeg ? ` (desc. ${p.recuperacionSeg}s)` : "";
+        return `${rep}${p.distM}m${rec}`;
+      }).join(", ");
+    };
+    const lunFechaN = lunesDeFecha(fecha);
+    const domFechaN = new Date(new Date(lunFechaN + "T12:00:00Z").getTime() + 6 * 86400000).toISOString().slice(0, 10);
+    let semanaIdxN: number | null = null;
+    let semanaPlanN: number | null = null;
+    const vecinasN = await db.collection(`users/${uid}/sessions`)
+      .where("fecha", ">=", lunFechaN).where("fecha", "<=", domFechaN).get();
+    for (const d of vecinasN.docs) {
+      const v = d.data() as any;
+      if (v.semanaIdx !== undefined && v.semanaIdx !== null) {
+        semanaIdxN = v.semanaIdx; semanaPlanN = v.semanaPlan ?? null; break;
+      }
+    }
+    const sesionNat = {
+      fecha, motor: "v3", estado: "pendiente" as const, origen: "extra" as const,
+      ...(semanaIdxN !== null ? { semanaIdx: semanaIdxN, semanaPlan: semanaPlanN } : {}),
+      eje: "natacion", esExtra: true,
+      prescripcion: {
+        deporte: "natacion",
+        titulo: eleccion.nombre || "Natación",
+        nombre: eleccion.nombre || "Natación",
+        familia: "natacion",
+        duracionMin: eleccion.minTotales,
+        distTotalM: eleccion.distTotalM,
+        bloques: eleccion.pasos.map((p: any) => ({
+          reps: p.reps || 1,
+          pasos: [{
+            tipo: p.tipo, distM: p.distM,
+            paceMinSeg100m: p.paceMinSeg100m, paceMaxSeg100m: p.paceMaxSeg100m,
+            zona: p.zona, recuperacionSeg: p.recuperacionSeg || 0, nota: p.nota || null,
+          }],
+        })),
+        estructura: {
+          pasos: eleccion.pasos,
+          calentamiento: txtNat("calentamiento"),
+          ejecucion: txtNat("principal"),
+          enfriamiento: txtNat("enfriamiento"),
+        },
+        pasos: eleccion.pasos,
+      },
+      explicacion: `Sesión extra: ${eleccion.intencion || "complementa tu plan"}.`,
+      at: Date.now(),
+    };
+    await ref.set(sesionNat, { merge: true });
+    return { ok: true, fecha, titulo: sesionNat.prescripcion.titulo };
+  }
+
   // Ritmos por zona desde el ETP del atleta (misma tabla que el motor).
   const planCur = (await db.doc(`users/${uid}/plan/current`).get()).data() || {};
   const umbralSeg = Number(planCur.umbralSegPorKm) || 0;

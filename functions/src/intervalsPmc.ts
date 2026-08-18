@@ -164,3 +164,43 @@ export async function umbralCarreraIntervals(
   // m/s -> s/km:  1000 m / (mps m/s) = s por km
   return Math.round(1000 / mps);
 }
+
+/**
+ * Umbral de natación (CSS, Critical Swim Speed) que Intervals.icu guarda para
+ * el atleta. Misma fuente única que el umbral de carrera: no se inventa, se
+ * lee. Si el atleta no lo tiene configurado en Intervals (Settings → Swim),
+ * devuelve null — y el llamador debe decírselo así, no asumir un valor.
+ *
+ * @returns umbral en s/100m, o null si Intervals no tiene un umbral de swim.
+ */
+export async function umbralNatacionIntervals(
+  cred: IntervalsCred,
+  fetchFn: typeof fetch = fetch,
+): Promise<number | null> {
+  if (!cred?.apiKey || !cred?.athleteId) return null;
+
+  const auth = Buffer.from("API_KEY:" + cred.apiKey).toString("base64");
+  const url = "https://intervals.icu/api/v1/athlete/" + cred.athleteId;
+
+  let resp: Response;
+  try {
+    resp = await fetchFn(url, { headers: { Authorization: "Basic " + auth } });
+  } catch {
+    return null;
+  }
+  if (!resp.ok) return null;
+
+  let data: any;
+  try { data = await resp.json(); } catch { return null; }
+
+  const settings = Array.isArray(data?.sportSettings) ? data.sportSettings : [];
+  const swim = settings.find((ss: any) =>
+    Array.isArray(ss?.types) && (ss.types.includes("Swim") || ss.types.includes("OpenWaterSwim")));
+  if (!swim) return null;
+
+  const mps = swim.threshold_pace; // metros/segundo, igual que en Run
+  if (typeof mps !== "number" || mps <= 0) return null;
+
+  // m/s -> s/100m: 100 m / (mps m/s) = s por 100m
+  return Math.round(100 / mps);
+}
