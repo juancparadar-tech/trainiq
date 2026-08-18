@@ -378,6 +378,9 @@ body:has(.sheet-overlay.open) .tabbar{display:none !important}
 
 /* --- Comparador --- */
 .cmp-card{border:1px solid var(--line);border-radius:14px;padding:14px;margin-bottom:10px}
+.cmp-card.tappable{cursor:pointer;transition:background .12s,border-color .12s}
+.cmp-card.tappable:active{background:var(--surface2)}
+.cmp-card-chev{color:var(--faint);flex-shrink:0;margin-left:6px}
 .cmp-head{display:flex;justify-content:space-between;align-items:center;margin-bottom:8px}
 .cmp-title{font-size:14px;font-weight:800}
 .cmp-date{font-size:11px;color:var(--muted)}
@@ -5343,15 +5346,23 @@ window.openActividad = function(it){
 
   if(it.distribZonas) html += zonasEjecutadasHTML({ distribZonas: it.distribZonas }, e.movingTimeS);
 
-  html += '<button class="sh-share" onclick="compartirActividad(' + JSON.stringify({
-    nombre: it.nombre, fecha: it.fecha, movingTimeS: e.movingTimeS,
-    distanciaM: e.distanciaM, fcMedia: e.fcMedia, desnivelM: e.desnivelM,
-  }).replace(/"/g, '&quot;') + ')">'
+  html += '<button class="sh-share" id="sh-share-actividad">'
     + '<svg width="16" height="16" viewBox="0 0 24 24" fill="none"><path d="M12 3v13M12 3l-4 4M12 3l4 4" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/><path d="M4 15v4a2 2 0 002 2h12a2 2 0 002-2v-4" stroke="currentColor" stroke-width="2" stroke-linecap="round"/></svg>'
     + 'Compartir esta carrera</button>';
 
   content.innerHTML = html;
   sheet.classList.add('open');
+  // Con listener (no onclick inline con JSON en el atributo) para poder
+  // ramificar por tipo: antes SIEMPRE llamaba a compartirActividad(), así
+  // que compartir una actividad cruzada (fuerza/natación/bici) desde aquí
+  // abría la plantilla de carrera en vez de la suya.
+  const btnShare = document.getElementById('sh-share-actividad');
+  if(btnShare) btnShare.addEventListener('click', function(){
+    if(it.cruzado){ compartirCruzado(it); return; }
+    compartirActividad({ nombre: it.nombre, fecha: it.fecha,
+      movingTimeS: e.movingTimeS, distanciaM: e.distanciaM,
+      fcMedia: e.fcMedia, desnivelM: e.desnivelM });
+  });
 };
 
 window.loadComparison = async ()=>{
@@ -5392,56 +5403,51 @@ window.loadComparison = async ()=>{
     const GRADO_COLOR = { completo:'var(--good)', excedido:'var(--accent-ink)',
                           parcial:'var(--warn)', diferente:'var(--warn)', no_ejecutado:'var(--faint)' };
 
+    // Tarjeta-resumen, tocable: el detalle completo (gráficas, parciales,
+    // zonas, evidencia, compartir) vive en openSesion(), que ya lo tiene
+    // todo -- repetirlo aquí duplicaba la misma información dos veces y
+    // dejaba la lista larguísima de bajar. Aquí solo lo justo para decidir
+    // si vale la pena entrar: qué fue, cuándo, cómo salió, en un vistazo.
     for(const s of sesiones){
       const d = s.prescripcion, a = s.analisis, e = s.ejecucion;
       const card = document.createElement('div');
-      card.className = 'cmp-card';
+      card.className = 'cmp-card tappable';
+      card.setAttribute('role','button');
+      card.setAttribute('tabindex','0');
 
       let etiqueta, color;
       if(s.estado === 'ejecutada' && a){ etiqueta = GRADO_LBL[a.grado] || a.grado; color = GRADO_COLOR[a.grado] || 'var(--muted)'; }
       else if(s.estado === 'saltada'){ etiqueta = 'Sin correr'; color = 'var(--faint)'; }
       else { etiqueta = 'Pendiente'; color = 'var(--muted)'; }
 
-      let html = `
+      let resumen;
+      if(s.estado === 'ejecutada' && e){
+        resumen = `<div class="cmp-metrics">
+            <span><b>${Math.round(e.movingTimeS/60)}′</b></span>
+            <span><b>${(e.distanciaM/1000).toFixed(1)}</b> km</span>
+            <span><b>${fmtPaceSeg(e.paceMedioSegKm)}</b></span>
+            ${e.fcMedia?`<span><b>${e.fcMedia}</b> ppm</span>`:''}
+          </div>`;
+      } else if(s.estado === 'saltada'){
+        resumen = `<div class="cmp-expl">No apareció ninguna actividad en las 48 horas siguientes.</div>`;
+      } else {
+        resumen = `<div class="cmp-expl">${(d.estructura && d.estructura.ejecucion) || ''}</div>`;
+      }
+
+      card.innerHTML = `
         <div class="cmp-head">
           <div>
             <div class="cmp-title">${limpiaTitulo(d.titulo)}</div>
             <div class="cmp-date">${fechaLarga(s.fecha)}</div>
           </div>
-          <span class="cmp-grado" style="color:${color}">${etiqueta}</span>
-        </div>`;
-
-      if(s.estado === 'ejecutada' && e){
-        html += `
-          <div class="cmp-metrics">
-            <span><b>${Math.round(e.movingTimeS/60)}′</b> de ${d.duracionMin}′</span>
-            <span><b>${(e.distanciaM/1000).toFixed(1)}</b> km</span>
-            <span><b>${fmtPaceSeg(e.paceMedioSegKm)}</b>/km</span>
-            ${e.fcMedia?`<span><b>${e.fcMedia}</b> ppm</span>`:''}
-          </div>`;
-        if(a){
-          html += `<div class="cmp-expl">${a.explicacion}</div>`;
-          const chips = [];
-          if(a.evidenceScore != null) chips.push(`<span class="chip">Evidencia <b>${a.evidenceScore}</b></span>`);
-          if(a.executionQuality != null) chips.push(`<span class="chip">Ejecución <b>${a.executionQuality}</b></span>`);
-          if(a.derivaCardiaca != null) chips.push(`<span class="chip">Deriva <b>${(a.derivaCardiaca*100).toFixed(1)}%</b></span>`);
-          if(a.nombreClase) chips.push(`<span class="chip chip-clase">${a.nombreClase}</span>`);
-          if(chips.length) html += `<div class="sh-chips">${chips.join('')}</div>`;
-          if(a.razon) html += `<div class="cmp-razon">${a.razon}</div>`;
-        }
-        // Zonas: del análisis si existe, y si no de la propia ejecución.
-        html += zonasEjecutadasHTML(
-          (a && a.distribZonas) ? a : { distribZonas: s.distribZonas || e.distribZonas },
-          e && e.movingTimeS);
-        html += '<button class="btn btn-ghost btn-sm cmp-share" style="margin-top:12px;width:100%" '
-          + 'data-fecha="' + s.fecha + '">Compartir esta carrera</button>';
-      } else if(s.estado === 'saltada'){
-        html += `<div class="cmp-expl">No apareció ninguna actividad para esta sesión en las 48 horas siguientes.</div>`;
-      } else {
-        html += `<div class="cmp-expl">${(d.estructura && d.estructura.ejecucion) || ''}</div>`;
-      }
-
-      card.innerHTML = html;
+          <div style="display:flex;align-items:center">
+            <span class="cmp-grado" style="color:${color}">${etiqueta}</span>
+            <svg class="cmp-card-chev" width="18" height="18" viewBox="0 0 24 24" fill="none" aria-hidden="true"><path d="M9 6l6 6-6 6" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></svg>
+          </div>
+        </div>
+        ${resumen}`;
+      card.addEventListener('click', function(){ openSesion(s.fecha); });
+      card.addEventListener('keydown', function(ev){ if(ev.key==='Enter'||ev.key===' '){ ev.preventDefault(); openSesion(s.fecha); } });
       cont.appendChild(card);
     }
 
@@ -5879,30 +5885,29 @@ async function renderHuerfanas(cont){
       ? Math.round(a.movingTimeS / (a.distanciaM/1000)) : null;
     const etiqueta = it.cruzado ? (CRUZ_LABEL[it.tipo] || 'Otro deporte') : 'Fuera del plan';
     const card = document.createElement('div');
-    card.className = 'cmp-card huerf-card';
+    card.className = 'cmp-card huerf-card tappable';
+    card.setAttribute('role','button');
+    card.setAttribute('tabindex','0');
+    // Resumen: el detalle completo (zonas, compartir) vive en openActividad().
     card.innerHTML = `
       <div class="cmp-head">
         <div>
           <div class="cmp-title">${ceEsc(it.nombre)||'Carrera'}</div>
           <div class="cmp-date">${fechaLarga(it.fecha)}</div>
         </div>
-        <span class="cmp-grado" style="color:var(--muted)">${etiqueta}</span>
+        <div style="display:flex;align-items:center">
+          <span class="cmp-grado" style="color:var(--muted)">${etiqueta}</span>
+          <svg class="cmp-card-chev" width="18" height="18" viewBox="0 0 24 24" fill="none" aria-hidden="true"><path d="M9 6l6 6-6 6" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></svg>
+        </div>
       </div>
       <div class="cmp-metrics">
         <span><b>${Math.round((a.movingTimeS||0)/60)}′</b></span>
         ${a.distanciaM?`<span><b>${(a.distanciaM/1000).toFixed(1)}</b> km</span>`:''}
         ${pace?`<span><b>${fmtPaceSeg(pace)}</b></span>`:''}
         ${a.fcMedia?`<span><b>${a.fcMedia}</b> ppm</span>`:''}
-      </div>
-      ${it.cruzado ? '' : zonasEjecutadasHTML(it, a.movingTimeS)}
-      <button class="btn btn-ghost btn-sm" style="margin-top:12px;width:100%">Compartir este entreno</button>`;
-    card.querySelector('button').addEventListener('click', function(ev){
-      ev.stopPropagation();
-      if(it.cruzado){ compartirCruzado(it); return; }
-      compartirActividad({ nombre:it.nombre, fecha:it.fecha,
-        movingTimeS:a.movingTimeS, distanciaM:a.distanciaM,
-        fcMedia:a.fcMedia, desnivelM:a.desnivelM });
-    });
+      </div>`;
+    card.addEventListener('click', function(){ openActividad(it); });
+    card.addEventListener('keydown', function(ev){ if(ev.key==='Enter'||ev.key===' '){ ev.preventDefault(); openActividad(it); } });
     cont.appendChild(card);
   }
 }
@@ -6535,7 +6540,7 @@ function renderETP(plan){
           <div class="etp-lbl">Ritmo umbral estimado</div>
           <div class="etp-val">${hayRango?'~':''}${fmtPaceSeg(etp)}</div>
           ${hayRango ? `<div class="etp-rango">probablemente entre
-            <b>${fmtPaceSeg(r.min)}</b> y <b>${fmtPaceSeg(r.max)}</b>/km</div>` : ''}
+            <b>${fmtPaceSeg(r.min)}</b> y <b>${fmtPaceSeg(r.max)}</b></div>` : ''}
         </div>
       </div>
       <div class="etp-sub">El ritmo que puedes sostener antes de acumular lactato. De aquí salen todos los ritmos de tu plan.</div>
