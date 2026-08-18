@@ -59,6 +59,13 @@
   --paso-trabajo:#c9820a;         /* cálido: el esfuerzo real */
   --paso-recuperacion:#8a9096;    /* neutro: se retira, es descanso */
   --paso-enfriamiento:#2f6fae;    /* frío distinto: baja pulsaciones */
+  /* Franja de ritmo objetivo en las barras ejecutadas: rgba(0,0,0,.28) fijo
+     se veía bien ENCIMA de una barra saturada, pero cuando el objetivo no
+     coincide con el ritmo real (el caso "fuera", el más común) la franja
+     flota sola sobre --surface2 -- y un negro al 28% con borde blanco al
+     55% es casi invisible sobre un fondo YA claro. Igual que --faint,
+     necesita su propio valor por tema en vez de uno "universal". */
+  --banda-obj:rgba(11,12,14,.32);--banda-obj-b:rgba(11,12,14,.75);
   --r:20px;--r-ctrl:13px;--r-pill:999px;--r-sm:8px;--r-md:12px;--r-lg:18px;--tr:.18s ease;
 }
 :root[data-theme="dark"]{
@@ -80,6 +87,7 @@
   --paso-trabajo:#e0a83a;
   --paso-recuperacion:#7a8189;
   --paso-enfriamiento:#5b9ede;
+  --banda-obj:rgba(244,245,242,.30);--banda-obj-b:rgba(244,245,242,.85);
 }
 body{font-family:'Instrument Sans',system-ui,-apple-system,sans-serif;background:var(--bg);color:var(--text);
   min-height:100vh;display:flex;align-items:safe center;justify-content:safe center;line-height:1.5;
@@ -3387,12 +3395,15 @@ function graficaRitmoBarrasSVG(velMs, timeS, bloques){
       if(dentro) huboDentro = true; else huboFuera = true;
       // obj.max = más lento = barra más corta; obj.min = más rápido = más alta.
       // La franja va EN PRIMER PLANO (después de la barra en el SVG, no
-      // detrás) y con transparencia real -- si va detrás, la barra opaca
-      // la tapa por completo; si el color es blanco puro, se pierde contra
-      // un fondo claro. Un oscurecido semitranslúcido se ve encima de
-      // cualquier color de barra y en cualquier tema.
+      // detrás) -- si va detrás, la barra opaca la tapa por completo.
+      // Cuando el ritmo real está "fuera", la franja no coincide con la
+      // altura de la barra y queda flotando sola sobre --surface2: con un
+      // rgba(0,0,0,.28) + borde blanco fijos, esa zona (la más frecuente,
+      // "fuera") quedaba invisible en tema claro. --banda-obj/--banda-obj-b
+      // se definen por tema (oscurecen en claro, aclaran en oscuro), igual
+      // que tuvimos que hacer con --faint.
       const hBanda = Math.max(3, alto(obj.min) - alto(obj.max));
-      banda = `<rect x="${bx}" y="${yTop(obj.min).toFixed(1)}" width="${bw.toFixed(1)}" height="${hBanda.toFixed(1)}" fill="rgba(0,0,0,.28)" stroke="rgba(255,255,255,.55)" stroke-width="1"/>`;
+      banda = `<rect x="${bx}" y="${yTop(obj.min).toFixed(1)}" width="${bw.toFixed(1)}" height="${hBanda.toFixed(1)}" fill="var(--banda-obj)" stroke="var(--banda-obj-b)" stroke-width="1.5"/>`;
     } else {
       huboSinObjetivo = true;
     }
