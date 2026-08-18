@@ -4965,6 +4965,18 @@ window.pmcRango = function(r){
  * Y por defecto se muestran 6 semanas, no 90 días: a 90 días cada punto medía
  * menos de 2px y la tendencia útil (la del último mes) quedaba comprimida.
  */
+/** Lectura al tocar/pasar por un punto de la gráfica de base aeróbica/fatiga. */
+window.pmcPunto = function(i){
+  const serie = window._pmcSerie;
+  const el = document.getElementById('pmc-punto');
+  if(!serie || !el || !serie[i]) return;
+  const p = serie[i];
+  const fp = String(p.day || '').split('-');
+  const fTxt = fp.length === 3 ? (+fp[2] + ' ' + MES_ES[+fp[1]-1]) : p.day;
+  el.innerHTML = '<b>' + fTxt + '</b> · <span style="color:var(--accent)">base ' + p.ctl.toFixed(1) + '</span>'
+    + ' · <span style="color:#e07a3a">fatiga ' + p.atl.toFixed(1) + '</span>'
+    + (p.tsb != null ? ' · recuperación ' + (p.tsb>0?'+':'') + p.tsb.toFixed(1) : '');
+};
 function graficaPMC(pmcFull){
   if(!pmcFull || pmcFull.length < 7) return '';
   const rango = window._pmcRango || '1m';
@@ -5004,6 +5016,13 @@ function graficaPMC(pmcFull){
   }).join('');
   const etiquetasY = [1, 0.5].map(f=>
     `<span style="bottom:${(f*100).toFixed(0)}%">${Math.round(maxCarga*f)}</span>`).join('');
+
+  // Puntos tocables sobre la base aeróbica: mismo patrón que Vista General
+  // (admin) y las gráficas de ejecución -- tocar un día muestra su valor real.
+  window._pmcSerie = pmc;
+  const puntosPMC = pmc.map((p,i)=>
+    `<circle cx="${x(i).toFixed(1)}" cy="${y(p.ctl).toFixed(1)}" r="9" fill="transparent" style="cursor:pointer" onmouseenter="pmcPunto(${i})" onclick="pmcPunto(${i})"/>`
+  ).join('');
 
   // --- Panel inferior: recuperación (TSB) en barras ± ---
   const SW = 320, SH = 46, sp = 6;
@@ -5100,7 +5119,8 @@ function graficaPMC(pmcFull){
       <div class="pmc-plot">
         <div class="pmc-yaxis">${etiquetasY}</div>
         <svg class="pmc-chart" viewBox="0 0 ${W} ${H}" preserveAspectRatio="none" role="img"
-             aria-label="Base aeróbica y fatiga reciente">
+             aria-label="Base aeróbica y fatiga reciente"
+             onmouseleave="var p=document.getElementById('pmc-punto');if(p)p.textContent='';">
           <defs>
             <linearGradient id="pmcFade" x1="0" y1="0" x2="0" y2="1">
               <stop offset="0%" stop-color="var(--accent)" stop-opacity="0.28"/>
@@ -5114,10 +5134,12 @@ function graficaPMC(pmcFull){
           <path d="${linea(lcl)}" fill="none" stroke="var(--text)" stroke-width="0.9" stroke-opacity="0.35" stroke-dasharray="2 4" vector-effect="non-scaling-stroke"/>
           <path d="${linea(ctls)}" fill="none" stroke="var(--accent)" stroke-width="2.2" stroke-linejoin="round" vector-effect="non-scaling-stroke"/>
           <path d="${linea(atls)}" fill="none" stroke="#e07a3a" stroke-width="1.4" stroke-dasharray="3 2.5" stroke-linejoin="round" vector-effect="non-scaling-stroke"/>
+          ${puntosPMC}
           <circle cx="${x(n-1).toFixed(1)}" cy="${y(hoy.ctl).toFixed(1)}" r="6" fill="var(--accent)" fill-opacity="0.22"/>
-          <circle cx="${x(n-1).toFixed(1)}" cy="${y(hoy.ctl).toFixed(1)}" r="2.6" fill="var(--accent)"/>
+          <circle cx="${x(n-1).toFixed(1)}" cy="${y(hoy.ctl).toFixed(1)}" r="2.6" fill="var(--accent)" style="pointer-events:none"/>
         </svg>
       </div>
+      <div class="ej-punto" id="pmc-punto"></div>
       <div class="pmc-divider"></div>
       <div class="pmc-striplbl"><b>Recuperación</b><span style="color:${estadoColor};font-weight:700">${estado}</span></div>
       <div class="pmc-bandnote">Zona verde: rango óptimo (${OPT_MIN} a +${OPT_MAX})</div>
