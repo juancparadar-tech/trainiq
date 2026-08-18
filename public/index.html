@@ -598,7 +598,12 @@ body:has(.sheet-overlay.open) .tabbar{display:none !important}
 .ej-legend i{display:inline-block;width:8px;height:2px;border-radius:2px;margin-right:5px;vertical-align:middle}
 .ej-chart{width:100%;height:88px;display:block;background:var(--surface2);border-radius:8px}
 .ej-axis{display:flex;justify-content:space-between;font-size:9px;color:var(--faint);margin-top:4px}
-.graf-loading{font-size:11px;color:var(--faint);padding:12px 0;text-align:center}
+/* Esqueleto mientras carga el stream: antes era solo un texto "Cargando…"
+   que se sentía como que faltaba contenido; esto anticipa la forma real. */
+.graf-skel{height:88px;border-radius:12px;margin:12px 0;
+  background:linear-gradient(90deg, var(--surface2) 25%, var(--line2) 37%, var(--surface2) 63%);
+  background-size:400% 100%;animation:graf-shimmer 1.4s ease infinite}
+@keyframes graf-shimmer{0%{background-position:100% 0}100%{background-position:0 0}}
 
 /* --- Metrica tocable + hoja de explicacion --- */
 .metric{cursor:pointer;position:relative;transition:border-color .15s,transform .1s}
@@ -4346,7 +4351,7 @@ window.openSesion = async (fecha)=>{
 async function cargarGraficaEjecutada(stravaId, bloques){
   const box = document.getElementById('graf-ejecutado');
   if(!box) return;
-  box.innerHTML = '<div class="graf-loading">Cargando tu ejecución…</div>';
+  box.innerHTML = '<div class="graf-skel"></div>';
   try{
     const ref = doc(dbf, `users/${currentUser.uid}/streams/${stravaId}`);
     const snap = await getDoc(ref);
@@ -4694,9 +4699,15 @@ function renderHoySesion(){
   const d=s.prescripcion;
   const fam=d.familia||'facil';
   const titulo=limpiaTitulo(d.titulo)||FAM_LABEL[fam]||'Sesión';
-  const detalle=d.estructura?.ejecucion||'';
-  const km=kmEstimados(d);
   const ejecutada=s.estado==='ejecutada';
+  // Ejecutada: mini-resumen con lo REAL (antes seguía mostrando la duración/km
+  // planeados aunque la sesión ya estuviera hecha, con su pace real disponible).
+  const e = ejecutada ? s.ejecucion : null;
+  const detalle = (ejecutada && s.analisis) ? s.analisis.explicacion.split('.')[0]+'.'
+    : (d.estructura?.ejecucion||'');
+  const km = e ? (e.distanciaM ? (e.distanciaM/1000).toFixed(1) : null) : kmEstimados(d);
+  const durReal = e ? Math.round((e.movingTimeS||0)/60) : d.duracionMin;
+  const subDcha = e ? (e.paceMedioSegKm ? fmtPaceSeg(e.paceMedioSegKm) : d.zona) : d.zona;
   box.innerHTML=`
     <div class="hoy-card" onclick="openSesion('${s.fecha}')">
       <div class="hoy-head">
@@ -4710,8 +4721,8 @@ function renderHoySesion(){
           <div class="hoy-detail">${detalle}</div>
         </div>
         <div class="hoy-right">
-          <div class="hoy-dur">${d.duracionMin}′</div>
-          <div class="hoy-sub">${km?km+' · ':''}${d.zona}</div>
+          <div class="hoy-dur">${durReal}′</div>
+          <div class="hoy-sub">${km?km+' km · ':''}${subDcha}</div>
         </div>
       </div>
       <div class="hoy-cta">Ver entreno completo →</div>
@@ -7166,7 +7177,16 @@ function renderPlan(data){
                 ? s.analisis.explicacion.split('.')[0]+'.'
                                 : (s.explicacion || d.guiaRitmo?.objetivoAtleta || d.estructura?.ejecucion || '')}</div>
             </div>
-            <div class="day-dur">${d.duracionMin}′${(()=>{const k=kmEstimados(d); return k?`<br><span class="day-km">${k} km</span>`:'';})()}<span class="day-zona">${d.zona}</span></div>
+            <div class="day-dur">${
+              (s.estado==='ejecutada' && s.ejecucion) ? (()=>{
+                // Ejecutada: lo real, no lo planeado -- antes seguía mostrando
+                // la duración/km del plan aunque ya hubiera un resultado real.
+                const e = s.ejecucion;
+                const kmReal = e.distanciaM ? (e.distanciaM/1000).toFixed(1) : null;
+                const paceReal = e.paceMedioSegKm ? fmtPaceSeg(e.paceMedioSegKm) : null;
+                return `${Math.round((e.movingTimeS||0)/60)}′${kmReal?`<br><span class="day-km">${kmReal} km</span>`:''}${paceReal?`<span class="day-zona">${paceReal}</span>`:''}`;
+              })() : `${d.duracionMin}′${(()=>{const k=kmEstimados(d); return k?`<br><span class="day-km">${k} km</span>`:'';})()}<span class="day-zona">${d.zona}</span>`
+            }</div>
             ${s.estado==='ejecutada' && s.ejecucion ? `<button class="day-share" title="Compartir esta carrera" aria-label="Compartir esta carrera" onclick="event.stopPropagation();compartirSesion('${s.fecha}')"><svg viewBox="0 0 24 24" fill="none"><path d="M12 16V4m0 0L8 8m4-4l4 4M5 15v3a2 2 0 002 2h10a2 2 0 002-2v-3" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></svg></button>` : ''}
             ${s.estado==='pendiente' ? `<button class="day-watch" title="Reenviar este entreno al reloj" onclick="enviarSesionAReloj(event,'${s.fecha}')"><svg viewBox="0 0 24 24" fill="none"><circle cx="12" cy="13.5" r="7.5" stroke="currentColor" stroke-width="2"/><path d="M9 2.5h6M12 10.5v3.5l2.5 1.5" stroke="currentColor" stroke-width="2" stroke-linecap="round"/></svg></button>` : ''}
             <div class="day-chevron">›</div>
