@@ -3578,7 +3578,7 @@ function ceDatosActuales(){
   return {
     familia: ceEstado.plantilla,
     tipo: CE_LIBRE_LBL[ceEstado.plantilla],
-    fechaCorta: fechaCorta(isoLocal()),
+    fechaCorta: fechaCorta(ceEstado.libreFecha || isoLocal()),
     duracion: (L.duracion || '').trim(),
     distancia: (L.distancia || '').trim(),
     distLabel: CE_LIBRE_DIST[ceEstado.plantilla],
@@ -3752,10 +3752,18 @@ window.ceSetLibre = function(campo, v){
  * natación, ciclismo. Abre directo en modo carga libre, sin depender de
  * ninguna sesión del plan.
  */
-window.abrirCompartirLibre = function(){
-  ceEstado.datos = null; ceEstado.foto = null; ceEstado.plantilla = 'fuerza';
+/**
+ * Abre el overlay de compartir en modo carga libre, con la plantilla, la
+ * fecha y el formulario ya resueltos. Único camino de entrada para las dos
+ * vías: el atleta la llena a mano (abrirCompartirLibre) o llega ya rellena
+ * con datos reales de una actividad sincronizada (compartirCruzado) — nada
+ * que escribir cuando el dato ya existe.
+ */
+function ceAbrirLibre(fam, fecha, form){
+  ceEstado.datos = null; ceEstado.foto = null; ceEstado.plantilla = fam;
   ceEstado.ajuste = { x:50, y:50, zoom:1 };
-  ceEstado.libreForm = { duracion:'', distancia:'', nota:'' };
+  ceEstado.libreFecha = fecha || isoLocal();
+  ceEstado.libreForm = form || { duracion:'', distancia:'', nota:'' };
   try{
     const btn = document.getElementById('ce-download');
     const f = new File([new Blob()], 'x.png', { type:'image/png' });
@@ -3763,11 +3771,36 @@ window.abrirCompartirLibre = function(){
     ceEstado.compartir = puedeCompartir;
     if(btn){ btn.dataset.label = puedeCompartir ? 'Guardar imagen' : 'Descargar imagen'; btn.textContent = btn.dataset.label; }
   }catch(e){}
-  document.querySelectorAll('.ce-tab').forEach(function(t){ t.classList.toggle('on', t.dataset.plantilla==='fuerza'); });
+  document.querySelectorAll('.ce-tab').forEach(function(t){ t.classList.toggle('on', t.dataset.plantilla===fam); });
   const nw = document.getElementById('ce-namewrap'); if(nw) nw.style.display = 'none';
   ceToggleLibreForm();
   document.getElementById('ce-overlay').classList.add('open');
   ceRender();
+}
+window.abrirCompartirLibre = function(){
+  ceAbrirLibre('fuerza', isoLocal(), { duracion:'', distancia:'', nota:'' });
+};
+/**
+ * Tipo de entreno cruzado (fuerza/bici/natación) -> plantilla de compartir.
+ * "bici" en el resto de la app es "ciclismo" en las plantillas.
+ */
+const CRUZ_A_CE = { fuerza:'fuerza', natacion:'natacion', bici:'ciclismo' };
+/**
+ * Comparte una actividad cruzada con sus datos reales (duración, distancia
+ * si la hay, FC media) — llega de Strava/Intervals, no hay nada que rellenar
+ * a mano. Si el tipo no tiene distancia (fuerza, la mayoría de las veces),
+ * la FC media queda en la nota en vez de forzarla en la celda de distancia.
+ */
+window.compartirCruzado = function(it){
+  const fam = CRUZ_A_CE[it.tipo] || 'fuerza';
+  const ej = it.ej || it;
+  const distKm = ej.distanciaM ? ej.distanciaM / 1000 : null;
+  const distancia = distKm ? distKm.toFixed(distKm < 10 ? 2 : 1).replace('.', ',') + ' km' : '';
+  const nota = ej.fcMedia ? 'FC media ' + ej.fcMedia + ' ppm' : '';
+  ceAbrirLibre(fam, it.fecha, {
+    duracion: Math.round((ej.movingTimeS || 0) / 60) + ' min',
+    distancia, nota,
+  });
 };
 window.ceSetFoto = function(file){
   if(!file) return;
@@ -5313,10 +5346,11 @@ window.loadHistorial = async ()=>{
           + (pace?' · '+fmtPaceSeg(pace):'')
           + (it.ej.fcMedia?' · '+it.ej.fcMedia+' ppm':'')
           + '</div></div>'
-          + (it.cruzado ? '' : '<button class="hist-share" aria-label="Compartir esta carrera"><svg viewBox="0 0 24 24" fill="none"><path d="M12 16V4m0 0L8 8m4-4l4 4M5 15v3a2 2 0 002 2h10a2 2 0 002-2v-3" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></svg></button>');
+          + '<button class="hist-share" aria-label="Compartir este entreno"><svg viewBox="0 0 24 24" fill="none"><path d="M12 16V4m0 0L8 8m4-4l4 4M5 15v3a2 2 0 002 2h10a2 2 0 002-2v-3" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></svg></button>';
         if(it.cruzado) fila.classList.add('cruz');
-        if(!it.cruzado) fila.querySelector('.hist-share').addEventListener('click', function(ev){
+        fila.querySelector('.hist-share').addEventListener('click', function(ev){
           ev.stopPropagation();
+          if(it.cruzado){ compartirCruzado(it); return; }
           compartirActividad({
             nombre: it.nombre, fecha: it.fecha,
             movingTimeS: it.ej.movingTimeS, distanciaM: it.ej.distanciaM,
@@ -5506,6 +5540,7 @@ async function renderHuerfanas(cont){
     const a = it.ej || it;
     const pace = a.movingTimeS && a.distanciaM
       ? Math.round(a.movingTimeS / (a.distanciaM/1000)) : null;
+    const etiqueta = it.cruzado ? (CRUZ_LABEL[it.tipo] || 'Otro deporte') : 'Fuera del plan';
     const card = document.createElement('div');
     card.className = 'cmp-card huerf-card';
     card.innerHTML = `
@@ -5514,18 +5549,19 @@ async function renderHuerfanas(cont){
           <div class="cmp-title">${ceEsc(it.nombre)||'Carrera'}</div>
           <div class="cmp-date">${fechaLarga(it.fecha)}</div>
         </div>
-        <span class="cmp-grado" style="color:var(--muted)">Fuera del plan</span>
+        <span class="cmp-grado" style="color:var(--muted)">${etiqueta}</span>
       </div>
       <div class="cmp-metrics">
-        <span><b>${Math.round(a.movingTimeS/60)}′</b></span>
-        <span><b>${(a.distanciaM/1000).toFixed(1)}</b> km</span>
+        <span><b>${Math.round((a.movingTimeS||0)/60)}′</b></span>
+        ${a.distanciaM?`<span><b>${(a.distanciaM/1000).toFixed(1)}</b> km</span>`:''}
         ${pace?`<span><b>${fmtPaceSeg(pace)}</b></span>`:''}
         ${a.fcMedia?`<span><b>${a.fcMedia}</b> ppm</span>`:''}
       </div>
-      ${zonasEjecutadasHTML(it, a.movingTimeS)}
-      <button class="btn btn-ghost btn-sm" style="margin-top:12px;width:100%">Compartir esta carrera</button>`;
+      ${it.cruzado ? '' : zonasEjecutadasHTML(it, a.movingTimeS)}
+      <button class="btn btn-ghost btn-sm" style="margin-top:12px;width:100%">Compartir este entreno</button>`;
     card.querySelector('button').addEventListener('click', function(ev){
       ev.stopPropagation();
+      if(it.cruzado){ compartirCruzado(it); return; }
       compartirActividad({ nombre:it.nombre, fecha:it.fecha,
         movingTimeS:a.movingTimeS, distanciaM:a.distanciaM,
         fcMedia:a.fcMedia, desnivelM:a.desnivelM });
