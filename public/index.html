@@ -382,7 +382,7 @@ body:has(.sheet-overlay.open) .tabbar{display:none !important}
 .sh-why b{color:var(--accent-ink)}
 .day-row.tappable{cursor:pointer;transition:background .12s;border-radius:10px}
 .day-row.tappable:hover{background:var(--surface2)}
-.day-chevron{align-self:center;color:var(--faint);font-size:15px;margin-left:2px}
+.day-chevron{align-self:center;color:var(--faint);margin-left:2px;display:flex;flex-shrink:0}
 /* Enviar UN entreno al reloj. 34px visuales, 44 de area tactil. */
 .day-watch{width:34px;height:34px;border-radius:10px;border:1px solid var(--line);background:var(--surface2);color:var(--muted);display:flex;align-items:center;justify-content:center;cursor:pointer;flex-shrink:0;align-self:center;position:relative}
 .day-watch::after{content:'';position:absolute;top:50%;left:50%;transform:translate(-50%,-50%);width:44px;height:44px}
@@ -7412,7 +7412,7 @@ function renderPlan(data){
             }</div>
             ${s.estado==='ejecutada' && s.ejecucion ? `<button class="day-share" title="Compartir esta carrera" aria-label="Compartir esta carrera" onclick="event.stopPropagation();compartirSesion('${s.fecha}')"><svg viewBox="0 0 24 24" fill="none"><path d="M12 16V4m0 0L8 8m4-4l4 4M5 15v3a2 2 0 002 2h10a2 2 0 002-2v-3" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></svg></button>` : ''}
             ${s.estado==='pendiente' ? `<button class="day-watch" title="Reenviar este entreno al reloj" onclick="enviarSesionAReloj(event,'${s.fecha}')"><svg viewBox="0 0 24 24" fill="none"><circle cx="12" cy="13.5" r="7.5" stroke="currentColor" stroke-width="2"/><path d="M9 2.5h6M12 10.5v3.5l2.5 1.5" stroke="currentColor" stroke-width="2" stroke-linecap="round"/></svg></button>` : ''}
-            <div class="day-chevron">›</div>
+            <div class="day-chevron"><svg width="18" height="18" viewBox="0 0 24 24" fill="none"><path d="M9 5l7 7-7 7" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></svg></div>
           </div>`;}).join('')}
       </div>`;
     cont.appendChild(block);
