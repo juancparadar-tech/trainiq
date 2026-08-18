@@ -1178,30 +1178,60 @@ export async function escribirPlanV3(uid: string): Promise<any> {
           // esta forma exacta: cada bloque tiene sus repeticiones y dentro los
           // pasos con duración y rango de ritmo. La forma plana que escribí
           // antes no la entendía y por eso desapareció el perfil del entreno.
-          bloques: d.sesion.pasos.map((p: any) => ({
-            reps: p.reps || 1,
-            pasos: [
-              {
-                tipo: p.tipo,
-                durMin: p.min,
-                paceMinSegKm: umbralSeg ? Math.round(umbralSeg * RITMO_ZONA[p.zona as 1|2|3|4|5] * 1.03) : null,
-                paceMaxSegKm: umbralSeg ? Math.round(umbralSeg * RITMO_ZONA[p.zona as 1|2|3|4|5] * 0.97) : null,
-                zona: p.zona,
-                nota: p.nota || null,
-                guiaFC: guiaFCdePaso(p.zona, famSesion),
-              },
-              // La recuperación es un paso propio: sin ella la gráfica dibuja
-              // las series pegadas y el total no cuadra con la duración.
-              ...(p.recuperacionMin ? [{
-                tipo: "recuperacion",
-                durMin: p.recuperacionMin,
-                paceMinSegKm: umbralSeg ? Math.round(umbralSeg * RITMO_ZONA[1]) : null,
-                paceMaxSegKm: umbralSeg ? Math.round(umbralSeg * RITMO_ZONA[2]) : null,
-                zona: 1,
-                guiaFC: guiaFCdePaso(1, famSesion),
-              }] : []),
-            ],
-          })),
+          bloques: d.sesion.pasos.map((p: any) => {
+            // Calentamiento: nace en Z1 y sube a Z2, en vez de una banda
+            // plana en Z2 desde el minuto 0 -- entrar ya "caliente" sin
+            // transición. El propio protocolo del test (testPrescrito.ts)
+            // ya pedía "progresivo"; esto lo hace real en el catálogo
+            // general, con el mismo campo de rango que ya usa el resto.
+            const esCalentamiento = p.tipo === "calentamiento";
+            // Cuestas: el pace no lleva el ritmo ajustado a la pendiente --
+            // un rango de seg/km en subida (o trotando cuesta abajo en la
+            // recuperación) no representa un esfuerzo real. El Adaptive
+            // Controller pasa estos pasos a gobernarse por tiempo + FC, el
+            // mismo mecanismo (`controlador:"hr"`) que ya leen la app
+            // (pasosNumeradosHTML) y el export al reloj (intervals/format.ts).
+            const esCuesta = famSesion === "cuestas" && (p.tipo === "principal" || p.recuperacionMin);
+            const paceDe = (zonaMin: number, zonaMax: number, banda: boolean) => {
+              if (esCuesta || !umbralSeg) return { min: null, max: null };
+              const f = banda ? 1.03 : 1;
+              const g = banda ? 0.97 : 1;
+              return {
+                min: Math.round(umbralSeg * RITMO_ZONA[zonaMin as 1|2|3|4|5] * f),
+                max: Math.round(umbralSeg * RITMO_ZONA[zonaMax as 1|2|3|4|5] * g),
+              };
+            };
+            const pacePrincipal = paceDe(esCalentamiento ? 1 : p.zona, p.zona, !esCalentamiento);
+            return {
+              reps: p.reps || 1,
+              pasos: [
+                {
+                  tipo: p.tipo,
+                  durMin: p.min,
+                  paceMinSegKm: pacePrincipal.min,
+                  paceMaxSegKm: pacePrincipal.max,
+                  zona: p.zona,
+                  nota: p.nota || (esCalentamiento ? "progresivo: empieza suave (Z1) y sube a Z2" : null),
+                  guiaFC: guiaFCdePaso(p.zona, famSesion),
+                  ...(esCuesta && p.tipo === "principal" ? { controlador: "hr" as const, zonaHR: ("Z" + p.zona) as any } : {}),
+                },
+                // La recuperación es un paso propio: sin ella la gráfica dibuja
+                // las series pegadas y el total no cuadra con la duración.
+                ...(p.recuperacionMin ? [(() => {
+                  const paceRec = paceDe(1, 2, false);
+                  return {
+                    tipo: "recuperacion",
+                    durMin: p.recuperacionMin,
+                    paceMinSegKm: paceRec.min,
+                    paceMaxSegKm: paceRec.max,
+                    zona: 1,
+                    guiaFC: guiaFCdePaso(1, famSesion),
+                    ...(esCuesta ? { controlador: "hr" as const, zonaHR: "Z1" as const } : {}),
+                  };
+                })()] : []),
+              ],
+            };
+          }),
           // La estructura por pasos alimenta el protocolo escrito.
           estructura: {
             pasos: d.sesion.pasos.map((p: any) => ({
