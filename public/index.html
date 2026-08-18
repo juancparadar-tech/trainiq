@@ -3427,7 +3427,7 @@ const CE_LIBRES = ['fuerza','natacion','ciclismo','cardio'];
 const CE_LIBRE_LBL = { fuerza:'Fuerza', natacion:'Natación', ciclismo:'Ciclismo', cardio:'Cardio' };
 const CE_LIBRE_DIST = { fuerza:'Series', natacion:'Distancia', ciclismo:'Distancia', cardio:'Distancia' };
 const CE_ACCENT = '#B8FF2E';
-let ceEstado = { plantilla:'a', foto:null, datos:null, ajuste:{ x:50, y:50, zoom:1 }, libreForm:{ duracion:'', distancia:'', nota:'' } };
+let ceEstado = { plantilla:'a', foto:null, datos:null, ajuste:{ x:50, y:50, zoom:1 }, libreForm:{ duracion:'', distancia:'', nota:'' }, libreManual:true };
 // El arco volt estaba dibujado a mano como un trozo de arco que EMPIEZA en
 // y=45 mientras la pista empieza en y=48: los dos trazos no se solapaban y en
 // la tarjeta de compartir el logo salía partido. Ahora es el mismo arco
@@ -3757,6 +3757,7 @@ window.abrirCompartir = function(datos){
   ceEstado.datos = datos; ceEstado.foto = null; ceEstado.plantilla = ceSugerida(datos);
   ceEstado.ajuste = { x:50, y:50, zoom:1 };
   ceEstado.libreForm = { duracion:'', distancia:'', nota:'' };
+  ceEstado.libreManual = true;
   // En iOS/Safari no hay descarga directa: se abre la hoja nativa para
   // "Guardar en Fotos". Ajustamos la etiqueta para que no confunda.
   try{
@@ -3789,11 +3790,18 @@ window.cePlantilla = function(p){
   ceToggleLibreForm();
   ceRender();
 };
-/** Muestra el formulario de carga libre solo con fuerza/natación/ciclismo. */
+/**
+ * Muestra el formulario de carga libre (duración/distancia/nota) SOLO
+ * cuando de verdad hay que escribir algo a mano — es decir, cuando se abrió
+ * desde "+ Compartir un entreno libre" sin ninguna actividad real detrás.
+ * Si la plantilla libre llegó con datos reales (compartirCruzado, desde
+ * Strava/Intervals), la tarjeta ya tiene todo: mostrar el formulario ahí
+ * sugería que hacía falta llenar algo que en realidad ya estaba completo.
+ */
 function ceToggleLibreForm(){
   const f = document.getElementById('ce-libre-form');
   if(!f) return;
-  const esLibre = CE_LIBRES.indexOf(ceEstado.plantilla) !== -1;
+  const esLibre = CE_LIBRES.indexOf(ceEstado.plantilla) !== -1 && ceEstado.libreManual !== false;
   f.style.display = esLibre ? 'flex' : 'none';
   if(esLibre){
     const L = ceEstado.libreForm || (ceEstado.libreForm = { duracion:'', distancia:'', nota:'' });
@@ -3810,22 +3818,19 @@ window.ceSetLibre = function(campo, v){
   ceRender();
 };
 /**
- * Entrada dedicada para compartir algo que Threshold no prescribió: fuerza,
- * natación, ciclismo. Abre directo en modo carga libre, sin depender de
- * ninguna sesión del plan.
- */
-/**
  * Abre el overlay de compartir en modo carga libre, con la plantilla, la
  * fecha y el formulario ya resueltos. Único camino de entrada para las dos
- * vías: el atleta la llena a mano (abrirCompartirLibre) o llega ya rellena
- * con datos reales de una actividad sincronizada (compartirCruzado) — nada
- * que escribir cuando el dato ya existe.
+ * vías: el atleta la llena a mano (abrirCompartirLibre, `manual=true`) o
+ * llega ya rellena con datos reales de una actividad sincronizada
+ * (compartirCruzado, `manual=false`) — ahí no hay nada que escribir, así
+ * que el formulario ni se muestra (ver ceToggleLibreForm).
  */
-function ceAbrirLibre(fam, fecha, form){
+function ceAbrirLibre(fam, fecha, form, manual){
   ceEstado.datos = null; ceEstado.foto = null; ceEstado.plantilla = fam;
   ceEstado.ajuste = { x:50, y:50, zoom:1 };
   ceEstado.libreFecha = fecha || isoLocal();
   ceEstado.libreForm = form || { duracion:'', distancia:'', nota:'' };
+  ceEstado.libreManual = manual !== false;
   try{
     const btn = document.getElementById('ce-download');
     const f = new File([new Blob()], 'x.png', { type:'image/png' });
@@ -3840,7 +3845,7 @@ function ceAbrirLibre(fam, fecha, form){
   ceRender();
 }
 window.abrirCompartirLibre = function(){
-  ceAbrirLibre('fuerza', isoLocal(), { duracion:'', distancia:'', nota:'' });
+  ceAbrirLibre('fuerza', isoLocal(), { duracion:'', distancia:'', nota:'' }, true);
 };
 /**
  * Tipo de entreno cruzado (fuerza/bici/natación) -> plantilla de compartir.
@@ -3863,7 +3868,7 @@ window.compartirCruzado = function(it){
   ceAbrirLibre(fam, it.fecha, {
     duracion: Math.round((ej.movingTimeS || 0) / 60) + ' min',
     distancia, nota,
-  });
+  }, false);
 };
 window.ceSetFoto = function(file){
   if(!file) return;
