@@ -300,13 +300,15 @@ p.sub{font-size:14px;color:var(--muted);margin-bottom:24px}
 .day-row[data-fam="descanso"]{border-left-color:var(--fam-descanso)}
 .day-tag{font-size:10px;font-weight:800;width:34px;flex-shrink:0;color:var(--muted);padding-top:2px}
 .day-body{flex:1;min-width:0}
-.day-name{font-size:13px;font-weight:700;margin-bottom:2px}
-.day-name .fam{display:inline-block;width:8px;height:8px;border-radius:50%;margin-right:6px;vertical-align:middle}
-.fam-facil{background:var(--fam-facil)} .fam-largo{background:var(--fam-largo)}
-.fam-tempo{background:var(--fam-tempo)} .fam-intervalos{background:var(--fam-intervalos)} .fam-cuestas{background:var(--fam-cuestas)}
-/* Faltaba el color del test: su punto no se pintaba en el plan. */
-.fam-test{background:var(--fam-test)} .fam-descanso{background:var(--fam-descanso)}
-.fam-fuerza{background:var(--fam-fuerza)}
+.day-name{font-size:13px;font-weight:700;margin-bottom:2px;display:flex;align-items:center;flex-wrap:wrap;gap:0}
+/* Pictograma de familia: reemplaza el punto de color plano -- la forma
+   distingue tempo de cuestas de largo antes de leer el color o el texto
+   (y no depende de percibir bien el color, a diferencia del punto solo). */
+.fic{display:inline-flex;align-items:center;justify-content:center;flex-shrink:0;margin-right:6px}
+.fic svg{width:100%;height:100%}
+.fic-sm{width:15px;height:15px}
+.fic-md{width:18px;height:18px}
+.fic-lg{width:22px;height:22px}
 .day-detail{font-size:11px;color:var(--muted);line-height:1.4}
 .day-dur{font-size:11px;font-weight:700;color:var(--text);text-align:right;flex-shrink:0;max-width:88px}
 /* La zona del test ("Máximo sostenible") es larga: con nowrap ensanchaba esta
@@ -342,7 +344,7 @@ body:has(.sheet-overlay.open) .tabbar{display:none !important}
 .sheet-handle{width:38px;height:4px;background:var(--line2);border-radius:99px;margin:8px auto 18px}
 .sheet-close{position:absolute;top:14px;right:20px;background:none;border:none;font-size:22px;color:var(--muted);cursor:pointer}
 .sh-fam{display:inline-flex;align-items:center;gap:7px;font-size:12px;font-weight:800;text-transform:uppercase;letter-spacing:.6px;color:var(--accent-ink);margin-bottom:4px}
-.sh-fam .fam{width:9px;height:9px;border-radius:50%}
+.sh-fam .fic{margin-right:0}
 .sh-title{font-size:22px;font-weight:700;letter-spacing:-.6px;margin-bottom:14px}
 /* Zonas de ritmo derivadas del ETP del atleta. Es el dato que ninguna otra
    app da personalizado: qué ritmo es cada zona PARA TI. */
@@ -4402,7 +4404,7 @@ window.openSesion = async (fecha)=>{
 
   // --- Cabecera + prescripción ---
   let html = `
-    <div class="sh-fam"><span class="fam fam-${d.familia}"></span>${(FAM_LABEL[d.familia]||d.familia).toUpperCase()}</div>
+    <div class="sh-fam">${famIconoHTML(d.familia,'fic-sm')}${(FAM_LABEL[d.familia]||d.familia).toUpperCase()}</div>
     <div class="sh-title">${limpiaTitulo(d.titulo)}</div>
     ${meta.icono ? `<div class="sh-estado" style="color:${meta.color}">${meta.icono} ${meta.lbl}</div>` : ''}
     ${s.explicacion ? `<div class="sh-porque">${s.explicacion}</div>` : ''}
@@ -5519,7 +5521,7 @@ async function renderProgreso(){
     const et = d.toLocaleDateString('es',{weekday:'short', day:'numeric'});
     return '<div class="next-item" onclick="openSesion(\''+s.fecha+'\')">'
       + '<span class="next-fecha">'+et+'</span>'
-      + '<span class="fam fam-'+s.prescripcion.familia+'"></span>'
+      + famIconoHTML(s.prescripcion.familia,'fic-md')
       + '<span class="next-tit">'+limpiaTitulo(s.prescripcion.titulo)+''+'</span>'
       + '<span class="next-dur">'+s.prescripcion.duracionMin+'′</span></div>';
   }).join('');
@@ -6173,6 +6175,32 @@ function limpiaTitulo(t){ return String(t||'').replace(/^\s*(TrainIQ|TrainThresh
 const FAM_LABEL = {
   test:'Test de calibración', facil:"Rodaje fácil", largo:"Tirada larga", tempo:"Tempo / Umbral",
   intervalos:"Intervalos VO2", cuestas:"Cuestas", fuerza:"Fuerza", descanso:"Descanso" };
+
+/**
+ * Pictograma propio por familia de sesión -- reemplaza el punto de 8px que
+ * distinguía tempo de cuestas de largo SOLO por color. Ocho siluetas del
+ * propio vocabulario del deporte (late, sube, quema, relampaguea…), no una
+ * librería genérica: la forma dice qué es antes de leer el color o el texto.
+ * Mismo viewBox 24x24 / trazo 2 / currentColor que el resto de íconos.
+ */
+const FAM_ICON = {
+  facil: '<path d="M12 20.5s-7.2-4.4-9.7-8.9C.8 8 2.3 4 6 4c2.1 0 3.7 1.5 4.2 3.1C10.7 5.5 12.3 4 14.4 4c3.7 0 5.2 4 3.7 7.6-2.5 4.5-6.1 8.9-6.1 8.9z" stroke="currentColor" stroke-width="2" stroke-linejoin="round"/>',
+  largo: '<path d="M3 20l7-15M21 20l-7-15M3 20h18" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/>',
+  tempo: '<path d="M12 21c4 0 6.5-2.6 6.5-6 0-2.8-1.7-4.3-2.5-6-1 1.4-1.6 1.9-2 1.9.4-2.3-.4-4.6-2.5-6.4C11.8 7 9.5 8.5 9 11c-.3-1-.7-1.6-1.5-2.3C6.9 10.8 5.5 12.6 5.5 15c0 3.4 2.5 6 6.5 6z" stroke="currentColor" stroke-width="2" stroke-linejoin="round"/>',
+  intervalos: '<path d="M13 2L4 14h6l-1 8 9-12h-6l1-8z" stroke="currentColor" stroke-width="2" stroke-linejoin="round"/>',
+  cuestas: '<path d="M3 20L10 6l3 5 2-2.5L20 20H3z" stroke="currentColor" stroke-width="2" stroke-linejoin="round"/>',
+  test: '<circle cx="12" cy="13.5" r="7.5" stroke="currentColor" stroke-width="2"/><path d="M9 2.5h6M12 10.5v3.5l2.5 1.5" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/>',
+  fuerza: '<path d="M4 12h16M2.5 9v6M21.5 9v6M6 8v8M18 8v8" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/>',
+  descanso: '<path d="M20 14.5A8.5 8.5 0 019.5 4 8.5 8.5 0 1020 14.5z" stroke="currentColor" stroke-width="2" stroke-linejoin="round"/>',
+};
+/** `size`: clase css que fija el tamaño (fic-sm/fic-md/fic-lg). Sin bg propio
+ *  -- el color de fondo/trazo lo da el token --fam-* de cada contexto. */
+function famIconoHTML(familia, size){
+  const p = FAM_ICON[familia];
+  if(!p) return '';
+  return '<span class="fic '+(size||'fic-sm')+'" style="color:var(--fam-'+familia+', var(--muted))">'
+    + '<svg viewBox="0 0 24 24" fill="none">'+p+'</svg></span>';
+}
 const DAY_ES = { MO:"Lun", TU:"Mar", WE:"Mié", TH:"Jue", FR:"Vie", SA:"Sáb", SU:"Dom" };
 
 /**
@@ -7430,7 +7458,7 @@ function renderPlan(data){
             <div class="day-tag">${DAY_ES[diaCode]||diaCode}<br><span class="day-date">${fechaCorta(s.fecha)}</span></div>
             <div class="day-body">
               <div class="day-name">
-                <span class="fam fam-${d.familia}"></span>${limpiaTitulo(d.titulo) || FAM_LABEL[d.familia] || d.familia}
+                ${famIconoHTML(d.familia,'fic-md')}${limpiaTitulo(d.titulo) || FAM_LABEL[d.familia] || d.familia}
                 ${hoyF?'<span class="today-pill">Hoy</span>':''}
                 ${meta.icono?`<span class="estado-pill" style="color:${meta.color}">${meta.icono} ${meta.lbl}</span>`:''}
               </div>
