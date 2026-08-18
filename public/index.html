@@ -277,8 +277,20 @@ p.sub{font-size:14px;color:var(--muted);margin-bottom:24px}
 .week-badge{font-size:9px;font-weight:800;text-transform:uppercase;letter-spacing:.5px;padding:2px 7px;border-radius:5px;background:var(--accent-dim);color:var(--accent-ink)}
 .week-badge.descarga{background:var(--good-dim);color:var(--good)}
 .week-days{padding:6px}
-.day-row{display:flex;gap:10px;padding:10px;border-radius:10px;align-items:flex-start}
+.day-row{display:flex;gap:10px;padding:10px 10px 10px 8px;border-radius:10px;align-items:flex-start;border-left:3px solid transparent}
 .day-row:not(:last-child){border-bottom:1px solid var(--line)}
+/* Franja de familia: mismo lenguaje de color que ya usan las gráficas de
+   ritmo (--fam-*), para que la semana se lea por color antes que por texto.
+   El punto junto al título ya existía; la franja lo refuerza a distancia,
+   sin sumar una paleta nueva. */
+.day-row[data-fam="facil"]{border-left-color:var(--fam-facil)}
+.day-row[data-fam="largo"]{border-left-color:var(--fam-largo)}
+.day-row[data-fam="tempo"]{border-left-color:var(--fam-tempo)}
+.day-row[data-fam="intervalos"]{border-left-color:var(--fam-intervalos)}
+.day-row[data-fam="cuestas"]{border-left-color:var(--fam-cuestas)}
+.day-row[data-fam="test"]{border-left-color:var(--fam-test)}
+.day-row[data-fam="fuerza"]{border-left-color:var(--fam-fuerza)}
+.day-row[data-fam="descanso"]{border-left-color:var(--fam-descanso)}
 .day-tag{font-size:10px;font-weight:800;width:34px;flex-shrink:0;color:var(--muted);padding-top:2px}
 .day-body{flex:1;min-width:0}
 .day-name{font-size:13px;font-weight:700;margin-bottom:2px}
@@ -6581,12 +6593,19 @@ function renderReadiness(plan){
   // le montaba encima y con tres cifras chocaba por los lados.
   const circ = LOGO_ARCO;
   const offset = circ * (1 - v/100);
+  // El arco arranca vacío (offset = circ, sin relleno) y se anima hasta el
+  // valor real -- no es decorativo, comunica "esto se acaba de calcular" en
+  // vez de aparecer ya lleno como un dato estático. Respeta reduced-motion:
+  // si el usuario lo pidió, arranca directo en el valor final.
+  const reduceMotion = window.matchMedia && matchMedia('(prefers-reduced-motion: reduce)').matches;
+  const offsetInicial = reduceMotion ? offset : circ;
   card.innerHTML = `
     <div class="rd-compact">
       <div class="rd-dial">
         <svg viewBox="6 14 60 42" fill="none">
           <path d="M12 48A24 24 0 0 1 60 48" stroke="var(--line2)" stroke-width="9" fill="none" stroke-linecap="round"/>
-          <path d="M12 48A24 24 0 0 1 60 48" stroke="${color}" stroke-width="9" fill="none" stroke-linecap="round" stroke-dasharray="${circ.toFixed(1)}" stroke-dashoffset="${offset.toFixed(1)}"/>
+          <path id="rd-arc-fill" d="M12 48A24 24 0 0 1 60 48" stroke="${color}" stroke-width="9" fill="none" stroke-linecap="round"
+                stroke-dasharray="${circ.toFixed(1)}" style="stroke-dashoffset:${offsetInicial.toFixed(1)};transition:stroke-dashoffset .7s cubic-bezier(.16,.8,.3,1)"/>
           <circle cx="36" cy="48" r="4.5" fill="${color}"/>
         </svg>
       </div>
@@ -6596,6 +6615,10 @@ function renderReadiness(plan){
       ${nota?`<div class="rd-c-note">${nota}</div>`:''}
     </div>`;
   card.style.display='block';
+  if(!reduceMotion){
+    const arc = document.getElementById('rd-arc-fill');
+    if(arc) requestAnimationFrame(()=> requestAnimationFrame(()=>{ arc.style.strokeDashoffset = offset.toFixed(1); }));
+  }
 }
 
 /** Color de la barra de confianza. */
@@ -7365,7 +7388,7 @@ function renderPlan(data){
           const diaCode = ['SU','MO','TU','WE','TH','FR','SA'][dow];
           return `
           <div class="day-row tappable${hoyF?' is-today':''}${s.estado==='ejecutada'?' is-done':''}${s.estado==='saltada'?' is-skipped':''}"
-               onclick="openSesion('${s.fecha}')">
+               data-fam="${d.familia}" onclick="openSesion('${s.fecha}')">
             <div class="day-tag">${DAY_ES[diaCode]||diaCode}<br><span class="day-date">${fechaCorta(s.fecha)}</span></div>
             <div class="day-body">
               <div class="day-name">
