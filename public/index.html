@@ -132,6 +132,13 @@ body.has-tabbar .card{padding-bottom:calc(120px + env(safe-area-inset-bottom))}
   font-size:15px;transition:all var(--tr);position:relative}
 .theme-toggle::after{content:'';position:absolute;top:50%;left:50%;transform:translate(-50%,-50%);width:44px;height:44px}
 .theme-toggle:hover{border-color:var(--line2);color:var(--text)}
+/* Mismo parche de mínimo táctil que .theme-toggle, extendido a los otros
+   botones-icono de 34-36px del resto de la app (compartir, reloj, volver,
+   cerrar, mes anterior/siguiente): el botón se ve igual, el área de toque
+   real crece a 44px vía un pseudo-elemento invisible. */
+.day-watch,.day-share,.backbtn,.hist-share,.cal-arrow,.ce-x{position:relative}
+.day-watch::after,.day-share::after,.backbtn::after,.hist-share::after,.cal-arrow::after,.ce-x::after{
+  content:'';position:absolute;top:50%;left:50%;transform:translate(-50%,-50%);width:44px;height:44px}
 .logo{display:flex;align-items:center;gap:11px;font-size:24px;font-weight:700;letter-spacing:-1.1px}
 .logo .mark{width:34px;height:34px;border-radius:10px;background:var(--ink);color:var(--bg);flex-shrink:0;
   display:flex;align-items:center;justify-content:center}
