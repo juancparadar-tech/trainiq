@@ -50,7 +50,7 @@
   /* Familias de sesión: estaban escritas a mano en el CSS. Ahora son tokens. */
   --fam-facil:#1f9d63;--fam-largo:#4d7c0f;--fam-tempo:#c9820a;
   --fam-intervalos:#c0392b;--fam-cuestas:#8e44ad;--fam-test:#1f9d63;--fam-descanso:#9AA0A6;
-  --fam-fuerza:#2563a8;
+  --fam-fuerza:#2563a8;--fam-natacion:#5271eb;
   /* Pasos del entreno: escala de intensidad frío -> cálido.
      El calentamiento y el enfriamiento eran el MISMO verde (no se distinguían)
      y la recuperación usaba el volt, robando el color de marca al paso más suave. */
@@ -81,7 +81,7 @@
   --danger:#e05c4c;--danger-dim:rgba(224,92,76,.14);
   --fam-facil:#3ecf8e;--fam-largo:#B8FF2E;--fam-tempo:#e0a83a;
   --fam-intervalos:#e05c4c;--fam-cuestas:#a86ec9;--fam-test:#3ecf8e;--fam-descanso:#6e746c;
-  --fam-fuerza:#5b9bd5;
+  --fam-fuerza:#5b9bd5;--fam-natacion:#6f8bf5;
   --paso-calentamiento:#35c4a8;
   --paso-rampa:#7fd45a;
   --paso-trabajo:#e0a83a;
@@ -298,6 +298,7 @@ p.sub{font-size:14px;color:var(--muted);margin-bottom:24px}
 .day-row[data-fam="test"]{border-left-color:var(--fam-test)}
 .day-row[data-fam="fuerza"]{border-left-color:var(--fam-fuerza)}
 .day-row[data-fam="descanso"]{border-left-color:var(--fam-descanso)}
+.day-row[data-fam="natacion"]{border-left-color:var(--fam-natacion)}
 .day-tag{font-size:10px;font-weight:800;width:34px;flex-shrink:0;color:var(--muted);padding-top:2px}
 .day-body{flex:1;min-width:0}
 .day-name{font-size:13px;font-weight:700;margin-bottom:2px;display:flex;align-items:center;flex-wrap:wrap;gap:0}
@@ -6192,7 +6193,7 @@ function limpiaTitulo(t){ return String(t||'').replace(/^\s*(TrainIQ|TrainThresh
 
 const FAM_LABEL = {
   test:'Test de calibración', facil:"Rodaje fácil", largo:"Tirada larga", tempo:"Tempo / Umbral",
-  intervalos:"Intervalos VO2", cuestas:"Cuestas", fuerza:"Fuerza", descanso:"Descanso" };
+  intervalos:"Intervalos VO2", cuestas:"Cuestas", fuerza:"Fuerza", descanso:"Descanso", natacion:"Natación" };
 
 /**
  * Pictograma propio por familia de sesión -- reemplaza el punto de 8px que
@@ -6210,6 +6211,10 @@ const FAM_ICON = {
   test: '<circle cx="12" cy="13.5" r="7.5" stroke="currentColor" stroke-width="2"/><path d="M9 2.5h6M12 10.5v3.5l2.5 1.5" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/>',
   fuerza: '<path d="M4 12h16M2.5 9v6M21.5 9v6M6 8v8M18 8v8" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/>',
   descanso: '<path d="M20 14.5A8.5 8.5 0 019.5 4 8.5 8.5 0 1020 14.5z" stroke="currentColor" stroke-width="2" stroke-linejoin="round"/>',
+  // Sesión extra de natación: mismo trazo (olas + brazada) que ya usa el
+  // resto de la app para este deporte (CE_FAM_ICON/CRUZ_ICON), reutilizado
+  // aquí en vez de dibujarlo una tercera vez con otro trazo distinto.
+  natacion: '<path d="M2 17c1.5 1.3 3 1.3 4.5 0s3-1.3 4.5 0 3 1.3 4.5 0 3-1.3 4.5 0M4 12l6-5 4 3-3 4M14 7l3 2" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/>',
 };
 /** `size`: clase css que fija el tamaño (fic-sm/fic-md/fic-lg). Sin bg propio
  *  -- el color de fondo/trazo lo da el token --fam-* de cada contexto. */

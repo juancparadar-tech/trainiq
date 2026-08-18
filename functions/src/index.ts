@@ -1742,6 +1742,19 @@ export const agendarSesionExtra = onCall({ secrets }, async (req) => {
         titulo: eleccion.nombre || "Natación",
         nombre: eleccion.nombre || "Natación",
         familia: "natacion",
+        // Sin esto la hoja de detalle mostraba el "undefined" del campo que
+        // faltaba, literal: `zona` nunca se escribía a nivel de prescripción,
+        // solo por paso (eleccion.pasos[].zona, en unidades de natación, no
+        // Z1-Z5 de running). Se deriva del paso "principal" -- es el que
+        // define de qué trata la sesión, calentamiento/enfriamiento siempre
+        // van en recuperación.
+        zona: (() => {
+          const ppal = eleccion.pasos.find((p: any) => p.tipo === "principal");
+          const ZONA_LBL: Record<string, string> = {
+            recuperacion: "Recuperación", base: "Base aeróbica", umbral: "Umbral",
+          };
+          return (ppal && ZONA_LBL[ppal.zona]) || "Base aeróbica";
+        })(),
         duracionMin: eleccion.minTotales,
         distTotalM: eleccion.distTotalM,
         bloques: eleccion.pasos.map((p: any) => ({
