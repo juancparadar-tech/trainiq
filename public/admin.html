@@ -472,6 +472,35 @@ td.t-right{font-variant-numeric:tabular-nums}
 .sig-row.warn .sig-ic{color:var(--warn)}
 .sig-row.info .sig-ic{color:var(--good)}
 
+/* Triage: lo mismo que "Lectura del motor" (misma señal g.señales), pero
+   como tira horizontal arriba de todo — para ver primero qué necesita
+   atención sin bajar hasta el final de la ficha. */
+.triage{display:flex;gap:8px;overflow-x:auto;padding-bottom:2px;margin-bottom:22px;
+  scrollbar-width:none}
+.triage::-webkit-scrollbar{display:none}
+.chip{flex:0 0 auto;display:flex;align-items:center;gap:8px;padding:9px 13px;border-radius:11px;
+  font-size:12.5px;font-weight:600;white-space:nowrap;border:1px solid transparent}
+.chip svg{flex:0 0 auto}
+.chip.mal{background:var(--danger-dim);color:var(--danger)}
+.chip.warn{background:var(--warn-dim);color:var(--warn)}
+.chip.info{background:var(--good-dim);color:var(--good)}
+
+/* Cumplimiento: antes 6 numeros sueltos que habia que sumar mentalmente
+   para ver la proporcion real. La barra la muestra de un vistazo; los
+   numeros quedan de leyenda debajo, no como unica fuente. */
+.cump-bar{display:flex;height:13px;border-radius:99px;overflow:hidden;background:var(--surface2);
+  margin-bottom:14px;border:1px solid var(--line)}
+.cump-bar i{display:block;height:100%}
+.cump-leg{display:grid;grid-template-columns:repeat(auto-fit,minmax(112px,1fr));gap:10px 16px;
+  margin-bottom:18px}
+.cump-leg .it{display:flex;align-items:baseline;gap:7px}
+.cump-leg .dot{width:8px;height:8px;border-radius:2px;flex:0 0 auto}
+.cump-leg b{font-family:'Space Grotesk',sans-serif;font-weight:800;font-size:15px}
+.cump-leg span{font-size:10.5px;color:var(--faint)}
+.cond-c.flag{border-left:3px solid var(--warn)}
+.cond-rango{display:flex;justify-content:space-between;font-size:9.5px;color:var(--faint);
+  margin-top:-3px}
+
 /* Trayectoria: base, fatiga y frescura en el mismo eje que ve el atleta. */
 .tray{background:var(--surface);border:1px solid var(--line);border-radius:var(--r-md);padding:16px 18px}
 .tray svg{width:100%;height:190px;display:block;overflow:visible}
@@ -2364,10 +2393,20 @@ function mini(datosSerie, campo, col, opts){
   const bueno = o.invertido ? delta < -3 : delta > 3;
   const malo = o.invertido ? delta > 3 : delta < -3;
 
-  return '<div class="cond-c"><div class="cond-h"><span class="cond-t">' + o.titulo + '</span>'
+  // Rango de fechas: el toggle de arriba fija el periodo pedido, pero cada
+  // gráfica individual no decía a qué tramo de calendario corresponde lo que
+  // se ve. Con datos dispersos (wellness, sesiones libres) el primer/último
+  // punto CON dato es más honesto que los extremos de la ventana pedida.
+  const fFmt = (iso) => { const p = String(iso||'').split('-'); return p.length===3 ? +p[2] + ' ' + MES_CORTO[+p[1]-1] : ''; };
+  const fDesde = datosSerie[validos[0].i] && datosSerie[validos[0].i].fecha;
+  const fHasta = datosSerie[validos[validos.length-1].i] && datosSerie[validos[validos.length-1].i].fecha;
+  const rango = (fDesde && fHasta && fDesde !== fHasta)
+    ? '<div class="cond-rango"><span>' + fFmt(fDesde) + '</span><span>' + fFmt(fHasta) + '</span></div>' : '';
+
+  return '<div class="cond-c' + (malo ? ' flag' : '') + '"><div class="cond-h"><span class="cond-t">' + o.titulo + '</span>'
     + '<span class="cond-v" style="color:' + col + '">' + fmt(media)
       + '<small>' + (o.unidad || '') + '</small></span></div>'
-    + svg
+    + svg + rango
     + '<div class="cond-d">Media del periodo · <b style="color:'
       + (bueno ? 'var(--good)' : malo ? 'var(--warn)' : 'var(--faint)') + '">' + tendencia + '</b>'
       + ' · último ' + fmt(ult) + (o.unidad || '') + '</div></div>';
@@ -2559,6 +2598,25 @@ window.cargarRevision = async function(){
   pintarRevision();
 };
 
+const TRIAGE_ICO = {
+  mal:  '<svg width="14" height="14" viewBox="0 0 24 24" fill="none"><path d="M12 9v4M12 16.5h.01M12 3l9.5 16.5H2.5L12 3z" stroke="currentColor" stroke-width="2" stroke-linejoin="round"/></svg>',
+  warn: '<svg width="14" height="14" viewBox="0 0 24 24" fill="none"><path d="M12 9v4M12 16.5h.01M12 3l9.5 16.5H2.5L12 3z" stroke="currentColor" stroke-width="2" stroke-linejoin="round"/></svg>',
+  info: '<svg width="14" height="14" viewBox="0 0 24 24" fill="none"><path d="M5 13l4 4L19 7" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"/></svg>',
+};
+const TRIAGE_ORDEN = { mal: 0, warn: 1, info: 2 };
+/**
+ * Triage: la misma señal de "Lectura del motor" (g.señales), pero como tira
+ * horizontal arriba de la ficha y ordenada por severidad — lo que necesita
+ * atención primero, sin tener que bajar hasta el final a leerlo.
+ */
+function panelTriage(señales){
+  if(!señales || !señales.length) return '';
+  const orden = señales.slice().sort(function(x, y){ return TRIAGE_ORDEN[x.nivel] - TRIAGE_ORDEN[y.nivel]; });
+  return '<div class="triage">' + orden.map(function(s){
+    return '<div class="chip ' + s.nivel + '">' + TRIAGE_ICO[s.nivel] + '<span>' + esc(s.txt) + '</span></div>';
+  }).join('') + '</div>';
+}
+
 function pintarRevision(){
   // Sin esto, cada recálculo devolvía al coach al principio de la ficha y
   // había que volver a bajar hasta donde estaba mirando. Se restauran los dos
@@ -2574,6 +2632,7 @@ function pintarRevision(){
   const hoy = new Date().toISOString().slice(0,10);
 
   const cab = cabeceraRev(d);
+  const triage = panelTriage(g.señales);
 
   /* --- Señales --- */
   const IC = { mal:'!!', warn:'!', info:'✓' };
@@ -2587,17 +2646,37 @@ function pintarRevision(){
     : '<div class="seclbl">Lectura del motor</div>'
       + '<div class="empty">Aún no hay entrenos suficientes para juzgar la prescripción.</div>';
 
-  /* --- Resumen --- */
+  /* --- Resumen ---
+   * Antes: 6 numeros sueltos en una grilla, había que sumarlos mentalmente
+   * para ver la proporción real. Ahora: una barra proporcional arriba (de
+   * un vistazo, qué parte del período se ejecutó, se saltó o fue libre) y
+   * los mismos números como leyenda debajo, no como única fuente.
+   *
+   * Denominador: prescritas, salvo que la suma de partes ya la supere (un
+   * atleta muy activo con varias libres/otro-deporte) — ahí se usa la suma,
+   * para que la barra nunca desborde el 100%.
+   */
   const dv = g.medianaDesvio;
+  const dvCol = dv == null ? 'var(--muted)' : Math.abs(dv) <= 12 ? 'var(--good)' : Math.abs(dv) <= 25 ? 'var(--warn)' : 'var(--danger)';
+  const partesCump = [
+    { n: g.ejecutadas || 0, col: 'var(--good)', l: 'Ejecutadas' },
+    { n: g.saltadas || 0, col: 'var(--warn)', l: 'Saltadas' },
+    { n: g.libres || 0, col: 'var(--info)', l: 'Por su cuenta' },
+    { n: g.cruzados || 0, col: '#a99bf0', l: 'Otro deporte' },
+  ];
+  const sumaCump = partesCump.reduce((s, p) => s + p.n, 0);
+  const totalCump = Math.max(g.prescritas || 0, sumaCump, 1);
+  const restanteCump = Math.max(0, totalCump - sumaCump);
+  const barraCump = partesCump.map((p) => p.n > 0
+    ? '<i style="width:' + (p.n / totalCump * 100) + '%;background:' + p.col + '"></i>' : '').join('')
+    + (restanteCump > 0 ? '<i style="width:' + (restanteCump / totalCump * 100) + '%;background:var(--surface3)"></i>' : '');
   const resumen = '<div class="seclbl">Cumplimiento del periodo</div>'
-    + '<div class="dr-grid" style="grid-template-columns:repeat(auto-fit,minmax(120px,1fr))">'
-    + cel(g.prescritas, 'Prescritas')
-    + cel(g.ejecutadas, 'Ejecutadas', 'var(--good)')
-    + cel(g.saltadas, 'Saltadas', g.saltadas > 2 ? 'var(--danger)' : 'var(--muted)')
-    + cel(g.libres, 'Por su cuenta', 'var(--info)')
-    + (g.cruzados ? cel(g.cruzados, 'Otro deporte', '#a99bf0') : '')
-    + cel(dv == null ? '—' : (dv > 0 ? '+' : '') + dv + '%', 'Desvío mediano',
-        dv == null ? 'var(--muted)' : Math.abs(dv) <= 12 ? 'var(--good)' : Math.abs(dv) <= 25 ? 'var(--warn)' : 'var(--danger)')
+    + '<div class="cump-bar">' + barraCump + '</div>'
+    + '<div class="cump-leg">'
+    + '<div class="it"><span class="dot" style="background:var(--surface3)"></span><b>' + (g.prescritas||0) + '</b><span>Prescritas</span></div>'
+    + partesCump.map((p) => '<div class="it"><span class="dot" style="background:' + p.col + '"></span><b>' + p.n + '</b><span>' + p.l + '</span></div>').join('')
+    + '<div class="it"><span class="dot" style="background:' + dvCol + '"></span><b style="color:' + dvCol + '">'
+      + (dv == null ? '—' : (dv > 0 ? '+' : '') + dv + '%') + '</b><span>Desvío mediano</span></div>'
     + '</div>';
 
   /* --- Condición: base, fatiga, recuperación y sueño --- */
@@ -2723,14 +2802,10 @@ function pintarRevision(){
     : '';
 
   document.getElementById('rev-in').innerHTML =
-    cab + portada + señales + resumen + tray + semanal + cond + panelPerfil() + panelBrechas() + panelSombra() + panelProyeccion() + panelZonas() + fam + entrenos + etp;
+    cab + triage + portada + señales + resumen + tray + semanal + cond + panelPerfil() + panelBrechas() + panelSombra() + panelProyeccion() + panelZonas() + fam + entrenos + etp;
   document.getElementById('rev').scrollTop = 0;
 }
 
-function cel(v, l, col){
-  return '<div class="dr-cell"><b' + (col ? ' style="color:' + col + '"' : '') + '>' + v + '</b>'
-    + '<span>' + l + '</span></div>';
-}
 
 /**
  * Gráfica de base, fatiga y frescura.

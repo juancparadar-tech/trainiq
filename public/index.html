@@ -975,6 +975,18 @@ body:has(.sheet-overlay.open) .tabbar{display:none !important}
    — el gesto de scroll-snap quedaba peleado con flex y no fluía bien. */
 .ce-tab{scroll-snap-align:start;white-space:nowrap;flex:0 0 auto;border:none;background:transparent;color:rgba(255,255,255,.65);font-family:inherit;font-size:13px;font-weight:700;padding:9px 16px;border-radius:8px;cursor:pointer;transition:background .16s ease-out,color .16s ease-out}
 .ce-tab.on{background:#B8FF2E;color:#0B0C0E}
+/* Grupos de plantillas: antes las 7 (ahora 10) vivían en una sola fila sin
+   distinguir "esto es para una carrera" de "esto es un entreno cualquiera". */
+.ce-tab-groups{display:flex;flex-direction:column;gap:10px}
+.ce-grp-lbl{font-size:10.5px;font-weight:700;letter-spacing:.07em;text-transform:uppercase;color:rgba(255,255,255,.38);padding:0 2px}
+.ce-grp-lbl em{color:#B8FF2E;font-style:normal}
+/* Carga libre (fuerza/natación/ciclismo): el motor no las prescribe, las
+   llena el atleta. Mismos inputs de siempre (.ce-nombre), un formulario corto. */
+.ce-libre-form{display:none;flex-direction:column;gap:8px}
+.ce-libre-row{display:flex;gap:8px}
+.ce-libre-row .ce-nombre{border-color:rgba(255,255,255,.18)}
+.ce-libre-row .ce-nombre:focus{border-color:#B8FF2E;box-shadow:0 0 0 3px rgba(184,255,46,.16)}
+.ce-libre-lbl{font-size:10.5px;font-weight:700;letter-spacing:.05em;text-transform:uppercase;color:rgba(255,255,255,.45);margin-bottom:-2px;padding:0 2px}
 .ce-stagewrap{width:100%;overflow:hidden;border-radius:22px;box-shadow:0 24px 60px -20px rgba(0,0,0,.6);position:relative;background:#0B0C0E;touch-action:none}
 .ce-stagewrap.ce-draggable{cursor:grab}
 .ce-stagewrap.ce-dragging{cursor:grabbing}
@@ -1570,6 +1582,7 @@ body:has(.sheet-overlay.open) .tabbar{display:none !important}
   <div class="step" id="step-historial">
     <h2>Tu historial</h2>
     <p class="sub">Todo lo que has corrido, con lo que dice cada mes.</p>
+    <button class="btn btn-ghost" style="margin-bottom:14px" onclick="abrirCompartirLibre()">+ Compartir un entreno libre (fuerza, natación...)</button>
     <div id="hist-loading" style="text-align:center;padding:24px">
       <span class="spin"></span>
       <p style="font-size:13px;color:var(--muted);margin-top:12px">Reuniendo tus carreras…</p>
@@ -3326,7 +3339,12 @@ const CE_FAM_ICON = {
   intervalos:'<path d="M3 16l3-8 3 8 3-8 3 8 3-8 3 8" stroke="CURR" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" fill="none"/>',
   cuestas:'<path d="M4 18L18 6M18 6h-6M18 6v6" stroke="CURR" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"/><path d="M4 18h3" stroke="CURR" stroke-width="1.6" stroke-linecap="round"/>',
   test:'<circle cx="12" cy="12" r="8" stroke="CURR" stroke-width="1.6"/><circle cx="12" cy="12" r="3.5" stroke="CURR" stroke-width="1.6"/><circle cx="12" cy="12" r=".4" fill="CURR" stroke="CURR" stroke-width="1.6"/>',
-  carrera:'<path d="M6 21V4M6 4h11l-2.5 3.5L17 11H6" stroke="CURR" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"/>'
+  carrera:'<path d="M6 21V4M6 4h11l-2.5 3.5L17 11H6" stroke="CURR" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"/>',
+  // Fuera del plan: el motor no las prescribe, pero el atleta entrena más que
+  // solo carrera y merece un lugar bonito para compartirlo también.
+  fuerza:'<path d="M4 9v6M2.3 10v4M20 9v6M21.7 10v4M6 12h12M6 9v6M18 9v6" stroke="CURR" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"/>',
+  natacion:'<path d="M2 17c1.5 1.3 3 1.3 4.5 0s3-1.3 4.5 0 3 1.3 4.5 0 3-1.3 4.5 0M4 12l6-5 4 3-3 4M14 7l3 2" stroke="CURR" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" fill="none"/>',
+  ciclismo:'<circle cx="6" cy="17" r="3.2" stroke="CURR" stroke-width="1.6"/><circle cx="18" cy="17" r="3.2" stroke="CURR" stroke-width="1.6"/><path d="M6 17l4-9h4l3 9M10 8h3M14.5 8L18 17" stroke="CURR" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" fill="none"/>',
 };
 function ceFamKey(d){
   // deducir la familia desde el tipo/color si no viene explicita
@@ -3340,9 +3358,14 @@ function ceFamKey(d){
   if(t.includes('test')) return 'test';
   return 'facil';
 }
-const CE_FAM_COLOR = { facil:'#3ecf8e', largo:'#B8FF2E', tempo:'#e0a83a', intervalos:'#e05c4c', cuestas:'#c98bdb', test:'#B8FF2E' };
+const CE_FAM_COLOR = { facil:'#3ecf8e', largo:'#B8FF2E', tempo:'#e0a83a', intervalos:'#e05c4c', cuestas:'#c98bdb', test:'#B8FF2E',
+  fuerza:'#e05c4c', natacion:'#5271eb', ciclismo:'#3ecf8e' };
+/** Plantillas de carga libre: el motor no las prescribe, las llena el atleta a mano. */
+const CE_LIBRES = ['fuerza','natacion','ciclismo'];
+const CE_LIBRE_LBL = { fuerza:'Fuerza', natacion:'Natación', ciclismo:'Ciclismo' };
+const CE_LIBRE_DIST = { fuerza:'Series', natacion:'Distancia', ciclismo:'Distancia' };
 const CE_ACCENT = '#B8FF2E';
-let ceEstado = { plantilla:'a', foto:null, datos:null, ajuste:{ x:50, y:50, zoom:1 } };
+let ceEstado = { plantilla:'a', foto:null, datos:null, ajuste:{ x:50, y:50, zoom:1 }, libreForm:{ duracion:'', distancia:'', nota:'' } };
 // El arco volt estaba dibujado a mano como un trozo de arco que EMPIEZA en
 // y=45 mientras la pista empieza en y=48: los dos trazos no se solapaban y en
 // la tarjeta de compartir el logo salía partido. Ahora es el mismo arco
@@ -3521,10 +3544,52 @@ function ceCardTest(d){
   +   '</div>'
   + '</div>';
 }
+/**
+ * Carga libre: fuerza, natación, ciclismo — todo lo que el atleta entrena
+ * que el motor no prescribe. Mismo logo y misma composición que ceCardDeportivo
+ * (icono de familia + stats), con una nota opcional en vez de ritmo, que aquí
+ * no aplica.
+ */
+function ceCardLibre(d){
+  const color = d.color || CE_ACCENT;
+  const fam = ceFamKey(d);
+  const ico = (CE_FAM_ICON[fam] || '').replace(/CURR/g, '#0B0C0E');
+  const grad = 'linear-gradient(160deg,'+color+'2e 0%,rgba(11,12,14,0) 38%,rgba(11,12,14,.72) 76%,rgba(11,12,14,.98) 100%)';
+  return ceFoto()
+  + '<div class="ce-scrim" style="background:'+grad+'"></div>'
+  + '<div style="position:absolute;top:64px;left:64px;right:64px;display:flex;justify-content:space-between;align-items:center">'
+  +   '<div class="ce-logo"><i>'+CE_LOGO+'</i><span>Threshold</span></div>'
+  +   '<div class="ce-date">'+ceEsc(d.fechaCorta)+'</div>'
+  + '</div>'
+  + '<div style="position:absolute;left:64px;right:64px;bottom:96px">'
+  +   '<div style="display:inline-flex;align-items:center;gap:12px;background:'+color+';color:#0B0C0E;padding:14px 28px;border-radius:999px;font-family:\'Space Mono\',monospace;font-size:26px;font-weight:700;letter-spacing:.05em;text-transform:uppercase;margin-bottom:40px"><svg viewBox="0 0 24 24" width="26" height="26" fill="none">'+ico+'</svg>'+ceEsc(d.tipo)+'</div>'
+  +   '<div style="display:flex;gap:16px'+(d.nota?';margin-bottom:32px':'')+'">'+ceStatGlass('Duración',d.duracion||'—')+ceStatGlass(d.distLabel||'Distancia',d.distancia||'—')+'</div>'
+  +   (d.nota ? '<div style="font-size:30px;line-height:1.42;color:rgba(255,255,255,.82);max-width:920px">'+ceEsc(d.nota)+'</div>' : '')
+  + '</div>';
+}
+/**
+ * Qué datos pinta la tarjeta: los de la sesión del plan (lo de siempre), o
+ * el formulario de carga libre cuando la plantilla es fuerza/natación/
+ * ciclismo — el motor no prescribe esas, las llena el atleta a mano.
+ */
+function ceDatosActuales(){
+  if(CE_LIBRES.indexOf(ceEstado.plantilla) === -1) return ceEstado.datos || {};
+  const L = ceEstado.libreForm || {};
+  return {
+    familia: ceEstado.plantilla,
+    tipo: CE_LIBRE_LBL[ceEstado.plantilla],
+    fechaCorta: fechaCorta(isoLocal()),
+    duracion: (L.duracion || '').trim(),
+    distancia: (L.distancia || '').trim(),
+    distLabel: CE_LIBRE_DIST[ceEstado.plantilla],
+    nota: (L.nota || '').trim(),
+    color: CE_FAM_COLOR[ceEstado.plantilla],
+  };
+}
 function ceRender(){
   const card = document.getElementById('ce-card');
   if(!card) return;
-  const d = ceEstado.datos || {};
+  const d = ceDatosActuales();
   card.innerHTML = ceEstado.plantilla==='editorial' ? ceCardEditorial(d)
     : ceEstado.plantilla==='deportivo' ? ceCardDeportivo(d)
     : ceEstado.plantilla==='minimal' ? ceCardMinimal(d)
@@ -3532,6 +3597,7 @@ function ceRender(){
     : ceEstado.plantilla==='carrera' ? ceCardCarrera(d)
     : ceEstado.plantilla==='hito' ? ceCardHito(d)
     : ceEstado.plantilla==='test' ? ceCardTest(d)
+    : CE_LIBRES.indexOf(ceEstado.plantilla) !== -1 ? ceCardLibre(d)
     : ceEstado.plantilla==='a' ? ceCardA(d) : ceCardB(d);
   const wrap = document.getElementById('ce-stagewrap');
   // Escalamos por ancho, pero también acotamos por la altura disponible para
@@ -3628,6 +3694,7 @@ window.abrirCompartir = function(datos){
   if(norm(datos.titulo) === norm(datos.tipo)) datos.titulo = '';
   ceEstado.datos = datos; ceEstado.foto = null; ceEstado.plantilla = ceSugerida(datos);
   ceEstado.ajuste = { x:50, y:50, zoom:1 };
+  ceEstado.libreForm = { duracion:'', distancia:'', nota:'' };
   // En iOS/Safari no hay descarga directa: se abre la hoja nativa para
   // "Guardar en Fotos". Ajustamos la etiqueta para que no confunda.
   try{
@@ -3642,6 +3709,7 @@ window.abrirCompartir = function(datos){
   document.querySelectorAll('.ce-tab').forEach(function(t){ t.classList.toggle('on', t.dataset.plantilla===ceEstado.plantilla); });
   var _nw = document.getElementById('ce-namewrap');
   if(_nw) _nw.style.display = (ceEstado.plantilla==='carrera') ? 'block' : 'none';
+  ceToggleLibreForm();
   document.getElementById('ce-overlay').classList.add('open');
   ceRender();
 };
@@ -3656,6 +3724,49 @@ window.cePlantilla = function(p){
   var nw = document.getElementById('ce-namewrap');
   if(nw) nw.style.display = (p==='carrera') ? 'block' : 'none';
   document.querySelectorAll('.ce-tab').forEach(function(t){ t.classList.toggle('on', t.dataset.plantilla===p); });
+  ceToggleLibreForm();
+  ceRender();
+};
+/** Muestra el formulario de carga libre solo con fuerza/natación/ciclismo. */
+function ceToggleLibreForm(){
+  const f = document.getElementById('ce-libre-form');
+  if(!f) return;
+  const esLibre = CE_LIBRES.indexOf(ceEstado.plantilla) !== -1;
+  f.style.display = esLibre ? 'flex' : 'none';
+  if(esLibre){
+    const L = ceEstado.libreForm || (ceEstado.libreForm = { duracion:'', distancia:'', nota:'' });
+    const lbl = document.getElementById('ce-libre-dist-lbl');
+    if(lbl) lbl.textContent = CE_LIBRE_DIST[ceEstado.plantilla];
+    const iD = document.getElementById('ce-libre-duracion'); if(iD) iD.value = L.duracion;
+    const iX = document.getElementById('ce-libre-distancia'); if(iX) iX.value = L.distancia;
+    const iN = document.getElementById('ce-libre-nota'); if(iN) iN.value = L.nota;
+  }
+}
+window.ceSetLibre = function(campo, v){
+  if(!ceEstado.libreForm) ceEstado.libreForm = { duracion:'', distancia:'', nota:'' };
+  ceEstado.libreForm[campo] = v;
+  ceRender();
+};
+/**
+ * Entrada dedicada para compartir algo que Threshold no prescribió: fuerza,
+ * natación, ciclismo. Abre directo en modo carga libre, sin depender de
+ * ninguna sesión del plan.
+ */
+window.abrirCompartirLibre = function(){
+  ceEstado.datos = null; ceEstado.foto = null; ceEstado.plantilla = 'fuerza';
+  ceEstado.ajuste = { x:50, y:50, zoom:1 };
+  ceEstado.libreForm = { duracion:'', distancia:'', nota:'' };
+  try{
+    const btn = document.getElementById('ce-download');
+    const f = new File([new Blob()], 'x.png', { type:'image/png' });
+    const puedeCompartir = !!(navigator.canShare && navigator.canShare({ files:[f] }));
+    ceEstado.compartir = puedeCompartir;
+    if(btn){ btn.dataset.label = puedeCompartir ? 'Guardar imagen' : 'Descargar imagen'; btn.textContent = btn.dataset.label; }
+  }catch(e){}
+  document.querySelectorAll('.ce-tab').forEach(function(t){ t.classList.toggle('on', t.dataset.plantilla==='fuerza'); });
+  const nw = document.getElementById('ce-namewrap'); if(nw) nw.style.display = 'none';
+  ceToggleLibreForm();
+  document.getElementById('ce-overlay').classList.add('open');
   ceRender();
 };
 window.ceSetFoto = function(file){
@@ -7246,17 +7357,45 @@ async function calRecargarSilencioso(){
       <h3>Compartir entreno</h3>
       <button class="ce-x" onclick="cerrarCompartir()" aria-label="Cerrar">✕</button>
     </div>
-    <div class="ce-tabs" role="tablist">
-      <button class="ce-tab on" role="tab" aria-selected="true" data-plantilla="editorial" onclick="cePlantilla('editorial')">Editorial</button>
-      <button class="ce-tab" role="tab" aria-selected="false" data-plantilla="deportivo" onclick="cePlantilla('deportivo')">Deportivo</button>
-      <button class="ce-tab" role="tab" aria-selected="false" data-plantilla="minimal" onclick="cePlantilla('minimal')">Minimal</button>
-      <button class="ce-tab" role="tab" aria-selected="false" data-plantilla="data" onclick="cePlantilla('data')">Data</button>
-      <button class="ce-tab" role="tab" aria-selected="false" data-plantilla="carrera" onclick="cePlantilla('carrera')">Carrera</button>
-      <button class="ce-tab" role="tab" aria-selected="false" data-plantilla="hito" onclick="cePlantilla('hito')">Hito</button>
-      <button class="ce-tab" role="tab" aria-selected="false" data-plantilla="test" onclick="cePlantilla('test')">Test</button>
+    <div class="ce-tab-groups">
+      <div>
+        <div class="ce-grp-lbl">Tu entreno</div>
+        <div class="ce-tabs" role="tablist">
+          <button class="ce-tab on" role="tab" aria-selected="true" data-plantilla="editorial" onclick="cePlantilla('editorial')">Editorial</button>
+          <button class="ce-tab" role="tab" aria-selected="false" data-plantilla="deportivo" onclick="cePlantilla('deportivo')">Deportivo</button>
+          <button class="ce-tab" role="tab" aria-selected="false" data-plantilla="minimal" onclick="cePlantilla('minimal')">Minimal</button>
+          <button class="ce-tab" role="tab" aria-selected="false" data-plantilla="data" onclick="cePlantilla('data')">Data</button>
+        </div>
+      </div>
+      <div>
+        <div class="ce-grp-lbl">Carrera</div>
+        <div class="ce-tabs" role="tablist">
+          <button class="ce-tab" role="tab" aria-selected="false" data-plantilla="carrera" onclick="cePlantilla('carrera')">Carrera</button>
+          <button class="ce-tab" role="tab" aria-selected="false" data-plantilla="hito" onclick="cePlantilla('hito')">Hito</button>
+          <button class="ce-tab" role="tab" aria-selected="false" data-plantilla="test" onclick="cePlantilla('test')">Test</button>
+        </div>
+      </div>
+      <div>
+        <div class="ce-grp-lbl">Fuera del plan <em>· nuevo</em></div>
+        <div class="ce-tabs" role="tablist">
+          <button class="ce-tab" role="tab" aria-selected="false" data-plantilla="fuerza" onclick="cePlantilla('fuerza')">Fuerza</button>
+          <button class="ce-tab" role="tab" aria-selected="false" data-plantilla="natacion" onclick="cePlantilla('natacion')">Natación</button>
+          <button class="ce-tab" role="tab" aria-selected="false" data-plantilla="ciclismo" onclick="cePlantilla('ciclismo')">Ciclismo</button>
+        </div>
+      </div>
     </div>
     <div class="ce-namewrap" id="ce-namewrap" style="display:none">
       <input type="text" id="ce-nombre" class="ce-nombre" maxlength="42" placeholder="Nombre de la carrera (ej. Media Maratón de Bogotá)" oninput="ceSetNombre(this.value)"/>
+    </div>
+    <div class="ce-libre-form" id="ce-libre-form">
+      <div class="ce-libre-row">
+        <div style="flex:1"><div class="ce-libre-lbl">Duración</div>
+          <input type="text" id="ce-libre-duracion" class="ce-nombre" maxlength="16" placeholder="ej. 40 min" oninput="ceSetLibre('duracion', this.value)"/></div>
+        <div style="flex:1"><div class="ce-libre-lbl" id="ce-libre-dist-lbl">Distancia</div>
+          <input type="text" id="ce-libre-distancia" class="ce-nombre" maxlength="20" placeholder="ej. 2000 m" oninput="ceSetLibre('distancia', this.value)"/></div>
+      </div>
+      <div><div class="ce-libre-lbl">Nota (opcional)</div>
+        <input type="text" id="ce-libre-nota" class="ce-nombre" maxlength="60" placeholder="ej. Tren inferior · 5 ejercicios" oninput="ceSetLibre('nota', this.value)"/></div>
     </div>
     <div class="ce-stagewrap" id="ce-stagewrap">
       <div class="ce-card" id="ce-card"></div>
