@@ -439,6 +439,20 @@ td.t-right{font-variant-numeric:tabular-nums}
 .cond-d{font-size:10.5px;color:var(--faint);margin-top:8px;line-height:1.45}
 .cond-d b{font-weight:700}
 
+/* Vista general: una sola gráfica interactiva, ancho completo. */
+.vg-box{background:var(--surface);border:1px solid var(--line);border-radius:var(--r);padding:18px 20px 14px;margin-bottom:18px}
+.vg-metricas{display:flex;gap:7px;flex-wrap:wrap;margin-bottom:14px}
+.vg-chip{border:1px solid var(--line);background:var(--surface2);color:var(--muted);font-size:12px;font-weight:700;
+  padding:7px 13px;border-radius:99px;cursor:pointer;transition:var(--tr)}
+.vg-chip.on{background:color-mix(in srgb, var(--vgc, var(--accent)) 16%, transparent);border-color:var(--vgc, var(--accent));color:var(--vgc, var(--accent))}
+.vg-chip:hover:not(.on){border-color:var(--line2)}
+.vg-chip-gran{font-size:11px;padding:6px 12px}
+.vg-gran{display:flex;gap:6px;margin-top:8px}
+.vg-head{display:flex;align-items:baseline;gap:12px;margin-bottom:6px;flex-wrap:wrap}
+.vg-val{font-family:'Space Grotesk',sans-serif;font-size:26px;font-weight:800}
+.vg-tend{font-size:12.5px;font-weight:700}
+.vg-ult{font-size:11.5px;color:var(--faint)}
+
 /* ---------- Revisión del atleta (vista de coach) ---------- */
 /* Pantalla completa y no el drawer lateral: comparar prescrito con ejecutado
    necesita ancho, y en 430px las dos columnas no caben sin partir cifras. */
@@ -2413,47 +2427,173 @@ function mini(datosSerie, campo, col, opts){
 }
 
 /**
- * PORTADA — vista general estilo TrainingPeaks. Lo primero que ve el coach al
- * abrir un atleta: readiness, fatiga, recuperación, ritmo, volumen semanal y
- * sueño, todo en el mismo rango que el selector de arriba (1sem…1año).
+ * VISTA GENERAL — una sola gráfica interactiva, no siete tarjetas sueltas.
  *
- * Reusa `mini()` (la miniserie ya validada en Condición) para las seis, así
- * que comparten exactamente el mismo lenguaje visual y la misma lógica de
- * tendencia — no se inventa un segundo sistema de gráficas.
+ * Antes: readiness, fatiga, recuperación, ritmo, volumen, sueño y calidad
+ * cada una en su propia miniserie de 300x52 sin fecha visible ni forma de
+ * cambiar cómo se agrupan los puntos. El coach tenía que memorizar 7
+ * numeritos pequeños en vez de leer UNA curva a la vez, a su ritmo.
+ *
+ * Ahora: un selector de qué métrica ver (chips de color, igual que antes)
+ * + un selector de agrupado (días/semanas/meses) + una gráfica grande con
+ * eje de fechas real. Todo el dato es real y ya ejecutado — nada proyectado
+ * vive acá (lo proyectado está en su propio panel, "Plan completo hasta la
+ * carrera", con su propia etiqueta).
  */
-function panelPortada(d, bien){
-  const readiness = mini(d.serie, 'readiness', 'var(--accent)',
-    { titulo:'Readiness', unidad:'', dec:false });
-  const fatiga = mini(d.serie, 'tsb', 'var(--c-tsb)',
-    { titulo:'Fatiga (TSB)', unidad:'', dec:false });
-  const hrv = (bien && bien.length)
-    ? mini(bien, 'hrv', 'var(--c-hrv)', { titulo:'Recuperación (HRV)', unidad:' ms', dec:true })
-    : '';
+let vgEstado = { metrica: null, gran: 'dia' };
+window._vgSeries = null;
 
+/** Lunes (YYYY-MM-DD) de la semana calendario de esa fecha. */
+function vgClaveSemana(fecha){
+  const d = new Date(fecha + 'T12:00:00Z');
+  const dow = (d.getUTCDay() + 6) % 7;
+  d.setUTCDate(d.getUTCDate() - dow);
+  return d.toISOString().slice(0,10);
+}
+/** Agrupa una serie por día (sin cambios), semana o mes. media o suma según la métrica. */
+function vgAgregar(datos, campo, gran, modo){
+  if(gran === 'dia' || !datos || !datos.length) return datos || [];
+  const clave = gran === 'semana' ? vgClaveSemana : function(f){ return f.slice(0,7) + '-01'; };
+  const grupos = new Map();
+  for(const d of datos){
+    const v = d[campo];
+    if(v == null || typeof v !== 'number' || !isFinite(v)) continue;
+    const k = clave(d.fecha);
+    if(!grupos.has(k)) grupos.set(k, []);
+    grupos.get(k).push(v);
+  }
+  const out = [];
+  grupos.forEach(function(vals, k){
+    const val = modo === 'suma' ? vals.reduce(function(a,b){return a+b;},0)
+      : vals.reduce(function(a,b){return a+b;},0) / vals.length;
+    const punto = { fecha: k }; punto[campo] = val;
+    out.push(punto);
+  });
+  out.sort(function(a,b){ return a.fecha.localeCompare(b.fecha); });
+  return out;
+}
+function vgFmtPace(seg){
+  const s = Math.round(seg);
+  return Math.floor(s/60) + ':' + String(s%60).padStart(2,'0');
+}
+function vgFmtVal(v, def){
+  if(def.tipo === 'pace') return vgFmtPace(v) + '/km';
+  return (def.dec ? v.toFixed(1) : Math.round(v)) + (def.unidad || '');
+}
+window.vgSeleccionar = function(key){ vgEstado.metrica = key; vgRender(); };
+window.vgGranularidad = function(g){ vgEstado.gran = g; vgRender(); };
+/** Redibuja SOLO la gráfica y los chips activos — no repinta toda la ficha. */
+function vgRender(){
+  const wrap = document.getElementById('vg-chart-wrap');
+  if(!wrap || !window._vgSeries) return;
+  document.querySelectorAll('.vg-chip[data-metrica]').forEach(function(b){
+    b.classList.toggle('on', b.dataset.metrica === vgEstado.metrica);
+  });
+  document.querySelectorAll('.vg-chip[data-gran]').forEach(function(b){
+    b.classList.toggle('on', b.dataset.gran === vgEstado.gran);
+  });
+  const def = window._vgSeries.find(function(s){ return s.key === vgEstado.metrica; });
+  if(!def){ wrap.innerHTML = ''; return; }
+  const serie = vgAgregar(def.datos, def.campo, vgEstado.gran, def.agr);
+  wrap.innerHTML = vgDibujar(serie, def);
+}
+/** Dibuja la gráfica grande: gradiente, línea, cuadrícula, eje de fechas real. */
+function vgDibujar(serie, def){
+  const esValido = function(v){ return v != null && typeof v === 'number' && isFinite(v); };
+  const pts = serie.map(function(d){ return d[def.campo]; }).filter(esValido);
+  if(pts.length < 2) return '<div class="empty">No hay suficientes puntos agrupados así. Probá con "Días".</div>';
+
+  const W = 880, H = 220, PAD_L = 4, PAD_R = 4, PAD_T = 14, PAD_B = 26;
+  const min = Math.min.apply(null, pts), max = Math.max.apply(null, pts);
+  const span = Math.max(0.001, max - min);
+  const n = serie.length;
+  const validos = serie.map(function(d, i){ return { v: d[def.campo], i: i }; }).filter(function(x){ return esValido(x.v); });
+  const px = function(i){ return PAD_L + (n <= 1 ? 0 : (i / (n - 1)) * (W - PAD_L - PAD_R)); };
+  const py = function(v){ return PAD_T + (H - PAD_T - PAD_B) - ((v - min) / span) * (H - PAD_T - PAD_B); };
+
+  const linea = validos.map(function(x, k){ return (k ? 'L' : 'M') + px(x.i).toFixed(1) + ' ' + py(x.v).toFixed(1); }).join(' ');
+  const area = linea + ' L' + px(validos[validos.length-1].i).toFixed(1) + ' ' + (H-PAD_B) + ' L' + px(validos[0].i).toFixed(1) + ' ' + (H-PAD_B) + ' Z';
+
+  const media = pts.reduce(function(a,b){return a+b;},0) / pts.length;
+  const ult = validos[validos.length-1].v;
+  const previos = pts.slice(0, Math.max(1, pts.length - Math.min(7, Math.ceil(pts.length/2))));
+  const mediaPrev = previos.reduce(function(a,b){return a+b;},0) / previos.length;
+  const delta = (previos.length && Math.abs(mediaPrev) > 0.01 && Math.sign(mediaPrev) === Math.sign(media || mediaPrev))
+    ? ((media - mediaPrev) / mediaPrev) * 100 : 0;
+  const tendencia = Math.abs(delta) < 3 ? 'estable' : (delta > 0 ? 'sube ' : 'baja ') + Math.abs(Math.round(delta)) + '%';
+  const bueno = def.invertido ? delta < -3 : delta > 3;
+  const malo = def.invertido ? delta > 3 : delta < -3;
+
+  const grid = [min, (min+max)/2, max].map(function(v){
+    return '<line x1="'+PAD_L+'" y1="'+py(v).toFixed(1)+'" x2="'+(W-PAD_R)+'" y2="'+py(v).toFixed(1)+'" stroke="var(--line)" stroke-width="1"/>'
+      + '<text x="'+(PAD_L+6)+'" y="'+(py(v)-5).toFixed(1)+'" font-size="12" fill="var(--faint)" font-family="Space Mono,monospace">'+vgFmtVal(v, def)+'</text>';
+  }).join('');
+
+  const fFmt = function(iso){
+    const p = String(iso||'').split('-');
+    return p.length === 3 ? +p[2] + ' ' + MES_CORTO[+p[1]-1] : iso;
+  };
+  const idxLbl = n <= 1 ? [0] : n === 2 ? [0,1] : [0, Math.floor((n-1)/2), n-1];
+  const fechas = idxLbl.map(function(i){
+    const item = serie[i]; if(!item) return '';
+    return '<text x="'+px(i).toFixed(1)+'" y="'+(H-8)+'" font-size="12" fill="var(--faint)" '
+      + 'text-anchor="'+(i===0?'start':i===n-1?'end':'middle')+'" font-family="Space Mono,monospace">'+fFmt(item.fecha)+'</text>';
+  }).join('');
+
+  const id = 'vgg' + def.key;
+  const svg = '<svg viewBox="0 0 '+W+' '+H+'" preserveAspectRatio="none" style="width:100%;height:220px;display:block">'
+    + '<defs><linearGradient id="'+id+'" x1="0" y1="0" x2="0" y2="1">'
+    + '<stop offset="0" style="stop-color:'+def.col+';stop-opacity:.22"/>'
+    + '<stop offset="1" style="stop-color:'+def.col+';stop-opacity:0"/></linearGradient></defs>'
+    + grid
+    + '<path d="'+area+'" fill="url(#'+id+')"/>'
+    + '<path d="'+linea+'" fill="none" stroke="'+def.col+'" stroke-width="2.2" stroke-linejoin="round" stroke-linecap="round"/>'
+    + '<circle cx="'+px(validos[validos.length-1].i).toFixed(1)+'" cy="'+py(ult).toFixed(1)+'" r="3.6" fill="'+def.col+'"/>'
+    + fechas + '</svg>';
+
+  return '<div class="vg-head"><span class="vg-val" style="color:'+def.col+'">'+vgFmtVal(media, def)+'</span>'
+    + '<span class="vg-tend" style="color:'+(bueno?'var(--good)':malo?'var(--warn)':'var(--faint)')+'">'+tendencia+'</span>'
+    + '<span class="vg-ult">media del período · último '+vgFmtVal(ult, def)+'</span></div>' + svg;
+}
+function panelPortada(d, bien){
   const conRitmo = d.entrenos
     .filter(function(e){ return e.eRitmo != null && e.estado === 'ejecutada'; })
     .sort(function(a,b){ return a.fecha.localeCompare(b.fecha); })
     .map(function(e){ return { fecha: e.fecha, ritmo: e.eRitmo }; });
-  const pace = mini(conRitmo, 'ritmo', 'var(--c-z3)',
-    { titulo:'Ritmo ejecutado', unidad:' s/km', dec:false, invertido:true });
-
   const sems = semanas(d.entrenos).map(function(s){ return { fecha: s.ini, min: s.eMin }; });
-  const volumen = mini(sems, 'min', 'var(--c-ctl)',
-    { titulo:'Volumen semanal', unidad:' min', dec:false });
+  const sueñoOk = (bien && bien.length) ? bien : [];
+  const calidadOk = sueñoOk.filter(function(b){ return b.calidad != null; });
 
-  const sueñoCant = (bien && bien.length)
-    ? mini(bien, 'sueño', 'var(--c-sueno)', { titulo:'Sueño', unidad:' h', dec:true })
-    : '';
-  const sueñoCal = (bien && bien.length)
-    ? mini(bien.filter(function(b){ return b.calidad != null; }), 'calidad', 'var(--c-calidad)',
-        { titulo:'Calidad del sueño', unidad:'', dec:false })
-    : '';
+  // Ritmo en min/km (antes s/km crudo — nadie lee "392 s/km" de un vistazo).
+  const REG = [
+    { key:'readiness', lbl:'Readiness', col:'var(--accent)', datos:d.serie, campo:'readiness', unidad:'', tipo:'num', dec:false, agr:'media' },
+    { key:'tsb', lbl:'Fatiga (TSB)', col:'var(--c-tsb)', datos:d.serie, campo:'tsb', unidad:'', tipo:'num', dec:false, agr:'media' },
+    { key:'hrv', lbl:'Recuperación (HRV)', col:'var(--c-hrv)', datos:sueñoOk, campo:'hrv', unidad:' ms', tipo:'num', dec:true, agr:'media' },
+    { key:'ritmo', lbl:'Ritmo ejecutado', col:'var(--c-z3)', datos:conRitmo, campo:'ritmo', unidad:'', tipo:'pace', dec:false, invertido:true, agr:'media' },
+    { key:'volumen', lbl:'Volumen semanal', col:'var(--c-ctl)', datos:sems, campo:'min', unidad:' min', tipo:'num', dec:false, agr:'suma' },
+    { key:'sueno', lbl:'Sueño', col:'var(--c-sueno)', datos:sueñoOk, campo:'sueño', unidad:' h', tipo:'num', dec:true, agr:'media' },
+    { key:'calidad', lbl:'Calidad del sueño', col:'var(--c-calidad)', datos:calidadOk, campo:'calidad', unidad:'', tipo:'num', dec:false, agr:'media' },
+  ].filter(function(s){
+    return s.datos.filter(function(x){ const v = x[s.campo]; return v != null && typeof v === 'number' && isFinite(v); }).length >= 2;
+  });
 
-  const tarjetas = [readiness, fatiga, hrv, pace, volumen, sueñoCant, sueñoCal].filter(Boolean).join('');
-  if(!tarjetas) return '<div class="seclbl">Vista general</div>'
+  if(!REG.length) return '<div class="seclbl">Vista general</div>'
     + '<div class="empty">Aún no hay suficientes días de datos en este rango para dibujar nada. Prueba un rango más amplio.</div>';
 
-  return '<div class="seclbl">Vista general</div><div class="cond">' + tarjetas + '</div>';
+  window._vgSeries = REG;
+  if(!vgEstado.metrica || !REG.some(function(s){ return s.key === vgEstado.metrica; })) vgEstado.metrica = REG[0].key;
+
+  const chipsMetrica = REG.map(function(s){
+    return '<button class="vg-chip'+(s.key===vgEstado.metrica?' on':'')+'" style="--vgc:'+s.col+'" data-metrica="'+s.key+'" onclick="vgSeleccionar(\''+s.key+'\')">'+s.lbl+'</button>';
+  }).join('');
+  const chipsGran = [['dia','Días'],['semana','Semanas'],['mes','Meses']].map(function(g){
+    return '<button class="vg-chip vg-chip-gran'+(g[0]===vgEstado.gran?' on':'')+'" data-gran="'+g[0]+'" onclick="vgGranularidad(\''+g[0]+'\')">'+g[1]+'</button>';
+  }).join('');
+
+  return '<div class="seclbl">Vista general</div><div class="vg-box">'
+    + '<div class="vg-metricas">'+chipsMetrica+'</div>'
+    + '<div id="vg-chart-wrap"></div>'
+    + '<div class="vg-gran">'+chipsGran+'</div></div>';
 }
 
 function panelCondicion(bien, prev){
@@ -2804,6 +2944,9 @@ function pintarRevision(){
   document.getElementById('rev-in').innerHTML =
     cab + triage + portada + señales + resumen + tray + semanal + cond + panelPerfil() + panelBrechas() + panelSombra() + panelProyeccion() + panelZonas() + fam + entrenos + etp;
   document.getElementById('rev').scrollTop = 0;
+  // El innerHTML no ejecuta <script>: la gráfica de Vista general se dibuja
+  // aparte, después de que el contenedor ya está en el DOM.
+  vgRender();
 }
 
 
