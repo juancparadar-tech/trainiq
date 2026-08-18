@@ -601,6 +601,7 @@ body:has(.sheet-overlay.open) .tabbar{display:none !important}
 .ej-legend i{display:inline-block;width:8px;height:2px;border-radius:2px;margin-right:5px;vertical-align:middle}
 .ej-chart{width:100%;height:88px;display:block;background:var(--surface2);border-radius:8px}
 .ej-axis{display:flex;justify-content:space-between;font-size:9px;color:var(--faint);margin-top:4px}
+.ej-punto{min-height:15px;font-size:11px;color:var(--text);margin-top:6px;font-variant-numeric:tabular-nums}
 /* Esqueleto mientras carga el stream: antes era solo un texto "Cargando…"
    que se sentía como que faltaba contenido; esto anticipa la forma real. */
 .graf-skel{height:88px;border-radius:12px;margin:12px 0;
@@ -774,10 +775,18 @@ body:has(.sheet-overlay.open) .tabbar{display:none !important}
 .par-row{display:flex;align-items:center;gap:8px;margin-bottom:6px}
 .par-row:last-child{margin-bottom:0}
 .par-km{font-size:11px;font-weight:700;width:22px;flex-shrink:0;text-align:right;color:var(--muted);font-variant-numeric:tabular-nums}
-.par-bar-wrap{flex:1;min-width:0;height:20px;border-radius:6px;background:var(--line2);overflow:hidden;display:block}
-.par-bar{display:flex;align-items:center;height:100%;min-width:34px;border-radius:6px;background:var(--accent);color:#0B0C0E;font-size:10.5px;font-weight:700;font-variant-numeric:tabular-nums;padding:0 7px;white-space:nowrap}
+.par-bar-wrap{position:relative;flex:1;min-width:0;height:20px;border-radius:6px;background:var(--line2);overflow:hidden;display:block}
+.par-bar{position:relative;z-index:1;display:flex;align-items:center;height:100%;min-width:34px;border-radius:6px;color:#0B0C0E;font-size:10.5px;font-weight:700;font-variant-numeric:tabular-nums;padding:0 7px;white-space:nowrap;transition:width .2s ease}
+/* Banda del rango objetivo prescrito -- el mismo lenguaje del "Laps" de
+   Garmin: el hueco claro detrás marca el objetivo, la barra de color
+   encima es lo real. Sin objetivo (facil/largo, sin bloques con pace),
+   no se dibuja nada -- no se inventa un rango. */
+.par-target{position:absolute;top:0;bottom:0;background:rgba(255,255,255,.16);border-left:1px solid rgba(255,255,255,.3);border-right:1px solid rgba(255,255,255,.3)}
 .par-delta-wrap{width:46px;flex-shrink:0;text-align:right}
 .par-delta{font-size:10.5px;font-weight:700;font-variant-numeric:tabular-nums}
+.par-leg{display:flex;gap:14px;font-size:10px;color:var(--muted);margin-top:10px;flex-wrap:wrap}
+.par-leg i{display:inline-block;width:9px;height:9px;border-radius:3px;margin-right:5px;vertical-align:middle}
+.par-leg-band{display:inline-block;width:9px;height:9px;border-radius:3px;margin-right:5px;vertical-align:middle;background:rgba(255,255,255,.16);border:1px solid rgba(255,255,255,.3)}
 
 /* --- Actividades huerfanas (corriste fuera del plan) --- */
 .huerf-head{font-size:13px;font-weight:800;margin:22px 0 4px}
@@ -3329,16 +3338,19 @@ function reducirStream(arr, timeS, n){
 
 // Rectangulos de zona objetivo (fondo de la grafica ejecutada).
 // Usa los bloques prescritos escalados al mismo eje X. Sin bloques -> ''.
-function rectsObjetivo(bloques, W, H, pad, pMin, pMax){
+// padX/padY/plotH deben ser LOS MISMOS valores que usa yPace/x en el
+// llamador -- si no, el fondo del objetivo se desalinea de la línea real
+// (bug real que hubo aquí al pasar de padding simétrico a asimétrico).
+function rectsObjetivo(bloques, W, padX, padY, plotH, pMin, pMax){
   if(!bloques || !bloques.length) return '';
   const { pasos, total } = expandirBloques(bloques);
   if(!pasos.length || total <= 0) return '';
-  const plotW = W - pad*2, plotH = H - pad*2;
-  const yP = p => pad + ((p - pMin)/(pMax - pMin || 1)) * plotH; // mismo eje que yPace
+  const plotW = W - padX*2;
+  const yP = p => padY + ((p - pMin)/(pMax - pMin || 1)) * plotH;
   let out = '';
   pasos.forEach(p=>{
-    const x0 = pad + (p.ini/total)*plotW;
-    const x1 = pad + ((p.ini+p.dur)/total)*plotW;
+    const x0 = padX + (p.ini/total)*plotW;
+    const x1 = padX + ((p.ini+p.dur)/total)*plotW;
     const w = Math.max(0, x1 - x0);
     const pr = p.paceMax || p.pace, pl = p.paceMin || p.pace;
     if(!pr || !pl) return;
@@ -3349,6 +3361,16 @@ function rectsObjetivo(bloques, W, H, pad, pMin, pMax){
   });
   return out;
 }
+/** Lectura al tocar/pasar por un punto de la gráfica ritmo+FC ejecutada. */
+window.ejPuntoPace = function(i){
+  const d = window._ejPtsPace;
+  const el = document.getElementById('ej-punto-pace');
+  if(!d || !el) return;
+  const km = (d.dist[i] != null) ? (d.dist[i]/1000).toFixed(2)+' km' : '';
+  const pace = (d.paces[i] != null) ? (fmtPaceSeg(Math.round(d.paces[i]))||'') : '';
+  const hr = (d.hr[i] != null) ? Math.round(d.hr[i])+' ppm' : '';
+  el.innerHTML = (km?'<b>'+km+'</b>':'') + (pace?' · '+pace:'') + (hr?' · <span style="color:#c0392b">'+hr+'</span>':'');
+};
 function graficaEjecutadaSVG(bloques, st){
   if(!st || !st.timeS || st.timeS.length < 10) return '';
 
@@ -3366,11 +3388,12 @@ function graficaEjecutadaSVG(bloques, st){
   const hMin = hrValidos.length ? Math.min(...hrValidos) : 0;
   const hMax = hrValidos.length ? Math.max(...hrValidos) : 1;
 
-  const W = 300, H = 88, pad = 4;
-  const x = i => pad + (i/(N-1)) * (W - pad*2);
+  const W = 300, H = 108, padL = 4, padR = 4, padT = 6, padB = 18;
+  const plotH = H - padT - padB;
+  const x = i => padL + (i/(N-1)) * (W - padL - padR);
   // Ritmo invertido: pace bajo (rápido) -> y alto
-  const yPace = p => pad + ((p - pMin)/(pMax - pMin || 1)) * (H - pad*2);
-  const yHr   = v => pad + (1 - (v - hMin)/(hMax - hMin || 1)) * (H - pad*2);
+  const yPace = p => padT + ((p - pMin)/(pMax - pMin || 1)) * plotH;
+  const yHr   = v => padT + (1 - (v - hMin)/(hMax - hMin || 1)) * plotH;
 
   const linea = (vals, fn) => {
     let d = '', arrancado = false;
@@ -3387,22 +3410,58 @@ function graficaEjecutadaSVG(bloques, st){
 
   const fmtP = s => `${Math.floor(s/60)}:${String(Math.round(s%60)).padStart(2,'0')}`;
 
+  // Cuadrícula horizontal (estilo Runna: líneas finas, no un marco cerrado).
+  const gridH = [pMin, (pMin+pMax)/2, pMax].map(p =>
+    `<line x1="${padL}" y1="${yPace(p).toFixed(1)}" x2="${W-padR}" y2="${yPace(p).toFixed(1)}" stroke="var(--line)" stroke-width="0.6"/>`
+  ).join('');
+
+  // Eje de distancia: marcas por km, igual criterio que graficaDesnivelSVG.
+  const dist = distAcumulada(st.velMs, st.timeS);
+  const distKmTotal = dist[dist.length-1] / 1000;
+  const totalT = st.timeS[st.timeS.length-1] - st.timeS[0];
+  const kmTicks = [];
+  if(distKmTotal >= 1.3 && totalT){
+    for(let km=1; km<Math.ceil(distKmTotal); km++){
+      const idx = dist.findIndex(dd => dd >= km*1000);
+      if(idx <= 0) continue;
+      const frac = (st.timeS[idx] - st.timeS[0]) / totalT;
+      kmTicks.push({ km, x: padL + frac*(W-padL-padR) });
+    }
+  }
+  const gridV = kmTicks.map(t => `<line x1="${t.x.toFixed(1)}" x2="${t.x.toFixed(1)}" y1="${padT}" y2="${H-padB}" stroke="rgba(255,255,255,.07)" stroke-width="1"/>`).join('');
+  const ejeKm = kmTicks.map(t => `<text x="${t.x.toFixed(1)}" y="${H-6}" font-size="7.5" fill="var(--faint)" text-anchor="middle" font-family="Space Mono,monospace">${t.km}k</text>`).join('');
+
+  // Puntos tocables (Vista General del admin usa el mismo patrón: r=9
+  // invisible para el toque, r=2 visible). dist reducida al mismo índice
+  // que paces/hr para que el punto tocado diga el km real.
+  const distRed = reducirStream(dist, st.timeS, N);
+  window._ejPtsPace = { paces, hr, dist: distRed };
+  const puntos = paces.map((p, i) => {
+    if(p === null) return '';
+    return `<circle cx="${x(i).toFixed(1)}" cy="${yPace(p).toFixed(1)}" r="9" fill="transparent" style="cursor:pointer" onmouseenter="ejPuntoPace(${i})" onclick="ejPuntoPace(${i})"/>`;
+  }).join('');
+
   return `
     <div class="ej-chart-wrap">
       <div class="ej-legend">
         <span><i style="background:var(--accent)"></i>Ritmo</span>
         ${hrValidos.length?`<span><i style="background:#c0392b"></i>Frecuencia cardíaca</span>`:''}
       </div>
-      <svg class="ej-chart" viewBox="0 0 ${W} ${H}" preserveAspectRatio="none" aria-hidden="true">
-        ${rectsObjetivo(bloques, W, H, pad, pMin, pMax)}
+      <svg class="ej-chart" viewBox="0 0 ${W} ${H}" preserveAspectRatio="none" aria-hidden="true"
+           onmouseleave="var p=document.getElementById('ej-punto-pace');if(p)p.textContent='';">
+        ${gridV}${gridH}
+        ${rectsObjetivo(bloques, W, padL, padT, plotH, pMin, pMax)}
         ${dHr?`<path d="${dHr}" fill="none" stroke="#c0392b" stroke-width="1.5" stroke-opacity="0.55" stroke-linejoin="round"/>`:''}
         <path d="${dPace}" fill="none" stroke="var(--accent)" stroke-width="2" stroke-linejoin="round" stroke-linecap="round"/>
+        ${ejeKm}
+        ${puntos}
       </svg>
       <div class="ej-axis">
         <span>${fmtP(pMin)}/km</span>
         ${hrValidos.length?`<span style="color:#c0392b">${Math.round(hMin)}–${Math.round(hMax)} ppm</span>`:'<span></span>'}
         <span>${fmtP(pMax)}/km</span>
       </div>
+      <div class="ej-punto" id="ej-punto-pace"></div>
     </div>`;
 }
 
@@ -4362,7 +4421,7 @@ async function cargarGraficaEjecutada(stravaId, bloques){
     const st = snap.data();
     box.innerHTML = graficaEjecutadaSVG(bloques, st)
       + graficaDesnivelSVG(st)
-      + tablaParcialesHTML(st.velMs, st.timeS);
+      + tablaParcialesHTML(st.velMs, st.timeS, bloques);
   }catch(e){
     box.innerHTML = '';
   }
@@ -4385,6 +4444,15 @@ function distAcumulada(velMs, timeS){
  * el stream de altitud — las ejecuciones viejas no lo tienen y esto no
  * dibuja nada, sin romper nada).
  */
+/** Lectura al tocar/pasar por un punto del perfil de desnivel. */
+window.ejPuntoAlt = function(i){
+  const d = window._ejPtsAlt;
+  const el = document.getElementById('ej-punto-alt');
+  if(!d || !el) return;
+  const km = (d.dist[i] != null) ? (d.dist[i]/1000).toFixed(2)+' km' : '';
+  const alt = (d.alt[i] != null) ? Math.round(d.alt[i])+' m' : '';
+  el.innerHTML = (km?'<b>'+km+'</b>':'') + (alt?' · '+alt:'');
+};
 function graficaDesnivelSVG(st){
   if(!st || !st.altM || st.altM.length < 10 || !st.timeS || !st.velMs) return '';
   const N = 60;
@@ -4397,9 +4465,10 @@ function graficaDesnivelSVG(st){
   if(!distKmTotal || distKmTotal < 0.3) return '';
 
   const aMin = Math.min(...validos), aMax = Math.max(...validos);
-  const W = 300, H = 68, pad = 4;
-  const x = i => pad + (i/(N-1)) * (W - pad*2);
-  const y = a => pad + (1 - (a - aMin)/((aMax-aMin) || 1)) * (H - pad*2);
+  const W = 300, H = 84, padX = 4, padT = 6, padB = 18;
+  const plotH = H - padT - padB;
+  const x = i => padX + (i/(N-1)) * (W - padX*2);
+  const y = a => padT + (1 - (a - aMin)/((aMax-aMin) || 1)) * plotH;
 
   let dLine = '', started = false, firstX = null, lastX = null;
   alt.forEach(function(a, i){
@@ -4411,31 +4480,50 @@ function graficaDesnivelSVG(st){
     started = true;
   });
   if(firstX === null) return '';
-  const dArea = 'M'+firstX.toFixed(1)+','+(H-pad).toFixed(1) + dLine + ' L'+lastX.toFixed(1)+','+(H-pad).toFixed(1)+' Z';
+  const dArea = 'M'+firstX.toFixed(1)+','+(H-padB).toFixed(1) + dLine + ' L'+lastX.toFixed(1)+','+(H-padB).toFixed(1)+' Z';
 
-  // Rejilla por km entero: interpolar en qué fracción del tiempo total se cruzó cada km.
+  // Cuadrícula horizontal (mín/medio/máx), mismo criterio que ritmo+FC.
+  const gridH = [aMin, (aMin+aMax)/2, aMax].map(function(a){
+    return '<line x1="'+padX+'" y1="'+y(a).toFixed(1)+'" x2="'+(W-padX)+'" y2="'+y(a).toFixed(1)+'" stroke="var(--line)" stroke-width="0.6"/>';
+  }).join('');
+
+  // Rejilla vertical por km entero: interpolar en qué fracción del tiempo total se cruzó cada km.
   const totalT = st.timeS[st.timeS.length-1] - st.timeS[0];
   const kmTicks = [];
   for(let km=1; km<Math.ceil(distKmTotal); km++){
     const idx = dist.findIndex(function(dd){ return dd >= km*1000; });
     if(idx <= 0 || !totalT) continue;
     const frac = (st.timeS[idx] - st.timeS[0]) / totalT;
-    kmTicks.push(pad + frac*(W - pad*2));
+    kmTicks.push({ km, x: padX + frac*(W - padX*2) });
   }
+  const gridV = kmTicks.map(function(t){ return '<line x1="'+t.x.toFixed(1)+'" x2="'+t.x.toFixed(1)+'" y1="'+padT+'" y2="'+(H-padB)+'" stroke="rgba(255,255,255,.07)" stroke-width="1"/>'; }).join('');
+  const ejeKm = kmTicks.map(function(t){ return '<text x="'+t.x.toFixed(1)+'" y="'+(H-6)+'" font-size="7.5" fill="var(--faint)" text-anchor="middle" font-family="Space Mono,monospace">'+t.km+'k</text>'; }).join('');
+
+  // Puntos tocables, mismo patrón que ritmo+FC.
+  const distRed = reducirStream(dist, st.timeS, N);
+  window._ejPtsAlt = { alt, dist: distRed };
+  const puntos = alt.map(function(a, i){
+    if(a === null) return '';
+    return '<circle cx="'+x(i).toFixed(1)+'" cy="'+y(a).toFixed(1)+'" r="9" fill="transparent" style="cursor:pointer" onmouseenter="ejPuntoAlt('+i+')" onclick="ejPuntoAlt('+i+')"/>';
+  }).join('');
 
   return `
     <div class="ej-chart-wrap">
       <div class="ej-legend"><span><i style="background:#5b8def"></i>Desnivel</span></div>
-      <svg class="ej-chart" viewBox="0 0 ${W} ${H}" preserveAspectRatio="none" aria-hidden="true">
-        ${kmTicks.map(function(px){ return '<line x1="'+px.toFixed(1)+'" x2="'+px.toFixed(1)+'" y1="'+pad+'" y2="'+(H-pad)+'" stroke="rgba(255,255,255,.1)" stroke-width="1"/>'; }).join('')}
+      <svg class="ej-chart" viewBox="0 0 ${W} ${H}" preserveAspectRatio="none" aria-hidden="true"
+           onmouseleave="var p=document.getElementById('ej-punto-alt');if(p)p.textContent='';">
+        ${gridV}${gridH}
         <path d="${dArea}" fill="#5b8def" fill-opacity="0.2" stroke="none"/>
         <path d="${dLine}" fill="none" stroke="#5b8def" stroke-width="1.6" stroke-linejoin="round"/>
+        ${ejeKm}
+        ${puntos}
       </svg>
       <div class="ej-axis">
         <span>${Math.round(aMin)} m</span>
         <span>${distKmTotal.toFixed(1)} km</span>
         <span>${Math.round(aMax)} m</span>
       </div>
+      <div class="ej-punto" id="ej-punto-alt"></div>
     </div>`;
 }
 
@@ -4458,37 +4546,96 @@ function splitsPorKm(velMs, timeS){
     return timeS[timeS.length-1];
   };
 
+  const t0Abs = timeS[0];
   const nKm = Math.floor(totalM/1000);
   const out = [];
-  let prevT = timeS[0];
+  let prevT = t0Abs;
   for(let k=1;k<=nKm;k++){
     const t = tiempoEnDist(k*1000);
-    out.push({ km:k, segS: t-prevT, distKm:1, parcial:false });
+    out.push({ km:k, segS: t-prevT, distKm:1, parcial:false, tIni:prevT-t0Abs, tFin:t-t0Abs });
     prevT = t;
   }
   const restoM = totalM - nKm*1000;
   if(restoM > 80){
     const tFin = timeS[timeS.length-1];
-    out.push({ km: nKm + restoM/1000, segS: tFin-prevT, distKm: restoM/1000, parcial:true });
+    out.push({ km: nKm + restoM/1000, segS: tFin-prevT, distKm: restoM/1000, parcial:true, tIni:prevT-t0Abs, tFin:tFin-t0Abs });
   }
   return out;
+}
+
+/**
+ * Rango objetivo (pace min/max) que el motor prescribió para el tramo
+ * [tIni, tFin] de la sesión, buscando en d.bloques por SOLAPE de tiempo (no
+ * por km: los bloques se miden en minutos, no en distancia). Se queda con
+ * el paso que más se solapa con la ventana del split. Sin bloques, o si
+ * ningún paso trae pace, devuelve null -- no se inventa un objetivo.
+ */
+function objetivoParaTramo(bloques, tIni, tFin){
+  if(!bloques || !bloques.length) return null;
+  let mejor = null, mejorSolape = 0;
+  let t = 0;
+  for(const b of bloques){
+    for(let r=0; r<(b.reps||1); r++){
+      for(const p of (b.pasos||[])){
+        const durS = (p.durMin||0)*60;
+        const pIni = t, pFin = t + durS;
+        const solape = Math.min(tFin, pFin) - Math.max(tIni, pIni);
+        // El Adaptive Controller ya decidió que este paso se gobierna por FC,
+        // no por pace (sesgo/confianza baja): comparar contra un pace de
+        // referencia aquí lo contradiría y marcaría "fuera" un tramo que en
+        // realidad se corrió exactamente como se pidió. Ver pasosNumeradosHTML,
+        // mismo criterio.
+        if(solape > mejorSolape && p.controlador !== 'hr' && (p.paceMinSegKm || p.paceMaxSegKm)){
+          mejorSolape = solape;
+          mejor = { min: p.paceMinSegKm || p.paceMaxSegKm, max: p.paceMaxSegKm || p.paceMinSegKm };
+        }
+        t = pFin;
+      }
+    }
+  }
+  return mejor;
 }
 function fmtDeltaSeg(seg){
   const s = Math.abs(seg);
   const m = Math.floor(s/60), r = Math.round(s%60);
   return (m>0 ? m+':'+String(r).padStart(2,'0') : r+'s');
 }
-/** Tabla de parciales por km: barra por ritmo (más rápido = barra más larga)
- *  y delta vs el km anterior (no vs el promedio: es lo que se siente al
- *  correr, "más rápido/lento que el tramo anterior"). */
-function tablaParcialesHTML(velMs, timeS){
+/**
+ * Tabla de parciales por km: barra por ritmo (más rápido = barra más larga),
+ * con el rango objetivo prescrito como banda detrás (estilo "Laps" de
+ * Garmin) cuando el tramo cae dentro de un bloque con pace, y delta vs el
+ * km anterior (no vs el promedio: es lo que se siente al correr, "más
+ * rápido/lento que el tramo anterior").
+ */
+function tablaParcialesHTML(velMs, timeS, bloques){
   const splits = splitsPorKm(velMs, timeS);
   if(splits.length < 2) return '';
   const paces = splits.map(function(s){ return s.segS / s.distKm; });
-  const pMin = Math.min.apply(null, paces), pMax = Math.max.apply(null, paces);
+  const objetivos = splits.map(function(s){ return objetivoParaTramo(bloques, s.tIni, s.tFin); });
+
+  // La escala de las barras incluye los objetivos: si no, la banda se sale
+  // del track cuando el objetivo es más rápido que cualquier km real.
+  const todos = paces.concat(
+    objetivos.filter(Boolean).reduce(function(a,o){ return a.concat([o.min, o.max]); }, [])
+  );
+  const pMin = Math.min.apply(null, todos), pMax = Math.max.apply(null, todos);
+  const ancho = function(pace){
+    return pMax > pMin ? Math.max(4, Math.round(100*(pMax-pace)/(pMax-pMin))) : 60;
+  };
+
+  let huboObjetivo = false;
   const filas = splits.map(function(s, i){
     const paceS = paces[i];
-    const w = pMax > pMin ? Math.max(16, Math.round(100*(pMax-paceS)/(pMax-pMin))) : 60;
+    const obj = objetivos[i];
+    const w = Math.max(16, ancho(paceS));
+    let banda = '', color = 'var(--accent)';
+    if(obj){
+      huboObjetivo = true;
+      const wIzq = ancho(obj.max), wDer = Math.max(wIzq+2, ancho(obj.min));
+      banda = '<span class="par-target" style="left:'+wIzq+'%;width:'+(wDer-wIzq)+'%"></span>';
+      const dentro = paceS >= obj.min && paceS <= obj.max;
+      color = dentro ? 'var(--good)' : 'var(--warn)';
+    }
     let delta = '';
     if(i > 0){
       const d = Math.round(paces[i-1] - paceS);
@@ -4499,11 +4646,16 @@ function tablaParcialesHTML(velMs, timeS){
     const lbl = s.parcial ? s.km.toFixed(2) : String(s.km);
     return '<div class="par-row">'
       + '<span class="par-km">'+lbl+'</span>'
-      + '<span class="par-bar-wrap"><span class="par-bar" style="width:'+w+'%">'+(fmtPaceSeg(Math.round(paceS))||'—').replace('/km','')+'</span></span>'
+      + '<span class="par-bar-wrap">'+banda+'<span class="par-bar" style="width:'+w+'%;background:'+color+'">'+(fmtPaceSeg(Math.round(paceS))||'—').replace('/km','')+'</span></span>'
       + '<span class="par-delta-wrap">'+delta+'</span>'
       + '</div>';
   }).join('');
-  return '<div class="par"><div class="par-lbl">Parciales</div>'+filas+'</div>';
+  const leyenda = huboObjetivo
+    ? '<div class="par-leg"><span><i style="background:var(--good)"></i>dentro del objetivo</span>'
+      + '<span><i style="background:var(--warn)"></i>fuera</span>'
+      + '<span><span class="par-leg-band"></span>rango objetivo</span></div>'
+    : '';
+  return '<div class="par"><div class="par-lbl">Parciales</div>'+filas+leyenda+'</div>';
 }
 
 
