@@ -348,6 +348,17 @@ body:has(.sheet-overlay.open) .tabbar{display:none !important}
 .sh-block-lbl{font-size:11px;font-weight:800;text-transform:uppercase;letter-spacing:.6px;color:var(--muted);margin-bottom:3px}
 .sh-block-txt{font-size:14px;font-weight:600;line-height:1.4}
 .sh-why{background:var(--accent-dim);border-radius:12px;padding:14px;font-size:13px;color:var(--text);line-height:1.5;margin-top:4px}
+
+/* --- Pasos numerados: sustituye los párrafos de calent./ejec./enfr. por
+   una lista por fase, con ritmo objetivo por paso. */
+.ps-wrap{margin-bottom:16px}
+.ps-grupo{margin-bottom:10px}
+.ps-cab{font-size:10px;font-weight:800;text-transform:uppercase;letter-spacing:.6px;color:var(--muted);background:var(--surface2);border-radius:8px;padding:5px 10px;margin-bottom:6px}
+.ps-fila{display:flex;gap:10px;align-items:flex-start}
+.ps-n{flex-shrink:0;width:22px;height:22px;border-radius:50%;background:var(--line2);color:var(--text);font-size:11px;font-weight:800;display:flex;align-items:center;justify-content:center;margin-top:1px}
+.ps-cont{flex:1;min-width:0}
+.ps-sub{font-size:14px;font-weight:600;line-height:1.45}
+.ps-sub b{font-weight:800}
 .sh-why b{color:var(--accent-ink)}
 .day-row.tappable{cursor:pointer;transition:background .12s;border-radius:10px}
 .day-row.tappable:hover{background:var(--surface2)}
@@ -3225,7 +3236,49 @@ function graficaEntrenoSVG(bloques){
   </div>`;
 }
 const NOM_PASO = { calentamiento:'Calent.', rampa:'Rampa', trabajo:'Trabajo',
-                   recuperacion:'Recup.', enfriamiento:'Enfri.', test:'Test' };
+                   principal:'Trabajo', recuperacion:'Recup.', enfriamiento:'Enfri.', test:'Test' };
+
+/**
+ * Estructura como pasos numerados por fase (calentamiento/repetición/
+ * descansa/enfriamiento), cada uno con su ritmo objetivo — en vez de
+ * párrafos de prosa. Un bloque con reps>1 es UN paso numerado que agrupa
+ * sus sub-líneas (trabajo + recuperación), igual que se lee en la pista:
+ * "3 repeticiones de 500m" es una sola instrucción, no tres.
+ */
+const FASE_LBL = { calentamiento:'Calentamiento', rampa:'Calentamiento',
+  trabajo:'Trabajo', principal:'Trabajo', recuperacion:'Descansa',
+  enfriamiento:'Enfriamiento', test:'Test' };
+function pasosNumeradosHTML(bloques){
+  if(!bloques || !bloques.length) return '';
+  let n = 0;
+  const grupos = bloques.map(function(b){
+    const pasos = b.pasos || [];
+    if(!pasos.length) return '';
+    n++;
+    const primerTipo = pasos[0].tipo;
+    const cabecera = (b.reps && b.reps > 1) ? ('Repetición ×'+b.reps) : (FASE_LBL[primerTipo] || '');
+    const filas = pasos.map(function(p){
+      const min = p.paceMinSegKm, max = p.paceMaxSegKm;
+      let ritmo = '';
+      // El Adaptive Controller ya decidió si este paso se gobierna por pace o
+      // por FC (sesgo/confianza baja); respetar esa decisión en vez de
+      // mostrar siempre el pace, que sería contradecir al motor.
+      if(p.controlador === 'hr' && p.zonaHR) ritmo = p.zonaHR+' FC';
+      else if(min && max && min !== max) ritmo = paceLbl(max)+'–'+paceLbl(min)+'/km';
+      else if(min || max) ritmo = paceLbl(min || max)+'/km';
+      else if(p.zona) ritmo = 'Z'+p.zona;
+      const dur = p.durMin ? Math.round(p.durMin)+' min' : '';
+      const partes = [dur, ritmo ? ('a '+ritmo) : ''].filter(Boolean);
+      const txt = (NOM_PASO[p.tipo]||p.tipo) + (partes.length ? ': <b>'+partes.join(' ')+'</b>' : '');
+      return '<div class="ps-sub">'+txt+'</div>';
+    }).join('');
+    return '<div class="ps-grupo">'
+      + (cabecera ? '<div class="ps-cab">'+cabecera+'</div>' : '')
+      + '<div class="ps-fila"><span class="ps-n">'+n+'</span><div class="ps-cont">'+filas+'</div></div>'
+      + '</div>';
+  }).join('');
+  return '<div class="ps-wrap">'+grupos+'</div>';
+}
 
 
 /**
@@ -4204,7 +4257,9 @@ window.openSesion = async (fecha)=>{
 
     ${zonasRitmoHTML(d.zona)}
 
-    ${['calentamiento','ejecucion','enfriamiento'].map(function(k){
+    ${pasosNumeradosHTML(d.bloques) || ['calentamiento','ejecucion','enfriamiento'].map(function(k){
+      // Sin bloques estructurados (p. ej. cuestas: nunca se prescriben por
+      // pace, ver trainiq-physiology) se cae a la prosa de siempre.
       const txt = d.estructura && d.estructura[k];
       if(!txt) return '';
       const LBL = { calentamiento:'Calentamiento', ejecucion:'Ejecución', enfriamiento:'Enfriamiento' };
