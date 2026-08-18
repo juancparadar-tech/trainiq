@@ -408,8 +408,12 @@ body:has(.sheet-overlay.open) .tabbar{display:none !important}
 .day-watch svg{width:17px;height:17px}
 .day-watch.ok{background:var(--accent-dim);border-color:rgba(184,255,46,.5);color:var(--accent-ink)}
 .day-watch.load svg{animation:girarw .8s linear infinite}
-/* Compartir la carrera directamente desde la fila del plan, sin abrir el detalle. */
-.day-share{width:34px;height:34px;border-radius:10px;border:1px solid rgba(184,255,46,.45);background:var(--accent-dim);color:var(--accent-ink);display:flex;align-items:center;justify-content:center;cursor:pointer;flex-shrink:0;align-self:center;position:relative;padding:0}
+/* Compartir la carrera directamente desde la fila del plan, sin abrir el
+   detalle. Antes llevaba el tratamiento volt fijo -- en una fila que ya
+   tiene el pictograma de familia, la franja de color y el chevron, un
+   tercer elemento en verde encendido competia por la atencion en vez de
+   leerse como una accion secundaria. Mismo estilo neutro que day-watch. */
+.day-share{width:34px;height:34px;border-radius:10px;border:1px solid var(--line);background:var(--surface2);color:var(--muted);display:flex;align-items:center;justify-content:center;cursor:pointer;flex-shrink:0;align-self:center;position:relative;padding:0}
 .day-share::after{content:'';position:absolute;top:50%;left:50%;transform:translate(-50%,-50%);width:44px;height:44px}
 .day-share svg{width:17px;height:17px}
 @keyframes girarw{to{transform:rotate(360deg)}}
@@ -5291,18 +5295,32 @@ function lecturaPMC(pmc){
 /**
  * CONDICIÓN FÍSICA — la evolución vive aquí, no mezclada con el detalle del plan.
  */
+/**
+ * Envuelve un botón en su propio estado "cargando": lo deshabilita, cambia
+ * su texto, y lo restaura al terminar (éxito o error). Antes cada flujo
+ * reinventaba el mismo disabled+texto a mano por su cuenta -- un componente,
+ * no una convención que cada botón interpreta distinto.
+ */
+async function conCarga(btn, textoCarga, fn){
+  const original = btn.textContent;
+  btn.disabled = true; btn.textContent = textoCarga;
+  try{
+    return await fn();
+  } finally {
+    btn.disabled = false; btn.textContent = original;
+  }
+}
+
 /** Pide sitio en la beta. Idempotente: el backend ignora repeticiones. */
 window.pedirAcceso = async function(){
   const btn = document.getElementById('gate-btn');
-  btn.disabled = true; btn.textContent = 'Enviando…';
   try{
-    await httpsCallable(functions,'solicitarAcceso')({
+    await conCarga(btn, 'Enviando…', () => httpsCallable(functions,'solicitarAcceso')({
       motivo: document.getElementById('gate-motivo').value || '',
-    });
+    }));
     document.getElementById('gate-pedir').style.display = 'none';
     document.getElementById('gate-hecho').style.display = 'block';
   }catch(e){
-    btn.disabled = false; btn.textContent = 'Pedir acceso a la beta';
     document.getElementById('gate-error').style.display = 'block';
   }
 };

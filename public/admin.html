@@ -1184,28 +1184,36 @@ function pintarEspera(){
   ).join('');
 }
 
-window.invitar = async function(email, uid, btn){
-  btn.disabled = true; btn.textContent = 'Dando…';
+/**
+ * Envuelve un botón en su propio estado "cargando": lo deshabilita, cambia
+ * su texto, y lo restaura al terminar (éxito o error). Antes cada acción de
+ * admin reinventaba el mismo disabled+texto a mano por su cuenta -- un
+ * componente, no una convención que cada botón interpreta distinto.
+ */
+async function conCarga(btn, textoCarga, fn){
+  const original = btn.textContent;
+  btn.disabled = true; btn.textContent = textoCarga;
   try{
-    await call('adminInvitar', { email, uid });
+    return await fn();
+  } finally {
+    btn.disabled = false; btn.textContent = original;
+  }
+}
+
+window.invitar = async function(email, uid, btn){
+  try{
+    await conCarga(btn, 'Dando…', () => call('adminInvitar', { email, uid }));
     toast(email + ' ya tiene acceso.');
     await cargar(true);
-  }catch(e){
-    btn.disabled = false; btn.textContent = 'Dar acceso';
-    toast('No se pudo invitar.', true);
-  }
+  }catch(e){ toast('No se pudo invitar.', true); }
 };
 
 window.rechazar = async function(uid, btn){
-  btn.disabled = true; btn.textContent = '…';
   try{
-    await call('adminRechazar', { uid });
+    await conCarga(btn, '…', () => call('adminRechazar', { uid }));
     toast('Solicitud descartada.');
     await cargar(true);
-  }catch(e){
-    btn.disabled = false; btn.textContent = 'Descartar';
-    toast('No se pudo descartar.', true);
-  }
+  }catch(e){ toast('No se pudo descartar.', true); }
 };
 
 window.invitarManual = async function(){
@@ -1222,28 +1230,24 @@ window.cambiarModo = async function(){
   const abrir = datos.modoBeta !== 'abierta';
   if(abrir && !confirm('Abrir la beta deja entrar a CUALQUIERA con cuenta de Google. ¿Seguro?')) return;
   const btn = document.getElementById('btn-modo');
-  btn.disabled = true;
   try{
-    await call('adminModoBeta', { modo: abrir ? 'abierta' : 'cerrada' });
+    await conCarga(btn, btn.textContent, () => call('adminModoBeta', { modo: abrir ? 'abierta' : 'cerrada' }));
     toast(abrir ? 'Beta abierta a todos.' : 'Beta cerrada: solo invitados.');
     await cargar(true);
   }catch(e){ toast('No se pudo cambiar el modo.', true); }
-  btn.disabled = false;
 };
 
 window.reenviarTodosLosRelojes = async function(){
   if(!confirm('Esto reenvía el plan pendiente de CADA atleta con Intervals.icu conectado. ¿Seguro?')) return;
   const btn = document.getElementById('btn-reenviar-relojes');
-  btn.disabled = true; btn.textContent = 'Enviando…';
   try{
-    const r = await call('enviarATodosLosRelojes');
+    const r = await conCarga(btn, 'Enviando…', () => call('enviarATodosLosRelojes'));
     const atletas = (r.data && r.data.atletas) || [];
     const ok = atletas.filter(a => a.ok);
     const totalEnviados = ok.reduce((s, a) => s + (a.enviados || 0), 0);
     toast(`${ok.length} atleta(s) actualizados, ${totalEnviados} sesiones enviadas.`);
     console.log('enviarATodosLosRelojes:', atletas);
   }catch(e){ toast('No se pudo reenviar a los relojes.', true); }
-  btn.disabled = false; btn.textContent = 'Reenviar a todos';
 };
 
 /* ---------- Tabla ---------- */
