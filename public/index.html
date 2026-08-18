@@ -978,6 +978,8 @@ body:has(.sheet-overlay.open) .tabbar{display:none !important}
 /* Grupos de plantillas: antes las 7 (ahora 10) vivían en una sola fila sin
    distinguir "esto es para una carrera" de "esto es un entreno cualquiera". */
 .ce-tab-groups{display:flex;flex-direction:column;gap:10px}
+#ce-grp-plan{display:flex;flex-direction:column;gap:10px}
+.ce-tab.hide{display:none}
 .ce-grp-lbl{font-size:10.5px;font-weight:700;letter-spacing:.07em;text-transform:uppercase;color:rgba(255,255,255,.38);padding:0 2px}
 .ce-grp-lbl em{color:#B8FF2E;font-style:normal}
 /* Carga libre (fuerza/natación/ciclismo): el motor no las prescribe, las
@@ -3429,7 +3431,7 @@ const CE_LIBRES = ['fuerza','natacion','ciclismo','cardio'];
 const CE_LIBRE_LBL = { fuerza:'Fuerza', natacion:'Natación', ciclismo:'Ciclismo', cardio:'Cardio' };
 const CE_LIBRE_DIST = { fuerza:'Series', natacion:'Distancia', ciclismo:'Distancia', cardio:'Distancia' };
 const CE_ACCENT = '#B8FF2E';
-let ceEstado = { plantilla:'a', foto:null, datos:null, ajuste:{ x:50, y:50, zoom:1 }, libreForm:{ duracion:'', distancia:'', nota:'' }, libreManual:true };
+let ceEstado = { plantilla:'a', foto:null, datos:null, ajuste:{ x:50, y:50, zoom:1 }, libreForm:{ duracion:'', distancia:'', nota:'' }, libreManual:true, contexto:'carrera' };
 // El arco volt estaba dibujado a mano como un trozo de arco que EMPIEZA en
 // y=45 mientras la pista empieza en y=48: los dos trazos no se solapaban y en
 // la tarjeta de compartir el logo salía partido. Ahora es el mismo arco
@@ -3760,6 +3762,7 @@ window.abrirCompartir = function(datos){
   ceEstado.ajuste = { x:50, y:50, zoom:1 };
   ceEstado.libreForm = { duracion:'', distancia:'', nota:'' };
   ceEstado.libreManual = true;
+  ceEstado.contexto = 'carrera';
   // En iOS/Safari no hay descarga directa: se abre la hoja nativa para
   // "Guardar en Fotos". Ajustamos la etiqueta para que no confunda.
   try{
@@ -3775,9 +3778,32 @@ window.abrirCompartir = function(datos){
   var _nw = document.getElementById('ce-namewrap');
   if(_nw) _nw.style.display = (ceEstado.plantilla==='carrera') ? 'block' : 'none';
   ceToggleLibreForm();
+  ceAplicarContexto();
   document.getElementById('ce-overlay').classList.add('open');
   ceRender();
 };
+/**
+ * Filtra qué grupos de plantillas se ven en el selector según qué se está
+ * compartiendo: un entreno de running del plan (carrera/hito/test/editorial/
+ * deportivo/minimal/data) no debe mostrar las plantillas de fuerza/natación/
+ * ciclismo/cardio, y viceversa. Si la actividad cruzada llegó con datos
+ * reales (compartirCruzado) ya sabemos el deporte, así que solo se ve esa
+ * pestaña; si es carga manual (abrirCompartirLibre) el atleta aún no ha
+ * elegido deporte, así que se ven las cuatro para que escoja.
+ */
+function ceAplicarContexto(){
+  const grpPlan = document.getElementById('ce-grp-plan');
+  const grpCruzado = document.getElementById('ce-grp-cruzado');
+  const ctx = ceEstado.contexto;
+  if(grpPlan) grpPlan.style.display = (ctx==='carrera') ? '' : 'none';
+  if(grpCruzado) grpCruzado.style.display = (ctx==='carrera') ? 'none' : '';
+  if(grpCruzado){
+    grpCruzado.querySelectorAll('.ce-tab').forEach(function(t){
+      const soloUna = ctx==='cruzado';
+      t.classList.toggle('hide', soloUna && t.dataset.plantilla !== ceEstado.plantilla);
+    });
+  }
+}
 window.ceSetNombre = function(v){
   if(!ceEstado.datos) return;
   ceEstado.datos.titulo = v;
@@ -3833,6 +3859,7 @@ function ceAbrirLibre(fam, fecha, form, manual){
   ceEstado.libreFecha = fecha || isoLocal();
   ceEstado.libreForm = form || { duracion:'', distancia:'', nota:'' };
   ceEstado.libreManual = manual !== false;
+  ceEstado.contexto = ceEstado.libreManual ? 'manual' : 'cruzado';
   try{
     const btn = document.getElementById('ce-download');
     const f = new File([new Blob()], 'x.png', { type:'image/png' });
@@ -3843,6 +3870,7 @@ function ceAbrirLibre(fam, fecha, form, manual){
   document.querySelectorAll('.ce-tab').forEach(function(t){ t.classList.toggle('on', t.dataset.plantilla===fam); });
   const nw = document.getElementById('ce-namewrap'); if(nw) nw.style.display = 'none';
   ceToggleLibreForm();
+  ceAplicarContexto();
   document.getElementById('ce-overlay').classList.add('open');
   ceRender();
 }
@@ -7466,24 +7494,26 @@ async function calRecargarSilencioso(){
       <button class="ce-x" onclick="cerrarCompartir()" aria-label="Cerrar">✕</button>
     </div>
     <div class="ce-tab-groups">
-      <div>
-        <div class="ce-grp-lbl">Tu entreno</div>
-        <div class="ce-tabs" role="tablist">
-          <button class="ce-tab on" role="tab" aria-selected="true" data-plantilla="editorial" onclick="cePlantilla('editorial')">Editorial</button>
-          <button class="ce-tab" role="tab" aria-selected="false" data-plantilla="deportivo" onclick="cePlantilla('deportivo')">Deportivo</button>
-          <button class="ce-tab" role="tab" aria-selected="false" data-plantilla="minimal" onclick="cePlantilla('minimal')">Minimal</button>
-          <button class="ce-tab" role="tab" aria-selected="false" data-plantilla="data" onclick="cePlantilla('data')">Data</button>
+      <div id="ce-grp-plan">
+        <div>
+          <div class="ce-grp-lbl">Tu entreno</div>
+          <div class="ce-tabs" role="tablist">
+            <button class="ce-tab on" role="tab" aria-selected="true" data-plantilla="editorial" onclick="cePlantilla('editorial')">Editorial</button>
+            <button class="ce-tab" role="tab" aria-selected="false" data-plantilla="deportivo" onclick="cePlantilla('deportivo')">Deportivo</button>
+            <button class="ce-tab" role="tab" aria-selected="false" data-plantilla="minimal" onclick="cePlantilla('minimal')">Minimal</button>
+            <button class="ce-tab" role="tab" aria-selected="false" data-plantilla="data" onclick="cePlantilla('data')">Data</button>
+          </div>
+        </div>
+        <div>
+          <div class="ce-grp-lbl">Carrera</div>
+          <div class="ce-tabs" role="tablist">
+            <button class="ce-tab" role="tab" aria-selected="false" data-plantilla="carrera" onclick="cePlantilla('carrera')">Carrera</button>
+            <button class="ce-tab" role="tab" aria-selected="false" data-plantilla="hito" onclick="cePlantilla('hito')">Hito</button>
+            <button class="ce-tab" role="tab" aria-selected="false" data-plantilla="test" onclick="cePlantilla('test')">Test</button>
+          </div>
         </div>
       </div>
-      <div>
-        <div class="ce-grp-lbl">Carrera</div>
-        <div class="ce-tabs" role="tablist">
-          <button class="ce-tab" role="tab" aria-selected="false" data-plantilla="carrera" onclick="cePlantilla('carrera')">Carrera</button>
-          <button class="ce-tab" role="tab" aria-selected="false" data-plantilla="hito" onclick="cePlantilla('hito')">Hito</button>
-          <button class="ce-tab" role="tab" aria-selected="false" data-plantilla="test" onclick="cePlantilla('test')">Test</button>
-        </div>
-      </div>
-      <div>
+      <div id="ce-grp-cruzado">
         <div class="ce-grp-lbl">Fuera del plan <em>· nuevo</em></div>
         <div class="ce-tabs" role="tablist">
           <button class="ce-tab" role="tab" aria-selected="false" data-plantilla="fuerza" onclick="cePlantilla('fuerza')">Fuerza</button>
