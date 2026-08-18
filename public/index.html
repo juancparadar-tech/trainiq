@@ -3374,7 +3374,7 @@ function graficaRitmoBarrasSVG(velMs, timeS, bloques){
   }).join('');
 
   window._ejPtsRitmo = { splits, paces };
-  let barras = '';
+  let barras = '', huboDentro = false, huboFuera = false, huboSinObjetivo = false;
   splits.forEach((s, i) => {
     const paceS = paces[i];
     const obj = objetivos[i];
@@ -3382,14 +3382,23 @@ function graficaRitmoBarrasSVG(velMs, timeS, bloques){
     const hReal = alto(paceS), yReal = yTop(paceS);
     let color = 'var(--accent)', banda = '';
     if(obj){
+      const dentro = paceS >= obj.min && paceS <= obj.max;
+      color = dentro ? 'var(--good)' : 'var(--warn)';
+      if(dentro) huboDentro = true; else huboFuera = true;
       // obj.max = más lento = barra más corta; obj.min = más rápido = más alta.
+      // La franja va EN PRIMER PLANO (después de la barra en el SVG, no
+      // detrás) y con transparencia real -- si va detrás, la barra opaca
+      // la tapa por completo; si el color es blanco puro, se pierde contra
+      // un fondo claro. Un oscurecido semitranslúcido se ve encima de
+      // cualquier color de barra y en cualquier tema.
       const hBanda = Math.max(3, alto(obj.min) - alto(obj.max));
-      banda = `<rect x="${bx}" y="${yTop(obj.min).toFixed(1)}" width="${bw.toFixed(1)}" height="${hBanda.toFixed(1)}" fill="rgba(255,255,255,.16)" stroke="rgba(255,255,255,.32)" stroke-width="1"/>`;
-      color = (paceS >= obj.min && paceS <= obj.max) ? 'var(--good)' : 'var(--warn)';
+      banda = `<rect x="${bx}" y="${yTop(obj.min).toFixed(1)}" width="${bw.toFixed(1)}" height="${hBanda.toFixed(1)}" fill="rgba(0,0,0,.28)" stroke="rgba(255,255,255,.55)" stroke-width="1"/>`;
+    } else {
+      huboSinObjetivo = true;
     }
-    barras += banda
-      + `<rect x="${bx}" y="${yReal.toFixed(1)}" width="${bw.toFixed(1)}" height="${hReal.toFixed(1)}" fill="${color}" rx="2" `
-      + `style="cursor:pointer" onmouseenter="ejPuntoRitmo(${i})" onclick="ejPuntoRitmo(${i})"/>`;
+    barras += `<rect x="${bx}" y="${yReal.toFixed(1)}" width="${bw.toFixed(1)}" height="${hReal.toFixed(1)}" fill="${color}" rx="2" `
+      + `style="cursor:pointer" onmouseenter="ejPuntoRitmo(${i})" onclick="ejPuntoRitmo(${i})"/>`
+      + banda;
   });
 
   const ejeKm = splits.map((s, i) => {
@@ -3397,13 +3406,12 @@ function graficaRitmoBarrasSVG(velMs, timeS, bloques){
     return `<text x="${(xBar(i)+bw/2).toFixed(1)}" y="${H-6}" font-size="9.5" fill="var(--muted)" text-anchor="middle" font-family="Space Mono,monospace">${lbl}</text>`;
   }).join('');
 
-  const huboObjetivo = objetivos.some(Boolean);
-
   return `
     <div class="ej-chart-wrap">
       <div class="ej-legend">
-        <span><i style="background:var(--accent)"></i>Ritmo por km</span>
-        ${huboObjetivo ? '<span><i style="background:var(--good)"></i>dentro del objetivo</span><span><i style="background:var(--warn)"></i>fuera</span>' : ''}
+        ${huboSinObjetivo ? '<span><i style="background:var(--accent)"></i>Ritmo por km</span>' : ''}
+        ${huboDentro ? '<span><i style="background:var(--good)"></i>dentro del objetivo</span>' : ''}
+        ${huboFuera ? '<span><i style="background:var(--warn)"></i>fuera</span>' : ''}
       </div>
       <svg class="ej-chart" viewBox="0 0 ${W} ${H}" preserveAspectRatio="none" aria-hidden="true"
            style="aspect-ratio:${W}/${H}"
