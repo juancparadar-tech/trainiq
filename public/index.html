@@ -1375,7 +1375,7 @@ body:has(.sheet-overlay.open) .tabbar{display:none !important}
         <div class="momento-lbl">Aún no tienes plan</div>
         <div class="momento-note">Configura tu objetivo y genera tu primer bloque de 4 semanas.</div>
       </div>
-      <button class="btn btn-primary" onclick="generatePlan()">Generar mi plan</button>
+      <button class="btn btn-primary" id="btn-generate-plan" onclick="generatePlan()">Generar mi plan</button>
     </div>
     <div id="plan-result" style="display:none">
       <div class="momento-pill">
@@ -1388,7 +1388,7 @@ body:has(.sheet-overlay.open) .tabbar{display:none !important}
       <div id="cobertura-card" style="display:none"></div>
       <div id="plan-weeks"></div>
       <button class="btn btn-accent" id="btn-send-watch" onclick="sendToWatch()" style="margin-top:8px;margin-bottom:8px">Enviar a mi reloj</button>
-      <button class="btn btn-primary" onclick="actualizarPlan()">Actualizar plan</button>
+      <button class="btn btn-primary" id="btn-update-plan" onclick="actualizarPlan()">Actualizar plan</button>
       <div id="se-modal" style="display:none;margin-top:14px;padding:14px;border:1px solid var(--line);border-radius:14px">
         <b style="color:var(--text)">Programar una sesión extra</b>
         <p style="font-size:13px;color:var(--muted);margin:6px 0 10px">El motor elige del catálogo la que más aporta a tu objetivo y cabe en tu tiempo.</p>
@@ -1574,6 +1574,18 @@ body:has(.sheet-overlay.open) .tabbar{display:none !important}
       <button class="sheet-close" onclick="closeSheet()" aria-label="Cerrar detalle del entreno">×</button>
       <div class="sheet-handle"></div>
       <div id="sheet-content"></div>
+    </div>
+  </div>
+
+  <!-- Hoja de confirmación: reemplaza al confirm() nativo del navegador en
+       las decisiones que sí importan (regenerar, cambiar meta, cambiar modo).
+       Ver confirmSheet() en el script. -->
+  <div class="sheet-overlay" id="confirm-sheet" onclick="if(event.target===this)_confirmResolver&&_confirmResolver(false)">
+    <div class="sheet" style="max-width:400px;padding-top:8px">
+      <div class="sheet-handle"></div>
+      <div id="confirm-msg" style="font-size:15px;line-height:1.5;color:var(--text);margin:4px 4px 20px"></div>
+      <button class="btn btn-primary" id="confirm-btn-ok" style="margin-bottom:10px"></button>
+      <button class="btn btn-ghost" id="confirm-btn-cancel">Cancelar</button>
     </div>
   </div>
 
@@ -2589,7 +2601,7 @@ window.selModo = async (modo, el)=>{
   const msgs = {
     motor: 'Threshold volverá a crear y adaptar tu plan según tu estado. ¿Continuar?',
   };
-  if (!confirm(msgs[modo] || '¿Cambiar el modo?')) return;
+  if (!await confirmSheet(msgs[modo] || '¿Cambiar el modo?')) return;
 
   const previo = window.modoEntreno;
   pintarModo(modo);
@@ -2926,8 +2938,8 @@ window.renderObjetivoCard = async function(){
  * ni saltado — solo recalcula las sesiones pendientes con el estado actual.
  */
 window.regenerarPlanDesdeAjustes = async function(){
-  if(!confirm('Se van a recalcular tus próximas sesiones pendientes según tu estado actual. '
-    + 'Lo que ya corriste o marcaste como hecho no se toca. ¿Regenerar tu plan ahora?')) return;
+  if(!await confirmSheet('Se van a recalcular tus próximas sesiones pendientes según tu estado actual. '
+    + 'Lo que ya corriste o marcaste como hecho no se toca.', 'Regenerar mi plan')) return;
   const row = document.getElementById('row-regenerar');
   try{
     if(row) row.style.pointerEvents = 'none';
@@ -2942,7 +2954,7 @@ window.regenerarPlanDesdeAjustes = async function(){
 
 /** Cambia la meta al tiempo realista y regenera el plan hacia ella. */
 window.ajustarMeta = async function(seg){
-  if(!confirm('Tu meta pasará a ' + fmtHMS(seg) + ' y el plan se recalculará hacia ella. ¿Continuar?')) return;
+  if(!await confirmSheet('Tu meta pasará a ' + fmtHMS(seg) + ' y el plan se recalculará hacia ella.', 'Ajustar mi meta')) return;
   try{
     await setDoc(doc(dbf, `users/${currentUser.uid}/planConfig/current`),
       { objetivo: { tiempoMetaSeg: Math.round(seg / 60) } }, { merge: true });
@@ -3960,6 +3972,36 @@ async function cargarGraficaEjecutada(stravaId, bloques){
 window.closeSheet = ()=>{
   document.getElementById('workout-sheet').classList.remove('open');
   document.body.style.overflow='';
+};
+
+/**
+ * Reemplazo de confirm() nativo, con el look de la app.
+ *
+ * El navegador da un diálogo gris sin marca justo en las decisiones más
+ * delicadas (regenerar el plan, cambiar de meta o de modo) — desentona con
+ * el resto de la interfaz y en PWA puede verse roto. confirmSheet() usa la
+ * misma hoja deslizante que el detalle de un entreno, y devuelve una
+ * promesa: `if(!await confirmSheet('¿Seguro?')) return;` reemplaza 1 a 1 a
+ * `if(!confirm('¿Seguro?')) return;`.
+ */
+let _confirmResolver = null;
+window.confirmSheet = (mensaje, textoOk)=>{
+  return new Promise((resolve)=>{
+    document.getElementById('confirm-msg').textContent = mensaje;
+    document.getElementById('confirm-btn-ok').textContent = textoOk || 'Continuar';
+    const overlay = document.getElementById('confirm-sheet');
+    const cerrar = (val)=>{
+      overlay.classList.remove('open');
+      document.body.style.overflow='';
+      _confirmResolver = null;
+      resolve(val);
+    };
+    _confirmResolver = cerrar;
+    document.getElementById('confirm-btn-ok').onclick = ()=>cerrar(true);
+    document.getElementById('confirm-btn-cancel').onclick = ()=>cerrar(false);
+    overlay.classList.add('open');
+    document.body.style.overflow='hidden';
+  });
 };
 
 
@@ -6159,10 +6201,12 @@ async function autoEnviarAReloj(){
 // Actualizar plan: MANTIENE la ventana rodante (no reinicia el ciclo).
 // Regenerar es una decision del atleta: siempre con advertencia previa.
 window.actualizarPlan = async ()=>{
-  if(!confirm('Se van a recalcular tus próximas sesiones pendientes según tu estado actual. '
-    + 'Lo que ya corriste o marcaste como hecho no se toca. ¿Continuar?')) return;
+  if(!await confirmSheet('Se van a recalcular tus próximas sesiones pendientes según tu estado actual. '
+    + 'Lo que ya corriste o marcaste como hecho no se toca.', 'Actualizar plan')) return;
+  const btn = document.getElementById('btn-update-plan');
   const loading=document.getElementById("plan-loading");
   if(loading) loading.style.display="block";
+  if(btn) btn.disabled = true;
   msg("","");
   try{
     await httpsCallable(functions,"computeState")();
@@ -6176,9 +6220,11 @@ window.actualizarPlan = async ()=>{
   }catch(e){
     if(loading) loading.style.display="none";
     msg("Error actualizando: "+(e.message||e),"err");
-  }
+  }finally{ if(btn) btn.disabled = false; }
 };
 window.generatePlan = async ()=>{
+  const btn = document.getElementById('btn-generate-plan');
+  if(btn) btn.disabled = true;
   document.getElementById('plan-loading').style.display='block';
   document.getElementById('plan-empty').style.display='none';
   document.getElementById('plan-result').style.display='none';
@@ -6227,7 +6273,7 @@ window.generatePlan = async ()=>{
       msg('Primero configura tu plan (objetivo y disponibilidad).','err'); show('config');
     } else { msg('Error generando plan: '+e.message,'err');
       document.getElementById('plan-empty').style.display='block'; }
-  }
+  }finally{ if(btn) btn.disabled = false; }
 };
 
 // ============================================================================
