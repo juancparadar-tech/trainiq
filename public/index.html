@@ -1141,6 +1141,25 @@ body:has(.sheet-overlay.open) .tabbar{display:none !important}
 .onb-btn:hover{opacity:.88}
 .onb-btn:focus-visible{outline:2px solid var(--accent);outline-offset:2px}
 
+/* Banner "instala la app": mismo tono que .onb pero más compacto, con cierre.
+   Se muestra en pestaña de navegador cuando aún no está instalada como PWA. */
+.install-banner{display:flex;align-items:flex-start;gap:12px;background:var(--surface);border:1px solid var(--line);border-radius:14px;padding:14px 14px 14px 16px;margin-bottom:16px}
+.ib-ic{flex-shrink:0;width:36px;height:36px;border-radius:10px;background:var(--accent-dim);color:var(--accent-ink);display:flex;align-items:center;justify-content:center}
+.ib-ic svg{width:19px;height:19px}
+.ib-body{flex:1;min-width:0}
+.ib-title{font-size:14px;font-weight:700;line-height:1.3;margin:0 0 2px}
+.ib-desc{font-size:12.5px;color:var(--muted);line-height:1.45;margin:0}
+.ib-steps{list-style:none;margin:8px 0 0;padding:0;font-size:12.5px;color:var(--muted);line-height:1.6}
+.ib-steps li{display:flex;gap:7px;align-items:center}
+.ib-steps b{color:var(--text)}
+.ib-actions{display:flex;gap:8px;margin-top:10px}
+.ib-btn{min-height:32px;padding:0 14px;border:none;border-radius:8px;font-family:inherit;font-size:12.5px;font-weight:700;cursor:pointer;background:var(--accent);color:var(--bg);transition:opacity .16s ease-out}
+.ib-btn:hover{opacity:.88}
+.ib-x{flex-shrink:0;width:28px;height:28px;border-radius:50%;border:none;background:transparent;color:var(--faint);cursor:pointer;display:flex;align-items:center;justify-content:center;position:relative}
+.ib-x::after{content:'';position:absolute;top:50%;left:50%;transform:translate(-50%,-50%);width:44px;height:44px}
+.ib-x svg{width:15px;height:15px}
+.ib-x:hover{color:var(--muted)}
+
 /* Disponibilidad: el logo a tamaño grande. El arco es la misma geometría del
    icono de marca, así que el medidor y el logo son literalmente lo mismo. */
 .rd-compact{background:var(--surface2);border:1px solid var(--line);border-radius:18px;padding:20px 18px 22px;margin-bottom:16px;display:flex;flex-direction:column;align-items:center;text-align:center}
@@ -1343,6 +1362,19 @@ body:has(.sheet-overlay.open) .tabbar{display:none !important}
       </div>
     </div>
     <div id="state-result" style="display:none">
+      <!-- Banner de instalación PWA: visible en pestaña de navegador si el
+           dispositivo aún no tiene la app instalada. Se cierra y no vuelve a
+           insistir hasta pasado un tiempo (ver renderInstallBanner). -->
+      <div id="install-banner" class="install-banner" style="display:none">
+        <div class="ib-ic"><svg viewBox="0 0 24 24" fill="none"><path d="M12 3v12m0 0l-4-4m4 4l4-4M5 17v2a2 2 0 002 2h10a2 2 0 002-2v-2" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></svg></div>
+        <div class="ib-body">
+          <p class="ib-title">Instala Threshold en tu pantalla de inicio</p>
+          <p class="ib-desc" id="ib-desc">Se abre como una app, más rápida y sin la barra del navegador. También necesitas instalarla para recibir recordatorios.</p>
+          <ol class="ib-steps" id="ib-steps" style="display:none"></ol>
+          <div class="ib-actions" id="ib-actions"></div>
+        </div>
+        <button class="ib-x" onclick="cerrarInstallBanner()" aria-label="Cerrar"><svg viewBox="0 0 24 24" fill="none"><path d="M18 6L6 18M6 6l12 12" stroke="currentColor" stroke-width="2" stroke-linecap="round"/></svg></button>
+      </div>
       <!-- Checklist de onboarding: persiste hasta conectar Strava+Intervals+objetivo -->
       <div id="onb" class="onb" style="display:none">
         <div class="onb-head">
@@ -2310,6 +2342,7 @@ window.loadState = async () => {
     // Refrescar estado de conexiones y pintar el checklist de onboarding
     try{ const r=await httpsCallable(functions,'estadoConexiones')(); connState={strava:!!r.data.strava,intervals:!!r.data.intervals}; }catch(e){}
     renderOnboarding();
+    renderInstallBanner();
   } catch(e){
     document.getElementById('state-loading').style.display='none';
     // Si se cayo la red a mitad y ya habia datos pintados, dejarlos: taparlos
@@ -2327,10 +2360,12 @@ window.loadState = async () => {
       try{ const r=await httpsCallable(functions,'estadoConexiones')(); connState={strava:!!r.data.strava,intervals:!!r.data.intervals}; }catch(_){}
       document.getElementById('state-result').style.display='block';
       renderOnboarding();
+      renderInstallBanner();
       if(e.message) msg(mensajeError(e),'err');
     } else { msg('Error calculando estado: '+mensajeError(e),'err');
       document.getElementById('state-result').style.display='block';
-      renderOnboarding(); }
+      renderOnboarding();
+      renderInstallBanner(); }
   }
 };
 
@@ -2514,6 +2549,86 @@ function estaInstalada(){
   return window.matchMedia('(display-mode: standalone)').matches
       || window.navigator.standalone === true;
 }
+
+/* ============================================================================
+ * BANNER "INSTALAR COMO APP"
+ *
+ * En Android/desktop Chrome capturamos el evento nativo beforeinstallprompt y
+ * ofrecemos un botón que dispara ese mismo diálogo del navegador. En iOS no
+ * existe ese evento (Safari no lo soporta), así que mostramos los 3 pasos
+ * manuales de "Compartir → Añadir a pantalla de inicio".
+ *
+ * Se puede cerrar; el cierre se recuerda 14 días en localStorage para no
+ * insistir en cada visita. Si el usuario instala la app, desaparece solo.
+ * ========================================================================== */
+
+let deferredInstallPrompt = null;
+const IB_DISMISS_KEY = 'tiq-install-dismissed';
+const IB_DISMISS_DIAS = 14;
+
+window.addEventListener('beforeinstallprompt', (e) => {
+  e.preventDefault();
+  deferredInstallPrompt = e;
+  renderInstallBanner();
+});
+window.addEventListener('appinstalled', () => {
+  deferredInstallPrompt = null;
+  const b = document.getElementById('install-banner');
+  if(b) b.style.display = 'none';
+});
+
+function ibFueCerradoRecientemente(){
+  try{
+    const t = +localStorage.getItem(IB_DISMISS_KEY);
+    if(!t) return false;
+    return (Date.now() - t) < IB_DISMISS_DIAS * 24 * 3600 * 1000;
+  }catch(e){ return false; }
+}
+
+window.cerrarInstallBanner = function(){
+  const b = document.getElementById('install-banner');
+  if(b) b.style.display = 'none';
+  try{ localStorage.setItem(IB_DISMISS_KEY, String(Date.now())); }catch(e){}
+};
+
+function renderInstallBanner(){
+  const b = document.getElementById('install-banner');
+  if(!b) return;
+  if(estaInstalada() || ibFueCerradoRecientemente()){ b.style.display = 'none'; return; }
+
+  const desc = document.getElementById('ib-desc');
+  const steps = document.getElementById('ib-steps');
+  const actions = document.getElementById('ib-actions');
+
+  if(esIOS()){
+    desc.textContent = 'Se abre como una app, más rápida y sin la barra de Safari. También la necesitas instalada para recibir recordatorios.';
+    steps.style.display = 'block';
+    steps.innerHTML = `
+      <li>Toca <b>Compartir</b> en la barra de Safari</li>
+      <li>Elige <b>Añadir a pantalla de inicio</b></li>
+      <li>Abre Threshold desde ese icono</li>`;
+    actions.innerHTML = '';
+    b.style.display = 'flex';
+  } else if(deferredInstallPrompt){
+    desc.textContent = 'Se abre como una app, más rápida y sin la barra del navegador.';
+    steps.style.display = 'none';
+    actions.innerHTML = '<button class="ib-btn" onclick="instalarPWA()">Instalar app</button>';
+    b.style.display = 'flex';
+  } else {
+    // Sin beforeinstallprompt disponible (navegador no soportado, ya
+    // descartado, etc.): no hay nada accionable que ofrecer todavía.
+    b.style.display = 'none';
+  }
+}
+
+window.instalarPWA = async function(){
+  if(!deferredInstallPrompt) return;
+  deferredInstallPrompt.prompt();
+  try{ await deferredInstallPrompt.userChoice; }catch(e){}
+  deferredInstallPrompt = null;
+  const b = document.getElementById('install-banner');
+  if(b) b.style.display = 'none';
+};
 
 function pintarNotif(estado, texto){
   const pill = document.getElementById('pill-notif');
