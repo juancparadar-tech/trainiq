@@ -472,19 +472,6 @@ td.t-right{font-variant-numeric:tabular-nums}
   color:var(--faint);padding:6px 11px;border-radius:6px;cursor:pointer;transition:var(--tr)}
 .rev-per button.on{background:var(--accent);color:var(--on-accent)}
 
-/* Señales: el diagnóstico va primero porque es la conclusión, no el dato. */
-.sig{display:flex;flex-direction:column;gap:8px;margin-bottom:6px}
-.sig-row{display:flex;gap:11px;align-items:flex-start;background:var(--surface);
-  border:1px solid var(--line);border-left:3px solid var(--line2);
-  border-radius:var(--r-md);padding:12px 15px;font-size:13px;line-height:1.5}
-.sig-row.mal{border-left-color:var(--danger);background:var(--danger-dim)}
-.sig-row.warn{border-left-color:var(--warn)}
-.sig-row.info{border-left-color:var(--good)}
-.sig-ic{font-family:'Space Mono',monospace;font-weight:700;font-size:12px;flex-shrink:0;
-  width:18px;text-align:center;margin-top:1px}
-.sig-row.mal .sig-ic{color:var(--danger)}
-.sig-row.warn .sig-ic{color:var(--warn)}
-.sig-row.info .sig-ic{color:var(--good)}
 
 /* Triage: lo mismo que "Lectura del motor" (misma señal g.señales), pero
    como tira horizontal arriba de todo — para ver primero qué necesita
@@ -2772,19 +2759,11 @@ function pintarRevision(){
   const hoy = new Date().toISOString().slice(0,10);
 
   const cab = cabeceraRev(d);
+  // "Lectura del motor" vivía acá como lista sin ordenar, más abajo en la
+  // ficha — exactamente la misma señal (g.señales) que ya muestra la tira
+  // de triage de arriba, pero ordenada por severidad y visible de entrada.
+  // Dejar las dos era mostrar lo mismo dos veces; se retiró esta versión.
   const triage = panelTriage(g.señales);
-
-  /* --- Señales --- */
-  const IC = { mal:'!!', warn:'!', info:'✓' };
-  const señales = g.señales && g.señales.length
-    ? '<div class="seclbl">Lectura del motor</div><div class="sig">'
-      + g.señales.map(function(s){
-          return '<div class="sig-row ' + s.nivel + '"><span class="sig-ic">' + IC[s.nivel] + '</span>'
-            + '<span>' + esc(s.txt) + '</span></div>';
-        }).join('')
-      + '</div>'
-    : '<div class="seclbl">Lectura del motor</div>'
-      + '<div class="empty">Aún no hay entrenos suficientes para juzgar la prescripción.</div>';
 
   /* --- Resumen ---
    * Antes: 6 numeros sueltos en una grilla, había que sumarlos mentalmente
@@ -2942,7 +2921,7 @@ function pintarRevision(){
     : '';
 
   document.getElementById('rev-in').innerHTML =
-    cab + triage + portada + señales + resumen + tray + semanal + cond + panelPerfil() + panelBrechas() + panelSombra() + panelProyeccion() + panelZonas() + fam + entrenos + etp;
+    cab + triage + portada + resumen + tray + semanal + cond + panelPerfil() + panelBrechas() + panelSombra() + panelProyeccion() + panelZonas() + fam + entrenos + etp;
   document.getElementById('rev').scrollTop = 0;
   // El innerHTML no ejecuta <script>: la gráfica de Vista general se dibuja
   // aparte, después de que el contenedor ya está en el DOM.
