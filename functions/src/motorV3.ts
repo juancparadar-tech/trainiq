@@ -16,6 +16,7 @@ import { onCall, HttpsError } from "firebase-functions/v2/https";
 import { FieldPath } from "firebase-admin/firestore";
 import { db } from "./lib/firestore";
 import { assertAdmin } from "./lib/adminGate";
+import { RITMO_ZONA } from "./lib/ritmoZona";
 import { assertBeta } from "./betaGate";
 import { Eje } from "./perfil";
 import { brechasDe } from "./perfilEvento";
@@ -1030,10 +1031,11 @@ export async function escribirPlanV3(uid: string): Promise<any> {
   const topeNormal = minsDia.length ? Math.min(...minsDia.map((d: any) => d.min)) : 90;
   const topeLargo = 240;
 
-  // Ritmo de cada zona respecto al umbral, para poder dar segundos por km.
-  const RITMO_ZONA: Record<1|2|3|4|5, number> = {
-    1: 1.28, 2: 1.13, 3: 1.05, 4: 0.99, 5: 0.93,
-  };
+  // Ritmo de cada zona respecto al umbral. Única fuente: lib/ritmoZona.ts
+  // (ver ese archivo para la historia de por qué esto vivía duplicado y
+  // desincronizado en cuatro sitios). ZONAS_RITMO en public/index.html sigue
+  // siendo una copia manual -- si se ajusta lib/ritmoZona.ts, hay que
+  // ajustar esa tabla también.
   const planCur = (await db.doc(`users/${uid}/plan/current`).get()).data() || {};
   const umbralSeg = Number(planCur.umbralSegPorKm) || 0;
   const confETP = Number(planCur.diagnosticoETP?.evidenceConfidence) || 0;

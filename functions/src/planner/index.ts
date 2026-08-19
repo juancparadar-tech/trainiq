@@ -17,6 +17,7 @@
  */
 
 import { FormCategory, interpretTSB } from "../engine";
+import { RITMO_ZONA, RITMO_RECUPERACION, fmtPace } from "../lib/ritmoZona";
 import { EscalasPrescripcion, ESCALAS_POR_ACCION, calcularReadiness, LIMITE_TEMPO_SEG_KM } from "../readiness";
 import { modoPorConfianza, RPE_POR_FAMILIA } from "../capacidad";
 import { Objetivo, validarObjetivo } from "../objetivo";
@@ -157,39 +158,28 @@ export function zonasDesdeFCmax(fcmax: number): Zonas {
 
 export interface ZonasRitmo { Z1: string; Z2: string; Z3: string; Z4: string; Z5: string; }
 
-/** Formatea segundos/km a "m:ss". */
-function fmtPace(segPorKm: number): string {
-  const m = Math.floor(segPorKm / 60);
-  const s = Math.round(segPorKm % 60);
-  return `${m}:${String(s).padStart(2, "0")}`;
-}
-
 /**
  * Deriva zonas de RITMO (min/km) desde el umbral (seg/km).
- * Factores estándar sobre umbral=1.00 (más lento = número mayor).
- * Se calcula sobre el entorno de entrenamiento del atleta (ciudad/altitud habitual).
+ *
+ * Los factores viven en lib/ritmoZona.ts (única fuente, ver ese archivo
+ * para la historia de por qué esto llegó a estar duplicado y desincronizado
+ * en cuatro sitios distintos del backend).
  */
 export function zonasRitmoDesdeUmbral(umbralSegPorKm: number): ZonasRitmo {
-  // Z3 pasó de 1.08 a 1.03 (jul 2026). CAUSA: el tempo se prescribe en Z3-Z4,
-  // y con Z3=1.08 el rango quedaba 8% MÁS LENTO que el ETP en su extremo bajo
-  // (ETP 5:47 -> tempo 6:15-5:47, centro ~6:01 = 14 s/km bajo el umbral).
-  // Fisiológicamente eso ya no es umbral: el trabajo de umbral (MLSS) se hace
-  // entre ~95-102% de la velocidad umbral, no 8% por debajo. Con Z3=1.03 el
-  // rango queda 5:47-5:58, coherente con el criterio IR 0.98-1.00 que el coach
-  // validó en prescripcion.ts. Reportado por dos atletas independientes
-  // (Juan y Angie): "los ritmos prescritos son lentos".
-  const f = { Z1: 1.27, Z2: 1.18, Z3: 1.03, Z4: 1.00, Z5: 0.94 };
   return {
-    Z1: fmtPace(umbralSegPorKm * f.Z1),
-    Z2: fmtPace(umbralSegPorKm * f.Z2),
-    Z3: fmtPace(umbralSegPorKm * f.Z3),
-    Z4: fmtPace(umbralSegPorKm * f.Z4),
-    Z5: fmtPace(umbralSegPorKm * f.Z5),
+    Z1: fmtPace(umbralSegPorKm * RITMO_ZONA[1]),
+    Z2: fmtPace(umbralSegPorKm * RITMO_ZONA[2]),
+    Z3: fmtPace(umbralSegPorKm * RITMO_ZONA[3]),
+    Z4: fmtPace(umbralSegPorKm * RITMO_ZONA[4]),
+    Z5: fmtPace(umbralSegPorKm * RITMO_ZONA[5]),
   };
 }
 
 /** Ritmo crudo (seg/km) por zona desde umbral. Para pasos estructurados. */
-const PACE_F = { Z1: 1.27, Z2: 1.18, Z3: 1.08, Z4: 1.00, Z5: 0.94, REC: 1.38 };
+const PACE_F: Record<"Z1"|"Z2"|"Z3"|"Z4"|"Z5"|"REC", number> = {
+  Z1: RITMO_ZONA[1], Z2: RITMO_ZONA[2], Z3: RITMO_ZONA[3], Z4: RITMO_ZONA[4], Z5: RITMO_ZONA[5],
+  REC: RITMO_RECUPERACION,
+};
 function paceSeg(umbral: number, z: keyof typeof PACE_F): number {
   return Math.round(umbral * PACE_F[z]);
 }

@@ -9,6 +9,7 @@ import { getMessaging } from "firebase-admin/messaging";
 import { getAuth } from "firebase-admin/auth";
 import { db } from "./lib/firestore";
 import { encrypt, decrypt } from "./lib/crypto";
+import { RITMO_ZONA } from "./lib/ritmoZona";
 import { exchangeCode, ensureFresh, listActivities, activityMeanAltitude, activityHrStream, activityHrVelStream, StravaTokens } from "./strava/client";
 import { normalizeStravaActivity, StravaActivity } from "./ingest";
 import { interpretTSB, isoDay } from "./engine";
@@ -1781,12 +1782,12 @@ export const agendarSesionExtra = onCall({ secrets }, async (req) => {
     return { ok: true, fecha, titulo: sesionNat.prescripcion.titulo };
   }
 
-  // Ritmos por zona desde el ETP del atleta (misma tabla que el motor).
+  // Ritmos por zona desde el ETP del atleta. Única fuente: lib/ritmoZona.ts
+  // (antes esto era una copia local desincronizada, ver ese archivo).
   const planCur = (await db.doc(`users/${uid}/plan/current`).get()).data() || {};
   const umbralSeg = Number(planCur.umbralSegPorKm) || 0;
-  const RITMO_ZONA: Record<number, number> = { 1: 1.28, 2: 1.13, 3: 1.05, 4: 0.99, 5: 0.93 };
-  const pMin = (z: number) => umbralSeg ? Math.round(umbralSeg * RITMO_ZONA[z] * 1.03) : null;
-  const pMax = (z: number) => umbralSeg ? Math.round(umbralSeg * RITMO_ZONA[z] * 0.97) : null;
+  const pMin = (z: number) => umbralSeg ? Math.round(umbralSeg * RITMO_ZONA[z as 1|2|3|4|5] * 1.03) : null;
+  const pMax = (z: number) => umbralSeg ? Math.round(umbralSeg * RITMO_ZONA[z as 1|2|3|4|5] * 0.97) : null;
 
   // Convertir pasos del catálogo -> bloques con ritmos (formato que la app lee).
   const bloques = eleccion.pasos.map((p: any) => ({
