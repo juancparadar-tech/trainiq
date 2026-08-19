@@ -2310,6 +2310,11 @@ async function pintarEstadoCache(){
     pintarNivel('sc-ctl','lv-ctl',nivelBase(st.ctl));
     pintarNivel('sc-atl','lv-atl',nivelFatiga(st.atl));
     pintarNivel('sc-tsb','lv-tsb',nivelRecup(st.tsb));
+    if(typeof st.tsb === 'number'){
+      const interp = interpretTSBCliente(st.tsb);
+      document.getElementById('v-cat').textContent = interp.categoria;
+      document.getElementById('v-note').textContent = interp.nota;
+    }
 
     const lec = document.getElementById('lectura-estado');
     if(lec){ lec.innerHTML = lecturaDelEstado(st.ctl, st.atl, st.tsb); lec.style.display='block'; }
@@ -6665,6 +6670,23 @@ function setLogoMedidor(v){
   arco.setAttribute('stroke-dashoffset', (LOGO_ARCO * (1 - p)).toFixed(1));
   arco.style.stroke = colorReadiness(v);
   if(logo) logo.title = 'Disponibilidad para entrenar: ' + Math.round(v) + '/100';
+}
+
+/**
+ * Espejo cliente de interpretTSB() (functions/src/engine/index.ts). Solo para
+ * pintar la categoría/nota desde el CACHÉ local (pintarEstadoCache), que no
+ * tiene el `interpretation` que sí trae computeState(). Antes esa pintura
+ * dejaba v-cat/v-note en su placeholder "—" hasta que la llamada en vivo
+ * respondiera; si esa llamada fallaba (red, cold start), el atleta se
+ * quedaba viendo el guion para siempre en vez del último estado conocido.
+ * Mantener EXACTAMENTE en sync con el original si cambian los cortes.
+ */
+function interpretTSBCliente(tsb){
+  if(tsb > 25) return { categoria: 'muy fresco', nota: 'riesgo de perder forma / transición' };
+  if(tsb > 5)  return { categoria: 'fresco', nota: 'listo para rendir / competir' };
+  if(tsb > -10) return { categoria: 'neutro', nota: 'carga equilibrada' };
+  if(tsb > -30) return { categoria: 'cargado', nota: 'construyendo fitness / vigilar recuperación' };
+  return { categoria: 'muy cargado', nota: 'fatiga alta / riesgo de sobreentreno' };
 }
 
 /** Escala visual de las 3 metricas: [segmentos_encendidos, etiqueta]. */
