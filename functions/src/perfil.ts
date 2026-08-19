@@ -331,7 +331,7 @@ const UNIDAD: Record<Eje, string> = {
   vo2: "min/sem Z5",
   velocidad: "s/sem rápidos",
   economia: "sesiones/sem",
-  durabilidad: "min de rodaje largo",
+  durabilidad: "min de carrera larga",
   resistFatiga: "min tras la hora 1",
 };
 

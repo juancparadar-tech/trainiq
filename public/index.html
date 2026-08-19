@@ -1495,9 +1495,9 @@ body:has(.sheet-overlay.open) .tabbar{display:none !important}
     </div>
 
     <div class="field">
-      <label class="field-label">¿Cuál de esos días es tu rodaje largo?</label>
+      <label class="field-label">¿Cuál de esos días es tu carrera larga?</label>
       <div class="chips" id="long-chips"></div>
-      <div class="field-hint">El rodaje largo no tiene límite de tiempo; los demás días usan el tiempo por sesión.</div>
+      <div class="field-hint">La carrera larga no tiene límite de tiempo; los demás días usan el tiempo por sesión.</div>
     </div>
 
     <div class="field">
@@ -3140,7 +3140,7 @@ function validate(){
   else if(cfg.tipo==='forma' && !cfg.meta){ msg='Elige qué quieres construir.'; }
   if(!msg){
     if(diasSel.size<2) msg='Elige al menos 2 días de entreno.';
-    else if(!cfg.longDay || !diasSel.has(cfg.longDay)) msg='Marca cuál es tu día de rodaje largo.';
+    else if(!cfg.longDay || !diasSel.has(cfg.longDay)) msg='Marca cuál es tu día de carrera larga.';
     else {
       const min=parseFloat(document.getElementById('min-session').value);
       if(isNaN(min)||min<20||min>180) msg='Los minutos por sesión van de 20 a 180.';
@@ -6397,9 +6397,9 @@ function fechaLarga(iso){
 function limpiaTitulo(t){ return String(t||'').replace(/^\s*(TrainIQ|TrainThreshold|Threshold)\s*-\s*/i,''); }
 
 const FAM_LABEL = {
-  test:'Test de calibración', facil:"Rodaje fácil", largo:"Rodaje largo", tempo:"Tempo / Umbral",
+  test:'Test de calibración', facil:"Carrera fácil", largo:"Carrera larga", tempo:"Tempo / Umbral",
   intervalos:"Intervalos VO2", cuestas:"Cuestas", fuerza:"Fuerza", descanso:"Descanso", natacion:"Natación",
-  carrera:"Carrera" };
+  carrera:"Carrera objetivo" };
 
 /**
  * Pictograma propio por familia de sesión -- reemplaza el punto de 8px que
@@ -7450,7 +7450,7 @@ async function renderCobertura(){
           ${[
             ['Días por semana', c.actual.sesiones, c.requisito.sesiones, ''],
             ['Volumen semanal', c.actual.km, c.requisito.km, ' km'],
-            ['Rodaje más largo', c.actual.larga, c.requisito.larga, ' km'],
+            ['Carrera más larga', c.actual.larga, c.requisito.larga, ' km'],
           ].map(function(f){
             const ok = f[1] >= f[2];
             return `<div style="display:flex;justify-content:space-between;align-items:baseline;padding:4px 0;font-size:12px">

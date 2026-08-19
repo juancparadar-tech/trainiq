@@ -1856,7 +1856,7 @@ function panelCobertura(c, mas){
         + '<span style="font-size:12px;color:var(--muted);line-height:1.5">'
           + [['días', a.sesiones, r.sesiones, ''],
              ['km/sem', a.km, r.km, ''],
-             ['rodaje largo', a.larga, r.larga, ' km']]
+             ['carrera larga', a.larga, r.larga, ' km']]
             .map(function(f){
               const ok = f[1] >= f[2];
               return '<b style="color:' + (ok ? 'var(--good)' : 'var(--text)') + '">' + f[1] + f[3] + '</b>'
@@ -2230,7 +2230,7 @@ function panelPerfil(){
 
   if(!p || !p.perfil){
     return '<div class="seclbl">Perfil fisiológico</div>'
-      + '<div class="pf-head"><div class="pf-note">Mide los siete ejes y reconstruye la memoria de adaptación sobre el histórico. Descarga los streams de los rodajes largos, así que tarda unos segundos.</div>' + boton + '</div>'
+      + '<div class="pf-head"><div class="pf-note">Mide los siete ejes y reconstruye la memoria de adaptación sobre el histórico. Descarga los streams de las carreras largas, así que tarda unos segundos.</div>' + boton + '</div>'
       + '<div class="empty">Sin medir todavía.</div>';
   }
 
@@ -2277,9 +2277,9 @@ function panelPerfil(){
 
   const diag = '<div class="pf-diag">Medido con ' + (g.carreras||0) + ' carreras (' + (g.conZonas||0)
     + ' con zonas de FC) y ' + (g.largasAnalizadas||0) + ' de ' + (g.largasCandidatas != null ? g.largasCandidatas : '?')
-    + ' rodajes largos analizados'
+    + ' carreras largas analizadas'
     + ' · medido ' + diaCortoLocal(pf.at)
-    + (desc ? '<br><span style="color:var(--warn)">' + (g.largasCandidatas > g.largasAnalizadas ? 'Algunos rodajes largos quedaron fuera: ' : 'Descartados: ') + esc(desc) + '</span>' : '')
+    + (desc ? '<br><span style="color:var(--warn)">' + (g.largasCandidatas > g.largasAnalizadas ? 'Algunas carreras largas quedaron fuera: ' : 'Descartadas: ') + esc(desc) + '</span>' : '')
     + '</div>';
 
   return '<div class="seclbl">Perfil fisiológico</div>'

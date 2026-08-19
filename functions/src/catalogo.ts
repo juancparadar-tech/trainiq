@@ -202,7 +202,7 @@ export const CATALOGO: Plantilla[] = [
     id: "tempo-partido",
     eje: "umbral",
     nombre: "Tempo partido",
-    intencion: "acumular tiempo en umbral con menos desgaste que de un rodaje largo",
+    intencion: "acumular tiempo en umbral con menos desgaste que de una carrera larga",
     estimulo: 8, coste: 4, persistencia: 4, observacion: 5,
     dosisMin: 20, dosisMax: 45,
     construir: (d, ctx) => {
@@ -236,7 +236,7 @@ export const CATALOGO: Plantilla[] = [
   {
     id: "progresivo",
     eje: "base",
-    nombre: "Rodaje progresivo",
+    nombre: "Carrera fácil progresiva",
     intencion: "terminar más rápido de lo que empezaste, como el día de la carrera",
     estimulo: 7, coste: 4, persistencia: 4, observacion: 4,
     dosisMin: 12, dosisMax: 30,
@@ -333,7 +333,7 @@ export const CATALOGO: Plantilla[] = [
   {
     id: "rodaje",
     eje: "base",
-    nombre: "Rodaje fácil",
+    nombre: "Carrera fácil",
     intencion: "construir motor sin dejar fatiga",
     estimulo: 3, coste: 2, persistencia: 5, observacion: 2,
     dosisMin: 25, dosisMax: 90,
@@ -342,7 +342,7 @@ export const CATALOGO: Plantilla[] = [
   {
     id: "rodaje-strides",
     eje: "base",
-    nombre: "Rodaje con progresiones",
+    nombre: "Carrera con progresiones",
     intencion: "rodar fácil y recordarle a las piernas cómo se corre rápido",
     estimulo: 4, coste: 2, persistencia: 5, observacion: 3,
     dosisMin: 30, dosisMax: 80,
@@ -359,7 +359,7 @@ export const CATALOGO: Plantilla[] = [
   {
     id: "larga",
     eje: "durabilidad",
-    nombre: "Rodaje largo",
+    nombre: "Carrera larga",
     intencion: "enseñarle al cuerpo a sostener el tiempo que dura tu carrera",
     estimulo: 9, coste: 8, persistencia: 8, observacion: 8,
     dosisMin: 60, dosisMax: 165,
@@ -369,8 +369,8 @@ export const CATALOGO: Plantilla[] = [
   {
     id: "larga-progresiva",
     eje: "durabilidad",
-    nombre: "Rodaje progresivo",
-    intencion: "acabar el rodaje más rápido de lo que lo empezaste",
+    nombre: "Carrera larga progresiva",
+    intencion: "acabar la carrera más rápido de lo que la empezaste",
     estimulo: 9, coste: 7, persistencia: 8, observacion: 8,
     dosisMin: 70, dosisMax: 150,
     desdeProgreso: 0.3,
@@ -387,7 +387,7 @@ export const CATALOGO: Plantilla[] = [
   {
     id: "larga-con-ritmo",
     eje: "resistFatiga",
-    nombre: "Rodaje con bloques a ritmo",
+    nombre: "Carrera con bloques a ritmo",
     intencion: "correr a ritmo objetivo cuando ya llevas piernas cansadas",
     estimulo: 9, coste: 8, persistencia: 5, observacion: 9,
     dosisMin: 15, dosisMax: 45,
@@ -406,8 +406,8 @@ export const CATALOGO: Plantilla[] = [
   {
     id: "larga-final-fuerte",
     eje: "resistFatiga",
-    nombre: "Rodaje con final fuerte",
-    intencion: "acabar el rodaje apretando, que es donde se decide la carrera",
+    nombre: "Carrera con final fuerte",
+    intencion: "acabar fuerte, que es donde se decide la carrera",
     estimulo: 9, coste: 8, persistencia: 5, observacion: 7,
     dosisMin: 12, dosisMax: 30,
     desdeProgreso: 0.5,
@@ -512,7 +512,7 @@ export const CATALOGO: Plantilla[] = [
   {
     id: "larga-negativa",
     eje: "durabilidad",
-    nombre: "Rodaje negativo",
+    nombre: "Carrera negativa",
     intencion: "correr la segunda mitad más rápido que la primera",
     estimulo: 9, coste: 7, persistencia: 8, observacion: 7,
     dosisMin: 70, dosisMax: 150,
@@ -528,7 +528,7 @@ export const CATALOGO: Plantilla[] = [
   {
     id: "larga-ondulada",
     eje: "durabilidad",
-    nombre: "Rodaje ondulado",
+    nombre: "Carrera ondulada",
     intencion: "cambiar de ritmo sin parar, como en una carrera de verdad",
     estimulo: 9, coste: 8, persistencia: 7, observacion: 6,
     dosisMin: 75, dosisMax: 150,
@@ -550,7 +550,7 @@ export const CATALOGO: Plantilla[] = [
   {
     id: "larga-ritmo-carrera",
     eje: "resistFatiga",
-    nombre: "Rodaje a ritmo de carrera",
+    nombre: "Carrera a ritmo objetivo",
     intencion: "pasar tiempo largo exactamente al ritmo con el que vas a competir",
     estimulo: 10, coste: 9, persistencia: 6, observacion: 9,
     dosisMin: 20, dosisMax: 60,
@@ -566,7 +566,7 @@ export const CATALOGO: Plantilla[] = [
   {
     id: "larga-escalonada",
     eje: "durabilidad",
-    nombre: "Rodaje escalonado",
+    nombre: "Carrera escalonada",
     intencion: "subir de ritmo por tramos hasta acabar fuerte",
     estimulo: 9, coste: 8, persistencia: 8, observacion: 7,
     dosisMin: 80, dosisMax: 150,
@@ -657,7 +657,7 @@ export const CATALOGO: Plantilla[] = [
   {
     id: "rodaje-suave",
     eje: "base",
-    nombre: "Rodaje suave",
+    nombre: "Carrera suave",
     intencion: "correr sin exigencia, que el cuerpo asimile lo hecho",
     estimulo: 3, coste: 1, persistencia: 5, observacion: 2,
     dosisMin: 20, dosisMax: 70,
@@ -667,7 +667,7 @@ export const CATALOGO: Plantilla[] = [
   {
     id: "rodaje-cadencia",
     eje: "base",
-    nombre: "Rodaje con cadencia",
+    nombre: "Carrera con cadencia",
     intencion: "rodar fácil cuidando la técnica de zancada",
     estimulo: 4, coste: 2, persistencia: 6, observacion: 3,
     dosisMin: 30, dosisMax: 75,

@@ -3,8 +3,8 @@ import * as admin from "firebase-admin";
 import { db } from "./lib/firestore";
 
 export const FAM_LABEL: Record<string, string> = {
-  facil: "Rodaje fácil",
-  largo: "Rodaje largo",
+  facil: "Carrera fácil",
+  largo: "Carrera larga",
   tempo: "Tempo / Umbral",
   intervalos: "Intervalos",
   cuestas: "Cuestas",

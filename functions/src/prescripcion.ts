@@ -164,7 +164,7 @@ function objetivosDe(familia: string, minTrabajo: number): { atleta: string; tec
   switch (familia) {
     case "facil":
       return { atleta: "Rodar cómodo y construir tu base aeróbica sin acumular fatiga.",
-               tecnico: "Rodaje suave en zona aeróbica." };
+               tecnico: "Carrera suave en zona aeróbica." };
     case "largo":
       return { atleta: "Fortalecer tu resistencia para sostener el esfuerzo durante más tiempo.",
                tecnico: `${minTrabajo} min de esfuerzo aeróbico continuo.` };
