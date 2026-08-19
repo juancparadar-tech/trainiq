@@ -19,6 +19,7 @@
 import { onCall, HttpsError } from "firebase-functions/v2/https";
 import { getAuth } from "firebase-admin/auth";
 import { db } from "./lib/firestore";
+import { assertAdmin } from "./lib/adminGate";
 
 const DIA = 86400000;
 
@@ -33,23 +34,9 @@ function nuevoToken(largo = 6): string {
   return t;
 }
 
-async function esAdmin(uid: string | undefined): Promise<string> {
-  if (!uid) throw new HttpsError("unauthenticated", "Requiere sesion");
-  const email = ((await getAuth().getUser(uid)).email || "").trim().toLowerCase();
-  let admins: string[] = [];
-  try {
-    admins = (((await db.doc("config/admin").get()).data() as any)?.emails || [])
-      .map((e: string) => String(e).trim().toLowerCase());
-  } catch (e) { /* sin doc */ }
-  if (!email || !admins.includes(email)) {
-    throw new HttpsError("permission-denied", "admin/no-autorizado");
-  }
-  return email;
-}
-
 /** Crear un enlace. usosMax 1 = invitación personal; 10 = un grupo de running. */
 export const adminCrearInvitacion = onCall(async (req) => {
-  const admin = await esAdmin(req.auth?.uid);
+  const admin = await assertAdmin(req.auth?.uid);
 
   const usosMax = Math.max(1, Math.min(100, Number(req.data?.usosMax) || 1));
   const dias = Math.max(1, Math.min(365, Number(req.data?.dias) || 30));
@@ -80,7 +67,7 @@ export const adminCrearInvitacion = onCall(async (req) => {
 
 /** Retirar un enlace de circulación. */
 export const adminBorrarInvitacion = onCall(async (req) => {
-  await esAdmin(req.auth?.uid);
+  await assertAdmin(req.auth?.uid);
   const token = String(req.data?.token || "").trim().toLowerCase();
   if (!token) throw new HttpsError("invalid-argument", "Falta token");
   await db.doc(`betaInvites/${token}`).delete();

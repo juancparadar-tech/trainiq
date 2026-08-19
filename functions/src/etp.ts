@@ -1,5 +1,5 @@
 /**
- * TrainIQ — ETP (Estimated Threshold Pace)
+ * Threshold — ETP (Estimated Threshold Pace)
  * ============================================================================
  * ORQUESTADOR de la capacidad fisiológica del atleta.
  *

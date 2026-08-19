@@ -50,7 +50,7 @@
   /* Familias de sesión: estaban escritas a mano en el CSS. Ahora son tokens. */
   --fam-facil:#1f9d63;--fam-largo:#4d7c0f;--fam-tempo:#c9820a;
   --fam-intervalos:#c0392b;--fam-cuestas:#8e44ad;--fam-test:#1f9d63;--fam-descanso:#9AA0A6;
-  --fam-fuerza:#2563a8;
+  --fam-fuerza:#2563a8;--fam-natacion:#5271eb;--fam-carrera:#a8790f;
   /* Pasos del entreno: escala de intensidad frío -> cálido.
      El calentamiento y el enfriamiento eran el MISMO verde (no se distinguían)
      y la recuperación usaba el volt, robando el color de marca al paso más suave. */
@@ -59,6 +59,13 @@
   --paso-trabajo:#c9820a;         /* cálido: el esfuerzo real */
   --paso-recuperacion:#8a9096;    /* neutro: se retira, es descanso */
   --paso-enfriamiento:#2f6fae;    /* frío distinto: baja pulsaciones */
+  /* Franja de ritmo objetivo en las barras ejecutadas: rgba(0,0,0,.28) fijo
+     se veía bien ENCIMA de una barra saturada, pero cuando el objetivo no
+     coincide con el ritmo real (el caso "fuera", el más común) la franja
+     flota sola sobre --surface2 -- y un negro al 28% con borde blanco al
+     55% es casi invisible sobre un fondo YA claro. Igual que --faint,
+     necesita su propio valor por tema en vez de uno "universal". */
+  --banda-obj:rgba(11,12,14,.32);--banda-obj-b:rgba(11,12,14,.75);
   --r:20px;--r-ctrl:13px;--r-pill:999px;--r-sm:8px;--r-md:12px;--r-lg:18px;--tr:.18s ease;
 }
 :root[data-theme="dark"]{
@@ -74,12 +81,13 @@
   --danger:#e05c4c;--danger-dim:rgba(224,92,76,.14);
   --fam-facil:#3ecf8e;--fam-largo:#B8FF2E;--fam-tempo:#e0a83a;
   --fam-intervalos:#e05c4c;--fam-cuestas:#a86ec9;--fam-test:#3ecf8e;--fam-descanso:#6e746c;
-  --fam-fuerza:#5b9bd5;
+  --fam-fuerza:#5b9bd5;--fam-natacion:#6f8bf5;--fam-carrera:#f0c419;
   --paso-calentamiento:#35c4a8;
   --paso-rampa:#7fd45a;
   --paso-trabajo:#e0a83a;
   --paso-recuperacion:#7a8189;
   --paso-enfriamiento:#5b9ede;
+  --banda-obj:rgba(244,245,242,.30);--banda-obj-b:rgba(244,245,242,.85);
 }
 body{font-family:'Instrument Sans',system-ui,-apple-system,sans-serif;background:var(--bg);color:var(--text);
   min-height:100vh;display:flex;align-items:safe center;justify-content:safe center;line-height:1.5;
@@ -123,7 +131,15 @@ body.has-tabbar .card{padding-bottom:calc(120px + env(safe-area-inset-bottom))}
   background:var(--surface2);color:var(--muted);cursor:pointer;display:flex;align-items:center;justify-content:center;
   font-size:15px;transition:all var(--tr);position:relative}
 .theme-toggle::after{content:'';position:absolute;top:50%;left:50%;transform:translate(-50%,-50%);width:44px;height:44px}
+.theme-toggle svg{width:18px;height:18px}
 .theme-toggle:hover{border-color:var(--line2);color:var(--text)}
+/* Mismo parche de mínimo táctil que .theme-toggle, extendido a los otros
+   botones-icono de 34-36px del resto de la app (compartir, reloj, volver,
+   cerrar, mes anterior/siguiente): el botón se ve igual, el área de toque
+   real crece a 44px vía un pseudo-elemento invisible. */
+.day-watch,.day-share,.backbtn,.hist-share,.cal-arrow,.ce-x{position:relative}
+.day-watch::after,.day-share::after,.backbtn::after,.hist-share::after,.cal-arrow::after,.ce-x::after{
+  content:'';position:absolute;top:50%;left:50%;transform:translate(-50%,-50%);width:44px;height:44px}
 .logo{display:flex;align-items:center;gap:11px;font-size:24px;font-weight:700;letter-spacing:-1.1px}
 .logo .mark{width:34px;height:34px;border-radius:10px;background:var(--ink);color:var(--bg);flex-shrink:0;
   display:flex;align-items:center;justify-content:center}
@@ -269,17 +285,33 @@ p.sub{font-size:14px;color:var(--muted);margin-bottom:24px}
 .week-badge{font-size:9px;font-weight:800;text-transform:uppercase;letter-spacing:.5px;padding:2px 7px;border-radius:5px;background:var(--accent-dim);color:var(--accent-ink)}
 .week-badge.descarga{background:var(--good-dim);color:var(--good)}
 .week-days{padding:6px}
-.day-row{display:flex;gap:10px;padding:10px;border-radius:10px;align-items:flex-start}
+.day-row{display:flex;gap:10px;padding:10px 10px 10px 8px;border-radius:10px;align-items:flex-start;border-left:3px solid transparent}
 .day-row:not(:last-child){border-bottom:1px solid var(--line)}
+/* Franja de familia: mismo lenguaje de color que ya usan las gráficas de
+   ritmo (--fam-*), para que la semana se lea por color antes que por texto.
+   El punto junto al título ya existía; la franja lo refuerza a distancia,
+   sin sumar una paleta nueva. */
+.day-row[data-fam="facil"]{border-left-color:var(--fam-facil)}
+.day-row[data-fam="largo"]{border-left-color:var(--fam-largo)}
+.day-row[data-fam="tempo"]{border-left-color:var(--fam-tempo)}
+.day-row[data-fam="intervalos"]{border-left-color:var(--fam-intervalos)}
+.day-row[data-fam="cuestas"]{border-left-color:var(--fam-cuestas)}
+.day-row[data-fam="test"]{border-left-color:var(--fam-test)}
+.day-row[data-fam="fuerza"]{border-left-color:var(--fam-fuerza)}
+.day-row[data-fam="descanso"]{border-left-color:var(--fam-descanso)}
+.day-row[data-fam="natacion"]{border-left-color:var(--fam-natacion)}
+.day-row[data-fam="carrera"]{border-left-color:var(--fam-carrera)}
 .day-tag{font-size:10px;font-weight:800;width:34px;flex-shrink:0;color:var(--muted);padding-top:2px}
 .day-body{flex:1;min-width:0}
-.day-name{font-size:13px;font-weight:700;margin-bottom:2px}
-.day-name .fam{display:inline-block;width:8px;height:8px;border-radius:50%;margin-right:6px;vertical-align:middle}
-.fam-facil{background:var(--fam-facil)} .fam-largo{background:var(--fam-largo)}
-.fam-tempo{background:var(--fam-tempo)} .fam-intervalos{background:var(--fam-intervalos)} .fam-cuestas{background:var(--fam-cuestas)}
-/* Faltaba el color del test: su punto no se pintaba en el plan. */
-.fam-test{background:var(--fam-test)} .fam-descanso{background:var(--fam-descanso)}
-.fam-fuerza{background:var(--fam-fuerza)}
+.day-name{font-size:13px;font-weight:700;margin-bottom:2px;display:flex;align-items:center;flex-wrap:wrap;gap:0}
+/* Pictograma de familia: reemplaza el punto de color plano -- la forma
+   distingue tempo de cuestas de largo antes de leer el color o el texto
+   (y no depende de percibir bien el color, a diferencia del punto solo). */
+.fic{display:inline-flex;align-items:center;justify-content:center;flex-shrink:0;margin-right:6px}
+.fic svg{width:100%;height:100%}
+.fic-sm{width:15px;height:15px}
+.fic-md{width:18px;height:18px}
+.fic-lg{width:22px;height:22px}
 .day-detail{font-size:11px;color:var(--muted);line-height:1.4}
 .day-dur{font-size:11px;font-weight:700;color:var(--text);text-align:right;flex-shrink:0;max-width:88px}
 /* La zona del test ("Máximo sostenible") es larga: con nowrap ensanchaba esta
@@ -288,6 +320,16 @@ p.sub{font-size:14px;color:var(--muted);margin-bottom:24px}
 .momento-pill{background:var(--accent-dim);color:var(--accent-ink);border-radius:12px;padding:14px;margin-bottom:20px;text-align:center}
 .momento-lbl{font-size:16px;font-weight:700;margin-bottom:3px;color:var(--text)}
 .momento-note{font-size:12px;color:var(--muted);line-height:1.4}
+/* Estado vacío con icono: antes era una .momento-pill compartida con el
+   banner de "momento del plan" -- misma pastilla verde para "aquí no hay
+   nada todavía" que para un dato en vivo. Componente propio, reservado para
+   "todavía no hay X": un icono grande relacionado con lo que falta, un
+   título corto y el texto explicativo que ya existía. */
+.empty-state{display:flex;flex-direction:column;align-items:center;text-align:center;padding:32px 20px 28px;margin-bottom:20px}
+.empty-state .es-ic{width:56px;height:56px;border-radius:50%;background:var(--surface2);border:1px solid var(--line);color:var(--faint);display:flex;align-items:center;justify-content:center;margin-bottom:16px;flex-shrink:0}
+.empty-state .es-ic svg{width:24px;height:24px}
+.empty-state .es-t{font-family:'Space Grotesk',sans-serif;font-size:15.5px;font-weight:700;letter-spacing:-.3px;margin-bottom:6px;color:var(--text)}
+.empty-state .es-d{font-size:12.5px;color:var(--muted);line-height:1.5;max-width:280px}
 
 
 /* --- Detalle de entreno (bottom sheet) --- */
@@ -305,7 +347,7 @@ body:has(.sheet-overlay.open) .tabbar{display:none !important}
 .sheet-handle{width:38px;height:4px;background:var(--line2);border-radius:99px;margin:8px auto 18px}
 .sheet-close{position:absolute;top:14px;right:20px;background:none;border:none;font-size:22px;color:var(--muted);cursor:pointer}
 .sh-fam{display:inline-flex;align-items:center;gap:7px;font-size:12px;font-weight:800;text-transform:uppercase;letter-spacing:.6px;color:var(--accent-ink);margin-bottom:4px}
-.sh-fam .fam{width:9px;height:9px;border-radius:50%}
+.sh-fam .fic{margin-right:0}
 .sh-title{font-size:22px;font-weight:700;letter-spacing:-.6px;margin-bottom:14px}
 /* Zonas de ritmo derivadas del ETP del atleta. Es el dato que ninguna otra
    app da personalizado: qué ritmo es cada zona PARA TI. */
@@ -348,18 +390,33 @@ body:has(.sheet-overlay.open) .tabbar{display:none !important}
 .sh-block-lbl{font-size:11px;font-weight:800;text-transform:uppercase;letter-spacing:.6px;color:var(--muted);margin-bottom:3px}
 .sh-block-txt{font-size:14px;font-weight:600;line-height:1.4}
 .sh-why{background:var(--accent-dim);border-radius:12px;padding:14px;font-size:13px;color:var(--text);line-height:1.5;margin-top:4px}
+
+/* --- Pasos numerados: sustituye los párrafos de calent./ejec./enfr. por
+   una lista por fase, con ritmo objetivo por paso. */
+.ps-wrap{margin-bottom:16px}
+.ps-grupo{margin-bottom:10px}
+.ps-cab{font-size:10px;font-weight:800;text-transform:uppercase;letter-spacing:.6px;color:var(--muted);background:var(--surface2);border-radius:8px;padding:5px 10px;margin-bottom:6px}
+.ps-fila{display:flex;gap:10px;align-items:flex-start}
+.ps-n{flex-shrink:0;width:22px;height:22px;border-radius:50%;background:var(--line2);color:var(--text);font-size:11px;font-weight:800;display:flex;align-items:center;justify-content:center;margin-top:1px}
+.ps-cont{flex:1;min-width:0}
+.ps-sub{font-size:14px;font-weight:600;line-height:1.45}
+.ps-sub b{font-weight:800}
 .sh-why b{color:var(--accent-ink)}
 .day-row.tappable{cursor:pointer;transition:background .12s;border-radius:10px}
 .day-row.tappable:hover{background:var(--surface2)}
-.day-chevron{align-self:center;color:var(--faint);font-size:15px;margin-left:2px}
+.day-chevron{align-self:center;color:var(--faint);margin-left:2px;display:flex;flex-shrink:0}
 /* Enviar UN entreno al reloj. 34px visuales, 44 de area tactil. */
 .day-watch{width:34px;height:34px;border-radius:10px;border:1px solid var(--line);background:var(--surface2);color:var(--muted);display:flex;align-items:center;justify-content:center;cursor:pointer;flex-shrink:0;align-self:center;position:relative}
 .day-watch::after{content:'';position:absolute;top:50%;left:50%;transform:translate(-50%,-50%);width:44px;height:44px}
 .day-watch svg{width:17px;height:17px}
 .day-watch.ok{background:var(--accent-dim);border-color:rgba(184,255,46,.5);color:var(--accent-ink)}
 .day-watch.load svg{animation:girarw .8s linear infinite}
-/* Compartir la carrera directamente desde la fila del plan, sin abrir el detalle. */
-.day-share{width:34px;height:34px;border-radius:10px;border:1px solid rgba(184,255,46,.45);background:var(--accent-dim);color:var(--accent-ink);display:flex;align-items:center;justify-content:center;cursor:pointer;flex-shrink:0;align-self:center;position:relative;padding:0}
+/* Compartir la carrera directamente desde la fila del plan, sin abrir el
+   detalle. Antes llevaba el tratamiento volt fijo -- en una fila que ya
+   tiene el pictograma de familia, la franja de color y el chevron, un
+   tercer elemento en verde encendido competia por la atencion en vez de
+   leerse como una accion secundaria. Mismo estilo neutro que day-watch. */
+.day-share{width:34px;height:34px;border-radius:10px;border:1px solid var(--line);background:var(--surface2);color:var(--muted);display:flex;align-items:center;justify-content:center;cursor:pointer;flex-shrink:0;align-self:center;position:relative;padding:0}
 .day-share::after{content:'';position:absolute;top:50%;left:50%;transform:translate(-50%,-50%);width:44px;height:44px}
 .day-share svg{width:17px;height:17px}
 @keyframes girarw{to{transform:rotate(360deg)}}
@@ -367,6 +424,9 @@ body:has(.sheet-overlay.open) .tabbar{display:none !important}
 
 /* --- Comparador --- */
 .cmp-card{border:1px solid var(--line);border-radius:14px;padding:14px;margin-bottom:10px}
+.cmp-card.tappable{cursor:pointer;transition:background .12s,border-color .12s}
+.cmp-card.tappable:active{background:var(--surface2)}
+.cmp-card-chev{color:var(--faint);flex-shrink:0;margin-left:6px}
 .cmp-head{display:flex;justify-content:space-between;align-items:center;margin-bottom:8px}
 .cmp-title{font-size:14px;font-weight:800}
 .cmp-date{font-size:11px;color:var(--muted)}
@@ -585,9 +645,20 @@ body:has(.sheet-overlay.open) .tabbar{display:none !important}
 .ej-chart-wrap{margin:12px 0 4px}
 .ej-legend{display:flex;gap:14px;font-size:10px;color:var(--muted);margin-bottom:6px}
 .ej-legend i{display:inline-block;width:8px;height:2px;border-radius:2px;margin-right:5px;vertical-align:middle}
-.ej-chart{width:100%;height:88px;display:block;background:var(--surface2);border-radius:8px}
-.ej-axis{display:flex;justify-content:space-between;font-size:9px;color:var(--faint);margin-top:4px}
-.graf-loading{font-size:11px;color:var(--faint);padding:12px 0;text-align:center}
+/* Sin altura fija: cada gráfica declara su propio aspect-ratio (inline,
+   según su viewBox real). Antes la altura estaba fija en 88px sin importar
+   el viewBox de cada gráfica (108, 84, 130...) y con preserveAspectRatio
+   ="none" eso ESTIRABA el SVG de forma no uniforme -- el texto de los ejes
+   salía aplastado/borroso, no solo chico. */
+.ej-chart{width:100%;display:block;background:var(--surface2);border-radius:8px}
+.ej-axis{display:flex;justify-content:space-between;font-size:10.5px;color:var(--muted);margin-top:4px;font-variant-numeric:tabular-nums}
+.ej-punto{min-height:15px;font-size:11px;color:var(--text);margin-top:6px;font-variant-numeric:tabular-nums}
+/* Esqueleto mientras carga el stream: antes era solo un texto "Cargando…"
+   que se sentía como que faltaba contenido; esto anticipa la forma real. */
+.graf-skel{height:88px;border-radius:12px;margin:12px 0;
+  background:linear-gradient(90deg, var(--surface2) 25%, var(--line2) 37%, var(--surface2) 63%);
+  background-size:400% 100%;animation:graf-shimmer 1.4s ease infinite}
+@keyframes graf-shimmer{0%{background-position:100% 0}100%{background-position:0 0}}
 
 /* --- Metrica tocable + hoja de explicacion --- */
 .metric{cursor:pointer;position:relative;transition:border-color .15s,transform .1s}
@@ -749,6 +820,17 @@ body:has(.sheet-overlay.open) .tabbar{display:none !important}
 .ze-bar i{display:block;height:100%;border-radius:4px}
 .ze-num{font-size:11px;font-weight:700;font-variant-numeric:tabular-nums;flex-shrink:0;min-width:62px;text-align:right}
 
+/* --- Parciales por km (splits), mismo lenguaje visual que .ze --- */
+.par{border:1px solid var(--line);border-radius:12px;padding:12px;margin:14px 0}
+.par-lbl{font-family:'Space Mono',monospace;font-size:9.5px;font-weight:700;letter-spacing:.1em;text-transform:uppercase;color:var(--muted);margin-bottom:10px}
+.par-row{display:flex;align-items:center;gap:8px;margin-bottom:6px}
+.par-row:last-child{margin-bottom:0}
+.par-km{font-size:11px;font-weight:700;width:22px;flex-shrink:0;text-align:right;color:var(--muted);font-variant-numeric:tabular-nums}
+.par-bar-wrap{position:relative;flex:1;min-width:0;height:20px;border-radius:6px;background:var(--line2);overflow:hidden;display:block}
+.par-bar{position:relative;z-index:1;display:flex;align-items:center;height:100%;min-width:34px;border-radius:6px;background:var(--accent);color:#0B0C0E;font-size:10.5px;font-weight:700;font-variant-numeric:tabular-nums;padding:0 7px;white-space:nowrap;transition:width .2s ease}
+.par-delta-wrap{width:46px;flex-shrink:0;text-align:right}
+.par-delta{font-size:10.5px;font-weight:700;font-variant-numeric:tabular-nums}
+
 /* --- Actividades huerfanas (corriste fuera del plan) --- */
 .huerf-head{font-size:13px;font-weight:800;margin:22px 0 4px}
 .huerf-sub{font-size:11.5px;color:var(--muted);margin-bottom:12px;line-height:1.5}
@@ -866,8 +948,15 @@ body:has(.sheet-overlay.open) .tabbar{display:none !important}
 .wk-cell .wkd{font-size:13px;font-weight:800;color:var(--text);display:block;margin-top:3px;font-family:'Space Grotesk',sans-serif}
 .wk-cell .wktag{display:block;font-size:8px;font-weight:800;margin-top:4px;line-height:1.2;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 .wk-cell.done .wkd{color:var(--accent-ink)}
-.wk-resumen{font-size:12px;color:var(--muted);margin:8px 0 18px;line-height:1.5}
-.wk-resumen b{color:var(--text)}
+/* Big number: los km de la semana como ancla visual, no una linea de texto
+   mas -- el mismo dato que ya se calculaba (kmSem), solo con la jerarquia
+   tipografica que Progreso no tenia en ningun lado despues del home. */
+.progreso-hero{display:flex;align-items:flex-end;justify-content:space-between;gap:16px;margin:6px 0 18px;flex-wrap:wrap}
+.progreso-hero .ph-num{font-family:'Space Grotesk',sans-serif;font-size:38px;font-weight:700;letter-spacing:-1.5px;line-height:1;font-variant-numeric:tabular-nums;color:var(--text)}
+.progreso-hero .ph-num span{font-size:15px;font-weight:600;color:var(--muted);letter-spacing:0;margin-left:3px}
+.progreso-hero .ph-lbl{font-family:'Space Mono',monospace;font-size:9.5px;font-weight:700;letter-spacing:.12em;text-transform:uppercase;color:var(--faint);margin-top:4px}
+.progreso-hero .ph-sub{font-size:12px;color:var(--muted);padding-bottom:5px;text-align:right}
+.progreso-hero .ph-sub b{color:var(--text)}
 .next-item{display:flex;align-items:center;gap:10px;padding:11px 12px;background:var(--surface2);border-radius:12px;margin-bottom:6px;cursor:pointer}
 .next-fecha{font-size:10px;font-weight:700;color:var(--faint);width:52px;flex-shrink:0;text-transform:capitalize}
 .next-tit{font-size:13px;font-weight:700;flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
@@ -970,12 +1059,41 @@ body:has(.sheet-overlay.open) .tabbar{display:none !important}
 .ce-namewrap{width:100%}.ce-nombre{width:100%;background:rgba(255,255,255,.08);border:1px solid rgba(212,175,90,.5);border-radius:12px;color:#fff;font-family:'Space Grotesk',sans-serif;font-size:15px;padding:12px 15px;transition:border-color .16s}.ce-nombre:focus{outline:none;border-color:#d4af5a;box-shadow:0 0 0 3px rgba(212,175,90,.18)}.ce-nombre::placeholder{color:rgba(255,255,255,.4)}
 .ce-tabs{display:flex;gap:6px;background:rgba(255,255,255,.08);border-radius:12px;padding:5px;overflow-x:auto;-webkit-overflow-scrolling:touch;scrollbar-width:none;scroll-snap-type:x proximity}
 .ce-tabs::-webkit-scrollbar{display:none}
-.ce-tab{scroll-snap-align:start;white-space:nowrap;flex:0 0 auto}
-.ce-tab{flex:1;border:none;background:transparent;color:rgba(255,255,255,.65);font-family:inherit;font-size:13px;font-weight:700;padding:9px;border-radius:8px;cursor:pointer;transition:background .16s ease-out,color .16s ease-out}
+/* Antes esta regla se pisaba con un `flex:1` inmediatamente después: los 7
+   tabs se comprimían a ancho igual en vez de scrollear con su ancho natural
+   — el gesto de scroll-snap quedaba peleado con flex y no fluía bien. */
+.ce-tab{scroll-snap-align:start;white-space:nowrap;flex:0 0 auto;border:none;background:transparent;color:rgba(255,255,255,.65);font-family:inherit;font-size:13px;font-weight:700;padding:9px 16px;border-radius:8px;cursor:pointer;transition:background .16s ease-out,color .16s ease-out}
 .ce-tab.on{background:#B8FF2E;color:#0B0C0E}
+/* Grupos de plantillas: antes las 7 (ahora 10) vivían en una sola fila sin
+   distinguir "esto es para una carrera" de "esto es un entreno cualquiera". */
+.ce-tab-groups{display:flex;flex-direction:column;gap:10px}
+#ce-grp-plan{display:flex;flex-direction:column;gap:10px}
+.ce-tab.hide{display:none}
+.ce-grp-lbl{font-size:10.5px;font-weight:700;letter-spacing:.07em;text-transform:uppercase;color:rgba(255,255,255,.38);padding:0 2px}
+.ce-grp-lbl em{color:#B8FF2E;font-style:normal}
+/* Carga libre (fuerza/natación/ciclismo): el motor no las prescribe, las
+   llena el atleta. Mismos inputs de siempre (.ce-nombre), un formulario corto. */
+.ce-libre-form{display:none;flex-direction:column;gap:8px}
+.ce-libre-row{display:flex;gap:8px}
+.ce-libre-row .ce-nombre{border-color:rgba(255,255,255,.18)}
+.ce-libre-row .ce-nombre:focus{border-color:#B8FF2E;box-shadow:0 0 0 3px rgba(184,255,46,.16)}
+.ce-libre-lbl{font-size:10.5px;font-weight:700;letter-spacing:.05em;text-transform:uppercase;color:rgba(255,255,255,.45);margin-bottom:-2px;padding:0 2px}
 .ce-stagewrap{width:100%;overflow:hidden;border-radius:22px;box-shadow:0 24px 60px -20px rgba(0,0,0,.6);position:relative;background:#0B0C0E}
+/* touch-action:none SOLO cuando de verdad hay algo que arrastrar (foto propia
+   cargada). Sin esto, la tarjeta bloqueaba el scroll táctil del overlay
+   incluso en las plantillas sin foto -- que son la mayoría -- y solo se
+   podía bajar/subir tocando fuera de la tarjeta. */
+.ce-stagewrap.ce-draggable{cursor:grab;touch-action:none}
+.ce-stagewrap.ce-dragging{cursor:grabbing}
 .ce-card{width:1080px;height:1920px;transform-origin:top left;position:relative;font-family:'Instrument Sans',system-ui,sans-serif;color:#fff;background:#0B0C0E;overflow:hidden}
-.ce-photo{position:absolute;inset:0;width:100%;height:100%;object-fit:cover;background:#141614}
+.ce-photo{position:absolute;inset:0;width:100%;height:100%;object-fit:cover;background:#141614;transform-origin:center;will-change:transform;-webkit-user-drag:none;user-select:none}
+/* Controles de encuadre: solo aparecen con foto propia (la marca de agua no se mueve). */
+.ce-zoomrow{display:none;align-items:center;gap:10px;padding:0 2px}
+.ce-zoomrow.on{display:flex}
+.ce-zoomrow svg{flex:0 0 auto;color:rgba(255,255,255,.55)}
+.ce-zoomrow input[type=range]{flex:1;accent-color:#B8FF2E;height:20px}
+.ce-draghint{position:absolute;left:50%;bottom:18px;transform:translateX(-50%);background:rgba(11,12,14,.72);color:#fff;font-size:12px;font-weight:600;padding:7px 14px;border-radius:99px;pointer-events:none;transition:opacity .3s ease-out;display:flex;align-items:center;gap:6px;opacity:0;white-space:nowrap}
+.ce-draghint.on{opacity:1}
 .ce-photo-empty{background:radial-gradient(1100px 900px at 78% 12%,rgba(184,255,46,.20),transparent 60%),radial-gradient(900px 800px at 12% 70%,rgba(184,255,46,.09),transparent 62%),linear-gradient(165deg,#1c2018 0%,#12140f 46%,#0B0C0E 100%)}
 .ce-actions{display:flex;gap:10px}
 .ce-btn{flex:1;min-height:50px;border:none;border-radius:13px;font-family:inherit;font-size:15px;font-weight:700;cursor:pointer;transition:opacity .16s ease-out,background .16s ease-out}
@@ -1023,6 +1141,25 @@ body:has(.sheet-overlay.open) .tabbar{display:none !important}
 .onb-btn{flex-shrink:0;min-height:36px;padding:0 16px;border:none;border-radius:9px;font-family:inherit;font-size:13px;font-weight:700;cursor:pointer;background:var(--accent);color:var(--bg);transition:opacity .16s ease-out}
 .onb-btn:hover{opacity:.88}
 .onb-btn:focus-visible{outline:2px solid var(--accent);outline-offset:2px}
+
+/* Banner "instala la app": mismo tono que .onb pero más compacto, con cierre.
+   Se muestra en pestaña de navegador cuando aún no está instalada como PWA. */
+.install-banner{display:flex;align-items:flex-start;gap:12px;background:var(--surface);border:1px solid var(--line);border-radius:14px;padding:14px 14px 14px 16px;margin-bottom:16px}
+.ib-ic{flex-shrink:0;width:36px;height:36px;border-radius:10px;background:var(--accent-dim);color:var(--accent-ink);display:flex;align-items:center;justify-content:center}
+.ib-ic svg{width:19px;height:19px}
+.ib-body{flex:1;min-width:0}
+.ib-title{font-size:14px;font-weight:700;line-height:1.3;margin:0 0 2px}
+.ib-desc{font-size:12.5px;color:var(--muted);line-height:1.45;margin:0}
+.ib-steps{list-style:none;margin:8px 0 0;padding:0;font-size:12.5px;color:var(--muted);line-height:1.6}
+.ib-steps li{display:flex;gap:7px;align-items:center}
+.ib-steps b{color:var(--text)}
+.ib-actions{display:flex;gap:8px;margin-top:10px}
+.ib-btn{min-height:32px;padding:0 14px;border:none;border-radius:8px;font-family:inherit;font-size:12.5px;font-weight:700;cursor:pointer;background:var(--accent);color:var(--bg);transition:opacity .16s ease-out}
+.ib-btn:hover{opacity:.88}
+.ib-x{flex-shrink:0;width:28px;height:28px;border-radius:50%;border:none;background:transparent;color:var(--faint);cursor:pointer;display:flex;align-items:center;justify-content:center;position:relative}
+.ib-x::after{content:'';position:absolute;top:50%;left:50%;transform:translate(-50%,-50%);width:44px;height:44px}
+.ib-x svg{width:15px;height:15px}
+.ib-x:hover{color:var(--muted)}
 
 /* Disponibilidad: el logo a tamaño grande. El arco es la misma geometría del
    icono de marca, así que el medidor y el logo son literalmente lo mismo. */
@@ -1200,6 +1337,10 @@ body:has(.sheet-overlay.open) .tabbar{display:none !important}
       <svg width="18" height="18" viewBox="0 0 48 48"><path fill="#4285F4" d="M45.12 24.5c0-1.56-.14-3.06-.4-4.5H24v8.51h11.84c-.51 2.75-2.06 5.08-4.39 6.64v5.52h7.11c4.16-3.83 6.56-9.47 6.56-16.17z"/><path fill="#34A853" d="M24 46c5.94 0 10.92-1.97 14.56-5.33l-7.11-5.52c-1.97 1.32-4.49 2.1-7.45 2.1-5.73 0-10.58-3.87-12.31-9.07H4.34v5.7C7.96 41.07 15.4 46 24 46z"/><path fill="#FBBC05" d="M11.69 28.18C11.25 26.86 11 25.45 11 24s.25-2.86.69-4.18v-5.7H4.34C2.85 17.09 2 20.45 2 24s.85 6.91 2.34 9.88l7.35-5.7z"/><path fill="#EA4335" d="M24 10.75c3.23 0 6.13 1.11 8.41 3.29l6.31-6.31C34.91 4.18 29.93 2 24 2 15.4 2 7.96 6.93 4.34 14.12l7.35 5.7c1.73-5.2 6.58-9.07 12.31-9.07z"/></svg>
       Continuar con Google
     </button>
+    <p style="font-size:11px;color:var(--muted);text-align:center;line-height:1.5;margin:12px 0 0">
+      Al continuar aceptas los <a href="/terminos.html" target="_blank" rel="noopener" style="color:inherit;text-decoration:underline">términos de uso</a>
+      y la <a href="/privacidad.html" target="_blank" rel="noopener" style="color:inherit;text-decoration:underline">política de privacidad</a>.
+    </p>
     </div>
   </div>
 
@@ -1226,6 +1367,19 @@ body:has(.sheet-overlay.open) .tabbar{display:none !important}
       </div>
     </div>
     <div id="state-result" style="display:none">
+      <!-- Banner de instalación PWA: visible en pestaña de navegador si el
+           dispositivo aún no tiene la app instalada. Se cierra y no vuelve a
+           insistir hasta pasado un tiempo (ver renderInstallBanner). -->
+      <div id="install-banner" class="install-banner" style="display:none">
+        <div class="ib-ic"><svg viewBox="0 0 24 24" fill="none"><path d="M12 3v12m0 0l-4-4m4 4l4-4M5 17v2a2 2 0 002 2h10a2 2 0 002-2v-2" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></svg></div>
+        <div class="ib-body">
+          <p class="ib-title">Instala Threshold en tu pantalla de inicio</p>
+          <p class="ib-desc" id="ib-desc">Se abre como una app, más rápida y sin la barra del navegador. También necesitas instalarla para recibir recordatorios.</p>
+          <ol class="ib-steps" id="ib-steps" style="display:none"></ol>
+          <div class="ib-actions" id="ib-actions"></div>
+        </div>
+        <button class="ib-x" onclick="cerrarInstallBanner()" aria-label="Cerrar"><svg viewBox="0 0 24 24" fill="none"><path d="M18 6L6 18M6 6l12 12" stroke="currentColor" stroke-width="2" stroke-linecap="round"/></svg></button>
+      </div>
       <!-- Checklist de onboarding: persiste hasta conectar Strava+Intervals+objetivo -->
       <div id="onb" class="onb" style="display:none">
         <div class="onb-head">
@@ -1242,6 +1396,8 @@ body:has(.sheet-overlay.open) .tabbar{display:none !important}
       <div id="hoy-sesion-card" style="display:none"></div>
       <!-- Resumen de la semana (lun-dom): entrenos, tiempo, cumplimiento -->
       <div id="resumen-semana" style="display:none"></div>
+      <!-- Por qué el plan prioriza lo que prioriza esta semana (lenguaje llano) -->
+      <div id="mi-enfoque-card" style="display:none"></div>
 
       <div class="state-grid">
         <div class="metric m-green" role="button" tabindex="0" onclick="openMetric('ctl')" onkeydown="if(event.key==='Enter'||event.key===' '){event.preventDefault();openMetric('ctl')}"><div class="metric-label">Base aeróbica <span class="mi">i</span></div><div class="metric-val" id="m-ctl">—</div><div class="metric-scale" id="sc-ctl"></div><div class="metric-lvl" id="lv-ctl"></div></div>
@@ -1339,9 +1495,9 @@ body:has(.sheet-overlay.open) .tabbar{display:none !important}
     </div>
 
     <div class="field">
-      <label class="field-label">¿Cuál de esos días es tu tirada larga?</label>
+      <label class="field-label">¿Cuál de esos días es tu carrera larga?</label>
       <div class="chips" id="long-chips"></div>
-      <div class="field-hint">La tirada larga no tiene límite de tiempo; los demás días usan el tiempo por sesión.</div>
+      <div class="field-hint">La carrera larga no tiene límite de tiempo; los demás días usan el tiempo por sesión.</div>
     </div>
 
     <div class="field">
@@ -1373,7 +1529,7 @@ body:has(.sheet-overlay.open) .tabbar{display:none !important}
         <div class="momento-lbl">Aún no tienes plan</div>
         <div class="momento-note">Configura tu objetivo y genera tu primer bloque de 4 semanas.</div>
       </div>
-      <button class="btn btn-primary" onclick="generatePlan()">Generar mi plan</button>
+      <button class="btn btn-primary" id="btn-generate-plan" onclick="generatePlan()">Generar mi plan</button>
     </div>
     <div id="plan-result" style="display:none">
       <div class="momento-pill">
@@ -1386,10 +1542,15 @@ body:has(.sheet-overlay.open) .tabbar{display:none !important}
       <div id="cobertura-card" style="display:none"></div>
       <div id="plan-weeks"></div>
       <button class="btn btn-accent" id="btn-send-watch" onclick="sendToWatch()" style="margin-top:8px;margin-bottom:8px">Enviar a mi reloj</button>
-      <button class="btn btn-primary" onclick="actualizarPlan()">Actualizar plan</button>
+      <button class="btn btn-primary" id="btn-update-plan" onclick="actualizarPlan()">Actualizar mi plan</button>
       <div id="se-modal" style="display:none;margin-top:14px;padding:14px;border:1px solid var(--line);border-radius:14px">
         <b style="color:var(--text)">Programar una sesión extra</b>
-        <p style="font-size:13px;color:var(--muted);margin:6px 0 10px">El motor elige del catálogo la que más aporta a tu objetivo y cabe en tu tiempo.</p>
+        <p style="font-size:13px;color:var(--muted);margin:6px 0 10px" id="se-explica">El motor elige del catálogo la que más aporta a tu objetivo y cabe en tu tiempo.</p>
+        <div style="font-size:12px;color:var(--muted);margin-bottom:4px">¿Qué deporte?</div>
+        <div style="display:flex;gap:6px;margin-bottom:12px;flex-wrap:wrap">
+          <button class="btn se-dep-btn" data-dep="running" onclick="seSetDeporte('running')" style="border:1px solid var(--line)">Running</button>
+          <button class="btn se-dep-btn" data-dep="natacion" onclick="seSetDeporte('natacion')" style="border:1px solid var(--line)">Natación</button>
+        </div>
         <div style="font-size:12px;color:var(--muted);margin-bottom:4px">¿Qué día?</div>
         <div style="display:flex;gap:6px;margin-bottom:10px;flex-wrap:wrap">
           <button class="btn" id="se-dia-manana" onclick="seSetDia('manana')" style="border:1px solid var(--line)">Mañana</button>
@@ -1532,7 +1693,11 @@ body:has(.sheet-overlay.open) .tabbar{display:none !important}
       <p style="font-size:13px;color:var(--muted);margin-top:12px">Leyendo tu carga…</p>
     </div>
     <div id="fit-empty" style="display:none">
-      <div class="momento-pill"><div class="momento-note">Todavía no hay suficientes días para dibujar tu evolución. Con una semana de carreras registradas aparece aquí.</div></div>
+      <div class="empty-state">
+        <div class="es-ic"><svg viewBox="0 0 24 24" fill="none"><path d="M3 17l6-6 4 4 8-8M21 7v6h-6" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></svg></div>
+        <div class="es-t">Aún no hay evolución que mostrar</div>
+        <div class="es-d">Todavía no hay suficientes días para dibujar tu curva. Con una semana de carreras registradas aparece aquí.</div>
+      </div>
     </div>
     <div id="fit-results"></div>
     <div id="fit-zonas"></div>
@@ -1546,7 +1711,11 @@ body:has(.sheet-overlay.open) .tabbar{display:none !important}
       <p style="font-size:13px;color:var(--muted);margin-top:12px">Comparando con tus carreras…</p>
     </div>
     <div id="cmp-empty" style="display:none">
-      <div class="momento-pill"><div class="momento-note">Todavía no hay entrenos pasados para comparar. Cuando corras los primeros días de tu plan, acá verás cómo te fue.</div></div>
+      <div class="empty-state">
+        <div class="es-ic"><svg viewBox="0 0 24 24" fill="none"><rect x="3.5" y="4.5" width="17" height="16" rx="2" stroke="currentColor" stroke-width="2"/><path d="M3.5 9h17M8 2.5v4M16 2.5v4M8.5 14.5l2 2 4.5-4.5" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></svg></div>
+        <div class="es-t">Aún no hay nada que comparar</div>
+        <div class="es-d">Todavía no hay entrenos pasados para comparar. Cuando corras los primeros días de tu plan, acá verás cómo te fue.</div>
+      </div>
     </div>
     <div id="cmp-results"></div>
     <button class="btn btn-ghost" onclick="navTo('historial')" style="margin-bottom:10px">Ver todo mi historial</button>
@@ -1557,12 +1726,17 @@ body:has(.sheet-overlay.open) .tabbar{display:none !important}
   <div class="step" id="step-historial">
     <h2>Tu historial</h2>
     <p class="sub">Todo lo que has corrido, con lo que dice cada mes.</p>
+    <button class="btn btn-ghost" style="margin-bottom:14px" onclick="abrirCompartirLibre()">+ Compartir un entreno libre (fuerza, natación...)</button>
     <div id="hist-loading" style="text-align:center;padding:24px">
       <span class="spin"></span>
       <p style="font-size:13px;color:var(--muted);margin-top:12px">Reuniendo tus carreras…</p>
     </div>
     <div id="hist-empty" style="display:none">
-      <div class="momento-pill"><div class="momento-note">Todavía no hay carreras registradas. En cuanto corras, aparecerán acá.</div></div>
+      <div class="empty-state">
+        <div class="es-ic"><svg viewBox="0 0 24 24" fill="none"><path d="M4 19V5M4 19h16M8 15l3.5-4 3 2L20 7" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></svg></div>
+        <div class="es-t">Aún no hay carreras registradas</div>
+        <div class="es-d">En cuanto corras, tu historial completo va a ir apareciendo acá.</div>
+      </div>
     </div>
     <div id="hist-results"></div>
   </div>
@@ -1572,6 +1746,18 @@ body:has(.sheet-overlay.open) .tabbar{display:none !important}
       <button class="sheet-close" onclick="closeSheet()" aria-label="Cerrar detalle del entreno">×</button>
       <div class="sheet-handle"></div>
       <div id="sheet-content"></div>
+    </div>
+  </div>
+
+  <!-- Hoja de confirmación: reemplaza al confirm() nativo del navegador en
+       las decisiones que sí importan (regenerar, cambiar meta, cambiar modo).
+       Ver confirmSheet() en el script. -->
+  <div class="sheet-overlay" id="confirm-sheet" onclick="if(event.target===this)_confirmResolver&&_confirmResolver(false)">
+    <div class="sheet" style="max-width:400px;padding-top:8px">
+      <div class="sheet-handle"></div>
+      <div id="confirm-msg" style="font-size:15px;line-height:1.5;color:var(--text);margin:4px 4px 20px"></div>
+      <button class="btn btn-primary" id="confirm-btn-ok" style="margin-bottom:10px"></button>
+      <button class="btn btn-ghost" id="confirm-btn-cancel">Cancelar</button>
     </div>
   </div>
 
@@ -1598,6 +1784,7 @@ body:has(.sheet-overlay.open) .tabbar{display:none !important}
     <div class="seclbl first">Tu plan</div>
     <div class="setlist">
       <div class="setrow" role="button" tabindex="0" onclick="show('config')" onkeydown="if(event.key==='Enter'){show('config')}"><span class="rico"><svg viewBox="0 0 24 24" fill="none"><path d="M4 8h9M18 8h2M4 16h2M11 16h9" stroke="currentColor" stroke-width="2" stroke-linecap="round"/><circle cx="15.5" cy="8" r="2.3" stroke="currentColor" stroke-width="2"/><circle cx="8.5" cy="16" r="2.3" stroke="currentColor" stroke-width="2"/></svg></span><span class="rbody"><span class="rt">Configurar plan</span><span class="rd">Objetivo, días y minutos por sesión</span></span><span class="rchev"><svg width="18" height="18" viewBox="0 0 24 24" fill="none"><path d="M9 6l6 6-6 6" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></svg></span></div>
+      <div class="setrow" role="button" tabindex="0" id="row-regenerar" onclick="actualizarPlan()" onkeydown="if(event.key==='Enter'){actualizarPlan()}"><span class="rico"><svg viewBox="0 0 24 24" fill="none"><path d="M20.5 8a8.5 8.5 0 00-15.9-2.3M3.5 16a8.5 8.5 0 0015.9 2.3" stroke="currentColor" stroke-width="2" stroke-linecap="round"/><path d="M20.5 3v5h-5M3.5 21v-5h5" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></svg></span><span class="rbody"><span class="rt">Actualizar mi plan</span><span class="rd">Recalcula tus próximas sesiones con tu estado actual</span></span><span class="rchev"><svg width="18" height="18" viewBox="0 0 24 24" fill="none"><path d="M9 6l6 6-6 6" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></svg></span></div>
     </div>
     <div class="seclbl">Cómo entrenas</div>
     <div class="field" style="padding:0 2px 4px">
@@ -1611,23 +1798,47 @@ body:has(.sheet-overlay.open) .tabbar{display:none !important}
 
     <div class="seclbl">Conexiones</div>
     <div class="setlist">
-      <div class="setrow" role="button" tabindex="0" onclick="navTo('connections')" onkeydown="if(event.key==='Enter'){navTo('connections')}"><span class="rico"><svg viewBox="0 0 24 24" fill="none"><path d="M9 15l6-6M8.5 5.5l1-1a4.2 4.2 0 016 6l-1 1M15.5 18.5l-1 1a4.2 4.2 0 01-6-6l1-1" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"/></svg></span><span class="rbody"><span class="rt">Conexiones y avisos</span><span class="rd">Strava, Intervals.icu y recordatorios</span></span><span class="rchev"><svg width="18" height="18" viewBox="0 0 24 24" fill="none"><path d="M9 5l7 7-7 7" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></svg></span></div>
+      <div class="setrow" role="button" tabindex="0" onclick="navTo('connections')" onkeydown="if(event.key==='Enter'){navTo('connections')}"><span class="rico"><svg viewBox="0 0 24 24" fill="none"><path d="M10 14a4 4 0 004.9.6l3-3a4 4 0 00-5.7-5.7l-1.7 1.7M14 10a4 4 0 00-4.9-.6l-3 3a4 4 0 005.7 5.7l1.7-1.7" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></svg></span><span class="rbody"><span class="rt">Conexiones y avisos</span><span class="rd">Strava, Intervals.icu y recordatorios</span></span><span class="rchev"><svg width="18" height="18" viewBox="0 0 24 24" fill="none"><path d="M9 5l7 7-7 7" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></svg></span></div>
     </div>
     <div class="seclbl">Datos</div>
     <div class="setlist">
-      <div class="setrow" role="button" tabindex="0" id="row-zonas" onclick="rellenarZonas()" onkeydown="if(event.key==='Enter'){rellenarZonas()}"><span class="rico"><svg viewBox="0 0 24 24" fill="none"><path d="M4 19V5M4 19h16" stroke="currentColor" stroke-width="2" stroke-linecap="round"/><rect x="7" y="12" width="3" height="5" rx="1" stroke="currentColor" stroke-width="1.8"/><rect x="12" y="8" width="3" height="9" rx="1" stroke="currentColor" stroke-width="1.8"/><rect x="17" y="14" width="3" height="3" rx="1" stroke="currentColor" stroke-width="1.8"/></svg></span><span class="rbody"><span class="rt">Completar zonas de FC</span><span class="rd" id="rd-zonas">Rellena las zonas de tus carreras antiguas</span></span><span class="rchev"><svg width="18" height="18" viewBox="0 0 24 24" fill="none"><path d="M9 6l6 6-6 6" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></svg></span></div>
+      <div class="setrow" role="button" tabindex="0" id="row-zonas" onclick="rellenarZonas()" onkeydown="if(event.key==='Enter'){rellenarZonas()}"><span class="rico"><svg viewBox="0 0 24 24" fill="none"><path d="M4 19V5M4 19h16" stroke="currentColor" stroke-width="2" stroke-linecap="round"/><rect x="7" y="12" width="3" height="5" rx="1" stroke="currentColor" stroke-width="2"/><rect x="12" y="8" width="3" height="9" rx="1" stroke="currentColor" stroke-width="2"/><rect x="17" y="14" width="3" height="3" rx="1" stroke="currentColor" stroke-width="2"/></svg></span><span class="rbody"><span class="rt">Completar zonas de FC</span><span class="rd" id="rd-zonas">Rellena las zonas de tus carreras antiguas</span></span><span class="rchev"><svg width="18" height="18" viewBox="0 0 24 24" fill="none"><path d="M9 6l6 6-6 6" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></svg></span></div>
     </div>
     <div class="seclbl">Apariencia</div>    <div class="setlist">
-      <div class="setrow" role="button" tabindex="0" onclick="toggleTheme()" onkeydown="if(event.key==='Enter'){toggleTheme()}"><span class="rico"><svg viewBox="0 0 24 24" fill="none"><path d="M12 3a9 9 0 109 9c-5 0-9-4-9-9z" stroke="currentColor" stroke-width="2" stroke-linejoin="round"/></svg></span><span class="rbody"><span class="rt">Tema</span><span class="rd">Cambia entre modo claro y oscuro</span></span><span class="rchev"><svg width="18" height="18" viewBox="0 0 24 24" fill="none"><path d="M9 6l6 6-6 6" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></svg></span></div>
+      <div class="setrow" role="button" tabindex="0" onclick="toggleTheme()" onkeydown="if(event.key==='Enter'){toggleTheme()}"><span class="rico"><svg viewBox="0 0 24 24" fill="none"><path d="M21 12.79A9 9 0 1111.21 3 7 7 0 0021 12.79z" stroke="currentColor" stroke-width="2" stroke-linejoin="round"/></svg></span><span class="rbody"><span class="rt">Tema</span><span class="rd">Cambia entre modo claro y oscuro</span></span><span class="rchev"><svg width="18" height="18" viewBox="0 0 24 24" fill="none"><path d="M9 6l6 6-6 6" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></svg></span></div>
     </div>
     <div class="seclbl">Cuenta</div>
     <button class="btn btn-ghost" onclick="logout()">Cerrar sesión</button>
+    <button class="btn btn-ghost" style="color:var(--danger);margin-top:8px" onclick="abrirBorrarCuenta()">Eliminar cuenta</button>
   </div>
 
   <div id="msg-box"></div>
   <div class="foot">
     Threshold lee tus actividades de Strava para calcular tu carga, fatiga y forma.<br>
-    Tus datos son privados y puedes desconectarlos cuando quieras.
+    Tus datos son privados y puedes desconectarlos cuando quieras. Lee la
+    <a href="/privacidad.html" target="_blank" rel="noopener" style="color:inherit;text-decoration:underline">política de privacidad</a>
+    y los <a href="/terminos.html" target="_blank" rel="noopener" style="color:inherit;text-decoration:underline">términos de uso</a>.
+  </div>
+
+  <!-- Confirmación de borrado de cuenta: irreversible, así que se pide
+       escribir una palabra en vez de un solo tap para evitar un borrado
+       accidental. -->
+  <div class="mx-scrim" id="bc-scrim" onclick="cerrarBorrarCuenta()"></div>
+  <div class="mx-sheet" id="bc-sheet" role="dialog" aria-modal="true" aria-label="Eliminar cuenta">
+    <div class="mx-grab"></div>
+    <div class="mx-top"><div class="mx-t" style="color:var(--danger)">Eliminar cuenta</div></div>
+    <p style="font-size:13px;color:var(--muted);line-height:1.5;margin:10px 2px 4px">
+      Esto borra tu plan, tu historial, tus conexiones con Strava e Intervals.icu
+      y toda tu cuenta de Threshold. <b style="color:var(--text)">No se puede deshacer.</b>
+    </p>
+    <p style="font-size:13px;color:var(--muted);line-height:1.5;margin:0 2px 10px">
+      Escribe <b style="color:var(--text)">ELIMINAR</b> para confirmar.
+    </p>
+    <input id="bc-input" type="text" autocomplete="off" autocapitalize="off" spellcheck="false"
+      oninput="document.getElementById('bc-btn').disabled = this.value.trim() !== 'ELIMINAR'"
+      style="width:100%;box-sizing:border-box;padding:12px 14px;border-radius:10px;border:1px solid var(--line);background:var(--surface2);color:var(--text);font-family:inherit;font-size:14px;margin-bottom:12px">
+    <button id="bc-btn" class="btn" disabled style="width:100%;background:var(--danger);color:#fff" onclick="confirmarBorrarCuenta()">Eliminar mi cuenta para siempre</button>
+    <button class="btn btn-ghost" style="width:100%;margin-top:8px" onclick="cerrarBorrarCuenta()">Cancelar</button>
   </div>
 
   <!-- Hoja de explicación de métrica -->
@@ -1645,7 +1856,7 @@ body:has(.sheet-overlay.open) .tabbar{display:none !important}
     <button class="tab" data-tab="plan" onclick="navTo('plan')"><span class="ib"><svg viewBox="0 0 24 24" fill="none"><rect x="3.5" y="4.5" width="17" height="16" rx="2" stroke="currentColor" stroke-width="2"/><path d="M3.5 9h17M8 2.5v4M16 2.5v4" stroke="currentColor" stroke-width="2" stroke-linecap="round"/></svg></span><span class="tlbl">Plan</span></button>
     <button class="tab" data-tab="fitness" onclick="navTo('fitness')"><span class="ib"><svg viewBox="0 0 24 24" fill="none"><path d="M3 12h4l2.5-6 4 12L16 12h5" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></svg></span><span class="tlbl">Condición</span></button>
     <button class="tab" data-tab="compare" onclick="navTo('compare')"><span class="ib"><svg viewBox="0 0 24 24" fill="none"><path d="M4 19V5M4 19h16M8 15l3.5-4 3 2L20 7" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></svg></span><span class="tlbl">Progreso</span></button>
-    <button class="tab" data-tab="settings" onclick="navTo('settings')"><span class="ib"><svg viewBox="0 0 24 24" fill="none"><circle cx="12" cy="12" r="3" stroke="currentColor" stroke-width="2"/><path d="M19.4 15a1.65 1.65 0 00.33 1.82l.06.06a2 2 0 11-2.83 2.83l-.06-.06a1.65 1.65 0 00-1.82-.33 1.65 1.65 0 00-1 1.51V21a2 2 0 11-4 0v-.09A1.65 1.65 0 009 19.4a1.65 1.65 0 00-1.82.33l-.06.06a2 2 0 11-2.83-2.83l.06-.06A1.65 1.65 0 004.6 15a1.65 1.65 0 00-1.51-1H3a2 2 0 110-4h.09A1.65 1.65 0 004.6 9a1.65 1.65 0 00-.33-1.82l-.06-.06a2 2 0 112.83-2.83l.06.06A1.65 1.65 0 009 4.6a1.65 1.65 0 001-1.51V3a2 2 0 114 0v.09A1.65 1.65 0 0015 4.6a1.65 1.65 0 001.82-.33l.06-.06a2 2 0 112.83 2.83l-.06.06A1.65 1.65 0 0019.4 9a1.65 1.65 0 001.51 1H21a2 2 0 110 4h-.09a1.65 1.65 0 00-1.51 1z" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/></svg></span><span class="tlbl">Ajustes</span></button>
+    <button class="tab" data-tab="settings" onclick="navTo('settings')"><span class="ib"><svg viewBox="0 0 24 24" fill="none"><circle cx="12" cy="12" r="3" stroke="currentColor" stroke-width="2"/><path d="M19.4 15a1.65 1.65 0 00.33 1.82l.06.06a2 2 0 11-2.83 2.83l-.06-.06a1.65 1.65 0 00-1.82-.33 1.65 1.65 0 00-1 1.51V21a2 2 0 11-4 0v-.09A1.65 1.65 0 009 19.4a1.65 1.65 0 00-1.82.33l-.06.06a2 2 0 11-2.83-2.83l.06-.06A1.65 1.65 0 004.6 15a1.65 1.65 0 00-1.51-1H3a2 2 0 110-4h.09A1.65 1.65 0 004.6 9a1.65 1.65 0 00-.33-1.82l-.06-.06a2 2 0 112.83-2.83l.06.06A1.65 1.65 0 009 4.6a1.65 1.65 0 001-1.51V3a2 2 0 114 0v.09A1.65 1.65 0 0015 4.6a1.65 1.65 0 001.82-.33l.06-.06a2 2 0 112.83 2.83l-.06.06A1.65 1.65 0 0019.4 9a1.65 1.65 0 001.51 1H21a2 2 0 110 4h-.09a1.65 1.65 0 00-1.51 1z" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></svg></span><span class="tlbl">Ajustes</span></button>
   </nav>
 </div>
 
@@ -1680,6 +1891,14 @@ const CALLBACK = "https://us-central1-runthreshold.cloudfunctions.net/stravaCall
 
 const app = initializeApp(firebaseConfig);
 const auth = getAuth(app);
+
+// Registrar el service worker desde el arranque (no solo al activar
+// notificaciones): así el "app shell" queda cacheado y la PWA instalada abre
+// algo aunque no haya señal. Es la misma función/registro que ya usa el flujo
+// de push — registrar dos veces con la misma URL no crea un segundo worker.
+if('serviceWorker' in navigator){
+  navigator.serviceWorker.register('/firebase-messaging-sw.js').catch(function(){});
+}
 
 /**
  * PERSISTENCIA DE LA SESIÓN.
@@ -1867,6 +2086,35 @@ function msg(text,type){ document.getElementById('msg-box').innerHTML =
 function initials(name){ return (name||'U').split(' ').map(w=>w[0]).slice(0,2).join('').toUpperCase(); }
 
 /**
+ * Traduce el error de una llamada al backend a algo que un atleta pueda leer.
+ *
+ * Los mensajes que YA vienen en español desde nuestras propias funciones
+ * (un HttpsError escrito a mano, ej. "Conecta Strava primero") se muestran
+ * tal cual — son buenos, guían qué hacer. Los de infraestructura (internal,
+ * unavailable, deadline-exceeded, un fetch que falló) se traducían crudos:
+ * nadie entiende "internal" ni "Failed to fetch" ni una promesa rechazada
+ * sin mensaje. Esos se cambian por una frase corta y accionable.
+ */
+function mensajeError(e, generico){
+  const code = (e && e.code) || '';
+  const MAPA_COD = {
+    'functions/internal': 'Algo falló de nuestro lado. Intenta de nuevo en un momento.',
+    'functions/unavailable': 'No hay conexión con el servidor. Revisa tu internet e intenta de nuevo.',
+    'functions/deadline-exceeded': 'Se demoró demasiado. Intenta de nuevo.',
+    'functions/resource-exhausted': 'Demasiadas solicitudes seguidas. Espera un momento e intenta de nuevo.',
+    'functions/unauthenticated': 'Tu sesión expiró. Vuelve a iniciar sesión.',
+    'functions/permission-denied': 'No tienes permiso para hacer esto.',
+    'functions/cancelled': 'Se canceló. Intenta de nuevo.',
+  };
+  if(MAPA_COD[code]) return MAPA_COD[code];
+  const txt = String((e && e.message) || '').trim();
+  if(!txt || /fetch|network error|xhr|undefined is not|cannot read propert|\[object /i.test(txt)){
+    return generico || 'No se pudo completar. Intenta de nuevo.';
+  }
+  return txt;
+}
+
+/**
  * ¿Es un entorno donde los popups no funcionan bien?
  *
  * iOS bloquea popups de forma agresiva, y una PWA instalada no tiene barra de
@@ -1890,8 +2138,8 @@ function prefiereRedirect(){
  *   3. Volvimos a popup -> bloqueado otra vez. Y en la PWA instalada, sin barra
  *      de navegación, el atleta quedaba atrapado.
  *
- * La causa raíz de LOS DOS síntomas era el authDomain: Firebase usaba
- * `trainiqia.firebaseapp.com` mientras la app vive en `trainiqia.web.app`.
+ * La causa raíz de LOS DOS síntomas era el authDomain: Firebase usaba el
+ * dominio `*.firebaseapp.com` por defecto mientras la app vive en `*.web.app`.
  * Safari los trata como cross-site y particiona el sessionStorage.
  *
  * Con el authDomain apuntando al mismo dominio, ambos métodos funcionan. Usamos
@@ -1920,11 +2168,41 @@ window.doLogin = async () => {
     if(e.code === 'auth/popup-blocked'){
       try { await signInWithRedirect(auth, provider); return; } catch(_){}
     }
-    msg('No se pudo iniciar sesión: '+e.message,'err');
+    msg('No se pudo iniciar sesión: '+mensajeError(e),'err');
     btn.innerHTML = 'Continuar con Google';
   }
 };
 window.logout = async () => { await signOut(auth); msg('',''); };
+
+/**
+ * Eliminar cuenta: irreversible, así que se pide escribir "ELIMINAR" (el
+ * input habilita el botón solo con ese texto exacto, ver el oninput del
+ * markup) antes de llamar al backend, que borra Firestore + Auth de una vez.
+ */
+window.abrirBorrarCuenta = function(){
+  const input = document.getElementById('bc-input');
+  if(input) input.value = '';
+  const btn = document.getElementById('bc-btn');
+  if(btn) btn.disabled = true;
+  document.getElementById('bc-scrim').classList.add('show');
+  document.getElementById('bc-sheet').classList.add('show');
+};
+window.cerrarBorrarCuenta = function(){
+  document.getElementById('bc-scrim').classList.remove('show');
+  document.getElementById('bc-sheet').classList.remove('show');
+};
+window.confirmarBorrarCuenta = async function(){
+  const btn = document.getElementById('bc-btn');
+  await conCarga(btn, 'Eliminando…', async () => {
+    try{
+      await httpsCallable(functions, 'eliminarCuenta')();
+      window.cerrarBorrarCuenta();
+      await signOut(auth);
+    }catch(e){
+      msg('No se pudo eliminar la cuenta: '+mensajeError(e), 'err');
+    }
+  });
+};
 window.connectStrava = () => {
   const url = `https://www.strava.com/oauth/authorize?client_id=${STRAVA_CLIENT_ID}`
     + `&response_type=code&redirect_uri=${encodeURIComponent(CALLBACK)}`
@@ -2033,6 +2311,11 @@ async function pintarEstadoCache(){
     pintarNivel('sc-ctl','lv-ctl',nivelBase(st.ctl));
     pintarNivel('sc-atl','lv-atl',nivelFatiga(st.atl));
     pintarNivel('sc-tsb','lv-tsb',nivelRecup(st.tsb));
+    if(typeof st.tsb === 'number'){
+      const interp = interpretTSBCliente(st.tsb);
+      document.getElementById('v-cat').textContent = interp.categoria;
+      document.getElementById('v-note').textContent = interp.nota;
+    }
 
     const lec = document.getElementById('lectura-estado');
     if(lec){ lec.innerHTML = lecturaDelEstado(st.ctl, st.atl, st.tsb); lec.style.display='block'; }
@@ -2097,7 +2380,7 @@ window.loadState = async () => {
     if(res.data.ultima){
       const u = res.data.ultima;
       const box = document.getElementById('ultima-box');
-      box.innerHTML = `<b style="color:var(--text)">Tu última actividad</b><br>${u.nombre}${u.distanciaKm?` · ${u.distanciaKm} km`:''} · ${tiempoRelativo(u.fecha)}`;
+      box.innerHTML = `<b style="color:var(--text)">Tu última actividad</b><br>${ceEsc(u.nombre)}${u.distanciaKm?` · ${u.distanciaKm} km`:''} · ${tiempoRelativo(u.fecha)}`;
       box.style.display='block';
     }
     // Fase T: computeState ahora devuelve las sesiones de la ventana visible.
@@ -2124,12 +2407,14 @@ window.loadState = async () => {
     renderHistMini();
     renderHoySesion();
     renderResumenSemana();
+    renderMiEnfoque();
     renderTendencia();
     document.getElementById('state-loading').style.display='none';
     document.getElementById('state-result').style.display='block';
     // Refrescar estado de conexiones y pintar el checklist de onboarding
     try{ const r=await httpsCallable(functions,'estadoConexiones')(); connState={strava:!!r.data.strava,intervals:!!r.data.intervals}; }catch(e){}
     renderOnboarding();
+    renderInstallBanner();
   } catch(e){
     document.getElementById('state-loading').style.display='none';
     // Si se cayo la red a mitad y ya habia datos pintados, dejarlos: taparlos
@@ -2147,10 +2432,12 @@ window.loadState = async () => {
       try{ const r=await httpsCallable(functions,'estadoConexiones')(); connState={strava:!!r.data.strava,intervals:!!r.data.intervals}; }catch(_){}
       document.getElementById('state-result').style.display='block';
       renderOnboarding();
-      if(e.message) msg(e.message,'err');
-    } else { msg('Error calculando estado: '+e.message,'err');
+      renderInstallBanner();
+      if(e.message) msg(mensajeError(e),'err');
+    } else { msg('Error calculando estado: '+mensajeError(e),'err');
       document.getElementById('state-result').style.display='block';
-      renderOnboarding(); }
+      renderOnboarding();
+      renderInstallBanner(); }
   }
 };
 
@@ -2166,7 +2453,7 @@ window.loadConnections = async ()=>{
     renderConnections();
   }catch(e){
     // Si falla, mostramos el contenido igual con estado desconocido (no bloqueamos al usuario)
-    msg('No pude revisar tus conexiones: '+e.message,'err');
+    msg('No pude revisar tus conexiones: '+mensajeError(e),'err');
     renderConnections();
   }
   document.getElementById('conn-loading').style.display='none';
@@ -2335,6 +2622,86 @@ function estaInstalada(){
       || window.navigator.standalone === true;
 }
 
+/* ============================================================================
+ * BANNER "INSTALAR COMO APP"
+ *
+ * En Android/desktop Chrome capturamos el evento nativo beforeinstallprompt y
+ * ofrecemos un botón que dispara ese mismo diálogo del navegador. En iOS no
+ * existe ese evento (Safari no lo soporta), así que mostramos los 3 pasos
+ * manuales de "Compartir → Añadir a pantalla de inicio".
+ *
+ * Se puede cerrar; el cierre se recuerda 14 días en localStorage para no
+ * insistir en cada visita. Si el usuario instala la app, desaparece solo.
+ * ========================================================================== */
+
+let deferredInstallPrompt = null;
+const IB_DISMISS_KEY = 'tiq-install-dismissed';
+const IB_DISMISS_DIAS = 14;
+
+window.addEventListener('beforeinstallprompt', (e) => {
+  e.preventDefault();
+  deferredInstallPrompt = e;
+  renderInstallBanner();
+});
+window.addEventListener('appinstalled', () => {
+  deferredInstallPrompt = null;
+  const b = document.getElementById('install-banner');
+  if(b) b.style.display = 'none';
+});
+
+function ibFueCerradoRecientemente(){
+  try{
+    const t = +localStorage.getItem(IB_DISMISS_KEY);
+    if(!t) return false;
+    return (Date.now() - t) < IB_DISMISS_DIAS * 24 * 3600 * 1000;
+  }catch(e){ return false; }
+}
+
+window.cerrarInstallBanner = function(){
+  const b = document.getElementById('install-banner');
+  if(b) b.style.display = 'none';
+  try{ localStorage.setItem(IB_DISMISS_KEY, String(Date.now())); }catch(e){}
+};
+
+function renderInstallBanner(){
+  const b = document.getElementById('install-banner');
+  if(!b) return;
+  if(estaInstalada() || ibFueCerradoRecientemente()){ b.style.display = 'none'; return; }
+
+  const desc = document.getElementById('ib-desc');
+  const steps = document.getElementById('ib-steps');
+  const actions = document.getElementById('ib-actions');
+
+  if(esIOS()){
+    desc.textContent = 'Se abre como una app, más rápida y sin la barra de Safari. También la necesitas instalada para recibir recordatorios.';
+    steps.style.display = 'block';
+    steps.innerHTML = `
+      <li>Toca <b>Compartir</b> en la barra de Safari</li>
+      <li>Elige <b>Añadir a pantalla de inicio</b></li>
+      <li>Abre Threshold desde ese icono</li>`;
+    actions.innerHTML = '';
+    b.style.display = 'flex';
+  } else if(deferredInstallPrompt){
+    desc.textContent = 'Se abre como una app, más rápida y sin la barra del navegador.';
+    steps.style.display = 'none';
+    actions.innerHTML = '<button class="ib-btn" onclick="instalarPWA()">Instalar app</button>';
+    b.style.display = 'flex';
+  } else {
+    // Sin beforeinstallprompt disponible (navegador no soportado, ya
+    // descartado, etc.): no hay nada accionable que ofrecer todavía.
+    b.style.display = 'none';
+  }
+}
+
+window.instalarPWA = async function(){
+  if(!deferredInstallPrompt) return;
+  deferredInstallPrompt.prompt();
+  try{ await deferredInstallPrompt.userChoice; }catch(e){}
+  deferredInstallPrompt = null;
+  const b = document.getElementById('install-banner');
+  if(b) b.style.display = 'none';
+};
+
 function pintarNotif(estado, texto){
   const pill = document.getElementById('pill-notif');
   const tog  = document.getElementById('notif-toggle');
@@ -2377,7 +2744,7 @@ window.toggleNotificaciones = async ()=>{
       await setDoc(doc(dbf, 'users', currentUser.uid, 'connections', 'push'),
         { activo:false, actualizado:new Date().toISOString() }, { merge:true });
       pintarNotif('off', 'Recordatorios desactivados.');
-    }catch(e){ pintarNotif('on', 'No se pudieron desactivar: ' + e.message); }
+    }catch(e){ pintarNotif('on', 'No se pudieron desactivar: ' + mensajeError(e)); }
     return;
   }
   await activarNotificaciones();
@@ -2389,9 +2756,38 @@ async function initNotificaciones(){
     pintarNotif('off', 'Este navegador no admite recordatorios.');
     return;
   }
-  if(Notification.permission === 'granted') pintarNotif('on', 'Recibirás un aviso cada noche con el entreno del día siguiente.');
+  if(Notification.permission === 'granted'){
+    pintarNotif('on', 'Recibirás un aviso cada noche con el entreno del día siguiente.');
+    registrarForegroundMsg();
+  }
   else if(Notification.permission === 'denied') pintarNotif('bloqueado', 'Los bloqueaste en los ajustes del navegador. Habilítalos ahí para volver a recibirlos.');
   else pintarNotif('off');
+}
+
+/**
+ * Push con la app YA ABIERTA.
+ *
+ * El service worker (firebase-messaging-sw.js) solo recibe mensajes con la
+ * app cerrada o en segundo plano — es el comportamiento normal de Firebase
+ * Messaging. Con la pestaña abierta, un push llegaba y no pasaba NADA: ni
+ * toast, ni aviso, ni forma de enterarse de que el entreno se detectó o el
+ * umbral cambió salvo refrescando a mano. Este handler cubre ese hueco.
+ *
+ * Se registra una sola vez por carga de página (no por cada activación).
+ */
+let _fgMsgRegistrado = false;
+async function registrarForegroundMsg(){
+  if(_fgMsgRegistrado || !('Notification' in window) || Notification.permission !== 'granted') return;
+  _fgMsgRegistrado = true;
+  try{
+    const { getMessaging, onMessage } = await import('https://www.gstatic.com/firebasejs/10.12.0/firebase-messaging.js');
+    const messaging = getMessaging(app);
+    onMessage(messaging, function(payload){
+      const d = (payload && payload.data) || {};
+      if(!d.titulo && !d.cuerpo) return;
+      msg((d.titulo ? '<b>' + ceEsc(d.titulo) + '</b><br>' : '') + ceEsc(d.cuerpo || ''), 'ok');
+    });
+  }catch(e){ _fgMsgRegistrado = false; /* sin romper la app por esto */ }
 }
 
 window.activarNotificaciones = async ()=>{
@@ -2426,8 +2822,9 @@ window.activarNotificaciones = async ()=>{
     }, { merge: true });
 
     pintarNotif('on', 'Listo. El aviso llega cada noche a las 8 con el entreno del día siguiente.');
+    registrarForegroundMsg();
   }catch(e){
-    pintarNotif('off', 'No se pudieron activar: ' + e.message);
+    pintarNotif('off', 'No se pudieron activar: ' + mensajeError(e));
   }
 };
 
@@ -2448,7 +2845,7 @@ window.connectIntervals = async ()=>{
     renderConnections();
     msg('¡Intervals.icu conectado! Ya puedes enviar tus entrenos al reloj.','ok');
   }catch(e){
-    msg('No se pudo conectar: '+(e.message||'revisa tu API Key'),'err');
+    msg('No se pudo conectar: '+mensajeError(e, 'revisa tu API Key'),'err');
   }
   btn.innerHTML=orig; btn.disabled=false;
 };
@@ -2494,7 +2891,7 @@ window.enviarSesionAReloj = async (ev, fecha)=>{
     btn.classList.remove('load');
     msg(e.code === 'functions/failed-precondition'
       ? 'Falta un paso: conecta Intervals.icu o genera tu plan primero.'
-      : 'No se pudo enviar: '+e.message, 'err');
+      : 'No se pudo enviar: '+mensajeError(e), 'err');
   }
 };
 
@@ -2526,7 +2923,7 @@ window.sendToWatch = async ()=>{
     if(e.code==='functions/failed-precondition'){
       msg('Falta un paso: conecta Intervals.icu o genera tu plan primero.','err');
     } else {
-      msg('No se pudo enviar: '+e.message,'err');
+      msg('No se pudo enviar: '+mensajeError(e),'err');
     }
   }
   btn.innerHTML=orig; btn.disabled=false;
@@ -2585,7 +2982,7 @@ window.selModo = async (modo, el)=>{
   const msgs = {
     motor: 'Threshold volverá a crear y adaptar tu plan según tu estado. ¿Continuar?',
   };
-  if (!confirm(msgs[modo] || '¿Cambiar el modo?')) return;
+  if (!await confirmSheet(msgs[modo] || '¿Cambiar el modo?')) return;
 
   const previo = window.modoEntreno;
   pintarModo(modo);
@@ -2743,7 +3140,7 @@ function validate(){
   else if(cfg.tipo==='forma' && !cfg.meta){ msg='Elige qué quieres construir.'; }
   if(!msg){
     if(diasSel.size<2) msg='Elige al menos 2 días de entreno.';
-    else if(!cfg.longDay || !diasSel.has(cfg.longDay)) msg='Marca cuál es tu día de tirada larga.';
+    else if(!cfg.longDay || !diasSel.has(cfg.longDay)) msg='Marca cuál es tu día de carrera larga.';
     else {
       const min=parseFloat(document.getElementById('min-session').value);
       if(isNaN(min)||min<20||min>180) msg='Los minutos por sesión van de 20 a 180.';
@@ -2770,7 +3167,7 @@ window.saveConfig = async ()=>{
     try{ const gen = httpsCallable(functions,'generatePlan'); await gen(); }catch(ge){}
     setTimeout(()=>{ show('plan'); if(typeof loadPlan==='function') loadPlan(); }, 800);
   }catch(e){
-    msg('Error guardando: '+(e.message||e),'err');
+    msg('Error guardando: '+mensajeError(e),'err');
     btn.innerHTML='Guardar mi plan'; btn.disabled=false;
   }
 };
@@ -2900,7 +3297,7 @@ window.renderObjetivoCard = async function(){
       </div>`;
     }
 
-    card.innerHTML = `<div class="card" style="margin-bottom:12px">
+    card.innerHTML = `<div class="card" style="margin-bottom:12px;padding-bottom:18px;max-width:none">
       <div style="display:flex;justify-content:space-between;align-items:baseline;gap:12px">
         <div>
           <div style="font-size:11px;letter-spacing:.06em;text-transform:uppercase;color:var(--faint)">Tu objetivo</div>
@@ -2918,7 +3315,7 @@ window.renderObjetivoCard = async function(){
 
 /** Cambia la meta al tiempo realista y regenera el plan hacia ella. */
 window.ajustarMeta = async function(seg){
-  if(!confirm('Tu meta pasará a ' + fmtHMS(seg) + ' y el plan se recalculará hacia ella. ¿Continuar?')) return;
+  if(!await confirmSheet('Tu meta pasará a ' + fmtHMS(seg) + ' y el plan se recalculará hacia ella.', 'Ajustar mi meta')) return;
   try{
     await setDoc(doc(dbf, `users/${currentUser.uid}/planConfig/current`),
       { objetivo: { tiempoMetaSeg: Math.round(seg / 60) } }, { merge: true });
@@ -3104,7 +3501,49 @@ function graficaEntrenoSVG(bloques){
   </div>`;
 }
 const NOM_PASO = { calentamiento:'Calent.', rampa:'Rampa', trabajo:'Trabajo',
-                   recuperacion:'Recup.', enfriamiento:'Enfri.', test:'Test' };
+                   principal:'Trabajo', recuperacion:'Recup.', enfriamiento:'Enfri.', test:'Test' };
+
+/**
+ * Estructura como pasos numerados por fase (calentamiento/repetición/
+ * descansa/enfriamiento), cada uno con su ritmo objetivo — en vez de
+ * párrafos de prosa. Un bloque con reps>1 es UN paso numerado que agrupa
+ * sus sub-líneas (trabajo + recuperación), igual que se lee en la pista:
+ * "3 repeticiones de 500m" es una sola instrucción, no tres.
+ */
+const FASE_LBL = { calentamiento:'Calentamiento', rampa:'Calentamiento',
+  trabajo:'Trabajo', principal:'Trabajo', recuperacion:'Descansa',
+  enfriamiento:'Enfriamiento', test:'Test' };
+function pasosNumeradosHTML(bloques){
+  if(!bloques || !bloques.length) return '';
+  let n = 0;
+  const grupos = bloques.map(function(b){
+    const pasos = b.pasos || [];
+    if(!pasos.length) return '';
+    n++;
+    const primerTipo = pasos[0].tipo;
+    const cabecera = (b.reps && b.reps > 1) ? ('Repetición ×'+b.reps) : (FASE_LBL[primerTipo] || '');
+    const filas = pasos.map(function(p){
+      const min = p.paceMinSegKm, max = p.paceMaxSegKm;
+      let ritmo = '';
+      // El Adaptive Controller ya decidió si este paso se gobierna por pace o
+      // por FC (sesgo/confianza baja); respetar esa decisión en vez de
+      // mostrar siempre el pace, que sería contradecir al motor.
+      if(p.controlador === 'hr' && p.zonaHR) ritmo = p.zonaHR+' FC';
+      else if(min && max && min !== max) ritmo = paceLbl(max)+'–'+paceLbl(min)+'/km';
+      else if(min || max) ritmo = paceLbl(min || max)+'/km';
+      else if(p.zona) ritmo = 'Z'+p.zona;
+      const dur = p.durMin ? Math.round(p.durMin)+' min' : '';
+      const partes = [dur, ritmo ? ('a '+ritmo) : ''].filter(Boolean);
+      const txt = (NOM_PASO[p.tipo]||p.tipo) + (partes.length ? ': <b>'+partes.join(' ')+'</b>' : '');
+      return '<div class="ps-sub">'+txt+'</div>';
+    }).join('');
+    return '<div class="ps-grupo">'
+      + (cabecera ? '<div class="ps-cab">'+cabecera+'</div>' : '')
+      + '<div class="ps-fila"><span class="ps-n">'+n+'</span><div class="ps-cont">'+filas+'</div></div>'
+      + '</div>';
+  }).join('');
+  return '<div class="ps-wrap">'+grupos+'</div>';
+}
 
 
 /**
@@ -3145,82 +3584,172 @@ function reducirStream(arr, timeS, n){
   return out;
 }
 
-// Rectangulos de zona objetivo (fondo de la grafica ejecutada).
-// Usa los bloques prescritos escalados al mismo eje X. Sin bloques -> ''.
-function rectsObjetivo(bloques, W, H, pad, pMin, pMax){
-  if(!bloques || !bloques.length) return '';
-  const { pasos, total } = expandirBloques(bloques);
-  if(!pasos.length || total <= 0) return '';
-  const plotW = W - pad*2, plotH = H - pad*2;
-  const yP = p => pad + ((p - pMin)/(pMax - pMin || 1)) * plotH; // mismo eje que yPace
-  let out = '';
-  pasos.forEach(p=>{
-    const x0 = pad + (p.ini/total)*plotW;
-    const x1 = pad + ((p.ini+p.dur)/total)*plotW;
-    const w = Math.max(0, x1 - x0);
-    const pr = p.paceMax || p.pace, pl = p.paceMin || p.pace;
-    if(!pr || !pl) return;
-    const yTop = yP(pr), yBot = yP(pl);
-    const col = colorZona(p.zona);
-    const hh = Math.max(2, Math.abs(yBot - yTop));
-    out += '<rect x="'+x0.toFixed(1)+'" y="'+Math.min(yTop,yBot).toFixed(1)+'" width="'+w.toFixed(1)+'" height="'+hh.toFixed(1)+'" fill="'+col+'" opacity="0.22"/>';
+/**
+ * Ritmo por km, en barras con el rango objetivo detrás -- mismo lenguaje
+ * (y misma fuente de datos: splitsPorKm/objetivoParaTramo) que ya usa
+ * tablaParcialesHTML, solo que vertical: es el gráfico de "Laps" que pediste,
+ * no una línea continua contra el eje de km.
+ */
+window.ejPuntoRitmo = function(i){
+  const d = window._ejPtsRitmo;
+  const el = document.getElementById('ej-punto-ritmo');
+  if(!d || !el || !d.splits[i]) return;
+  const s = d.splits[i];
+  const lbl = s.parcial ? s.km.toFixed(2) : String(s.km);
+  const pace = fmtPaceSeg(Math.round(d.paces[i])) || '';
+  el.innerHTML = '<b>km ' + lbl + '</b>' + (pace ? ' · ' + pace : '');
+};
+function graficaRitmoBarrasSVG(velMs, timeS, bloques){
+  const splits = splitsPorKm(velMs, timeS);
+  if(splits.length < 2) return '';
+  const objetivos = splits.map(s => objetivoParaTramo(bloques, s.tIni, s.tFin));
+  const paces = splits.map(s => s.segS / s.distKm);
+
+  const todos = paces.concat(objetivos.filter(Boolean).reduce((a,o)=>a.concat([o.min,o.max]), []));
+  const pMin = Math.min.apply(null, todos), pMax = Math.max.apply(null, todos);
+
+  const W = 300, H = 128, padL = 6, padR = 6, padT = 8, padB = 20;
+  const plotH = H - padT - padB, plotW = W - padL - padR;
+  const n = splits.length, gap = 4;
+  const bw = Math.max(6, (plotW - gap*(n-1))/n);
+  const xBar = i => padL + i*(bw+gap);
+  const alto = pace => plotH > 0 ? Math.max(3, ((pMax-pace)/((pMax-pMin)||1))*plotH) : 3;
+  const yTop = pace => padT + plotH - alto(pace);
+
+  // Cuadrícula horizontal de referencia, sin etiqueta de valor -- el número
+  // exacto se lee tocando la barra (ejPuntoRitmo), no hacía falta repetirlo
+  // al lado y se cortaba contra el borde del recuadro.
+  const gridH = [pMin, (pMin+pMax)/2, pMax].map(p => {
+    const yy = yTop(p).toFixed(1);
+    return `<line x1="${padL}" y1="${yy}" x2="${W-padR}" y2="${yy}" stroke="var(--line)" stroke-width="0.6"/>`;
+  }).join('');
+
+  window._ejPtsRitmo = { splits, paces };
+  let barras = '', huboDentro = false, huboFuera = false, huboSinObjetivo = false;
+  splits.forEach((s, i) => {
+    const paceS = paces[i];
+    const obj = objetivos[i];
+    const bx = xBar(i).toFixed(1);
+    const hReal = alto(paceS), yReal = yTop(paceS);
+    let color = 'var(--accent)', banda = '';
+    if(obj){
+      const dentro = paceS >= obj.min && paceS <= obj.max;
+      color = dentro ? 'var(--good)' : 'var(--warn)';
+      if(dentro) huboDentro = true; else huboFuera = true;
+      // obj.max = más lento = barra más corta; obj.min = más rápido = más alta.
+      // La franja va EN PRIMER PLANO (después de la barra en el SVG, no
+      // detrás) -- si va detrás, la barra opaca la tapa por completo.
+      // Cuando el ritmo real está "fuera", la franja no coincide con la
+      // altura de la barra y queda flotando sola sobre --surface2: con un
+      // rgba(0,0,0,.28) + borde blanco fijos, esa zona (la más frecuente,
+      // "fuera") quedaba invisible en tema claro. --banda-obj/--banda-obj-b
+      // se definen por tema (oscurecen en claro, aclaran en oscuro), igual
+      // que tuvimos que hacer con --faint.
+      const hBanda = Math.max(3, alto(obj.min) - alto(obj.max));
+      banda = `<rect x="${bx}" y="${yTop(obj.min).toFixed(1)}" width="${bw.toFixed(1)}" height="${hBanda.toFixed(1)}" fill="var(--banda-obj)" stroke="var(--banda-obj-b)" stroke-width="1.5"/>`;
+    } else {
+      huboSinObjetivo = true;
+    }
+    barras += `<rect x="${bx}" y="${yReal.toFixed(1)}" width="${bw.toFixed(1)}" height="${hReal.toFixed(1)}" fill="${color}" rx="2" `
+      + `style="cursor:pointer" onmouseenter="ejPuntoRitmo(${i})" onclick="ejPuntoRitmo(${i})"/>`
+      + banda;
   });
-  return out;
-}
-function graficaEjecutadaSVG(bloques, st){
-  if(!st || !st.timeS || st.timeS.length < 10) return '';
 
-  const N = 60;                       // puntos a dibujar
-  const vel = reducirStream(st.velMs, st.timeS, N);
-  const hr  = reducirStream(st.hr, st.timeS, N);
-
-  // Ritmo (s/km) desde velocidad (m/s). Invertido: arriba = más rápido.
-  const paces = vel.map(v => (v && v > 0.5) ? 1000/v : null);
-  const validos = paces.filter(p => p !== null);
-  if(validos.length < 5) return '';
-
-  const pMin = Math.min(...validos), pMax = Math.max(...validos);
-  const hrValidos = hr.filter(x => x !== null && x > 0);
-  const hMin = hrValidos.length ? Math.min(...hrValidos) : 0;
-  const hMax = hrValidos.length ? Math.max(...hrValidos) : 1;
-
-  const W = 300, H = 88, pad = 4;
-  const x = i => pad + (i/(N-1)) * (W - pad*2);
-  // Ritmo invertido: pace bajo (rápido) -> y alto
-  const yPace = p => pad + ((p - pMin)/(pMax - pMin || 1)) * (H - pad*2);
-  const yHr   = v => pad + (1 - (v - hMin)/(hMax - hMin || 1)) * (H - pad*2);
-
-  const linea = (vals, fn) => {
-    let d = '', arrancado = false;
-    vals.forEach((v, i)=>{
-      if(v === null){ arrancado = false; return; }
-      d += (arrancado ? ' L' : ' M') + x(i).toFixed(1) + ',' + fn(v).toFixed(1);
-      arrancado = true;
-    });
-    return d.trim();
-  };
-
-  const dPace = linea(paces, yPace);
-  const dHr = hrValidos.length ? linea(hr, yHr) : '';
-
-  const fmtP = s => `${Math.floor(s/60)}:${String(Math.round(s%60)).padStart(2,'0')}`;
+  const ejeKm = splits.map((s, i) => {
+    const lbl = s.parcial ? s.km.toFixed(1) : String(s.km);
+    return `<text x="${(xBar(i)+bw/2).toFixed(1)}" y="${H-6}" font-size="9.5" fill="var(--muted)" text-anchor="middle" font-family="Space Mono,monospace">${lbl}</text>`;
+  }).join('');
 
   return `
     <div class="ej-chart-wrap">
       <div class="ej-legend">
-        <span><i style="background:var(--accent)"></i>Ritmo</span>
-        ${hrValidos.length?`<span><i style="background:#c0392b"></i>Frecuencia cardíaca</span>`:''}
+        ${huboSinObjetivo ? '<span><i style="background:var(--accent)"></i>Ritmo por km</span>' : ''}
+        ${huboDentro ? '<span><i style="background:var(--good)"></i>dentro del objetivo</span>' : ''}
+        ${huboFuera ? '<span><i style="background:var(--warn)"></i>fuera</span>' : ''}
       </div>
-      <svg class="ej-chart" viewBox="0 0 ${W} ${H}" preserveAspectRatio="none" aria-hidden="true">
-        ${rectsObjetivo(bloques, W, H, pad, pMin, pMax)}
-        ${dHr?`<path d="${dHr}" fill="none" stroke="#c0392b" stroke-width="1.5" stroke-opacity="0.55" stroke-linejoin="round"/>`:''}
-        <path d="${dPace}" fill="none" stroke="var(--accent)" stroke-width="2" stroke-linejoin="round" stroke-linecap="round"/>
+      <svg class="ej-chart" viewBox="0 0 ${W} ${H}" preserveAspectRatio="none" aria-hidden="true"
+           style="aspect-ratio:${W}/${H}"
+           onmouseleave="var p=document.getElementById('ej-punto-ritmo');if(p)p.textContent='';">
+        ${gridH}
+        ${barras}
+        ${ejeKm}
+      </svg>
+      <div class="ej-punto" id="ej-punto-ritmo"></div>
+    </div>`;
+}
+
+/** Frecuencia cardíaca ejecutada, contra el mismo eje de km que el resto. */
+window.ejPuntoFc = function(i){
+  const d = window._ejPtsFc;
+  const el = document.getElementById('ej-punto-fc');
+  if(!d || !el) return;
+  const km = (d.dist[i] != null) ? (d.dist[i]/1000).toFixed(2)+' km' : '';
+  const hr = (d.hr[i] != null) ? Math.round(d.hr[i])+' ppm' : '';
+  el.innerHTML = (km?'<b>'+km+'</b>':'') + (hr?' · '+hr:'');
+};
+function graficaFcSVG(st){
+  if(!st || !st.timeS || st.timeS.length < 10) return '';
+  const N = 60;
+  const hr = reducirStream(st.hr, st.timeS, N);
+  const hrValidos = hr.filter(x => x !== null && x > 0);
+  if(hrValidos.length < 5) return '';
+  const hMin = Math.min(...hrValidos), hMax = Math.max(...hrValidos);
+
+  const W = 300, H = 84, padL = 4, padR = 4, padT = 8, padB = 18;
+  const plotH = H - padT - padB;
+  const x = i => padL + (i/(N-1)) * (W - padL - padR);
+  const yHr = v => padT + (1 - (v - hMin)/(hMax - hMin || 1)) * plotH;
+
+  let dHr = '', arrancado = false;
+  hr.forEach((v, i)=>{
+    if(v === null){ arrancado = false; return; }
+    dHr += (arrancado ? ' L' : ' M') + x(i).toFixed(1) + ',' + yHr(v).toFixed(1);
+    arrancado = true;
+  });
+
+  const gridH = [hMin, (hMin+hMax)/2, hMax].map(v =>
+    `<line x1="${padL}" y1="${yHr(v).toFixed(1)}" x2="${W-padR}" y2="${yHr(v).toFixed(1)}" stroke="var(--line)" stroke-width="0.6"/>`
+  ).join('');
+
+  const dist = distAcumulada(st.velMs, st.timeS);
+  const distKmTotal = dist[dist.length-1] / 1000;
+  const totalT = st.timeS[st.timeS.length-1] - st.timeS[0];
+  const kmTicks = [];
+  if(distKmTotal >= 1.3 && totalT){
+    for(let km=1; km<Math.ceil(distKmTotal); km++){
+      const idx = dist.findIndex(dd => dd >= km*1000);
+      if(idx <= 0) continue;
+      const frac = (st.timeS[idx] - st.timeS[0]) / totalT;
+      kmTicks.push({ km, x: padL + frac*(W-padL-padR) });
+    }
+  }
+  const gridV = kmTicks.map(t => `<line x1="${t.x.toFixed(1)}" x2="${t.x.toFixed(1)}" y1="${padT}" y2="${H-padB}" stroke="rgba(255,255,255,.07)" stroke-width="1"/>`).join('');
+  const ejeKm = kmTicks.map(t => `<text x="${t.x.toFixed(1)}" y="${H-6}" font-size="9.5" fill="var(--muted)" text-anchor="middle" font-family="Space Mono,monospace">${t.km}k</text>`).join('');
+
+  const distRed = reducirStream(dist, st.timeS, N);
+  window._ejPtsFc = { hr, dist: distRed };
+  const puntos = hr.map((v, i) => {
+    if(v === null) return '';
+    return `<circle cx="${x(i).toFixed(1)}" cy="${yHr(v).toFixed(1)}" r="9" fill="transparent" style="cursor:pointer" onmouseenter="ejPuntoFc(${i})" onclick="ejPuntoFc(${i})"/>`;
+  }).join('');
+
+  return `
+    <div class="ej-chart-wrap">
+      <div class="ej-legend"><span><i style="background:#c0392b"></i>Frecuencia cardíaca</span></div>
+      <svg class="ej-chart" viewBox="0 0 ${W} ${H}" preserveAspectRatio="none" aria-hidden="true"
+           style="aspect-ratio:${W}/${H}"
+           onmouseleave="var p=document.getElementById('ej-punto-fc');if(p)p.textContent='';">
+        ${gridV}${gridH}
+        <path d="${dHr}" fill="none" stroke="#c0392b" stroke-width="1.8" stroke-linejoin="round" stroke-linecap="round"/>
+        ${ejeKm}
+        ${puntos}
       </svg>
       <div class="ej-axis">
-        <span>${fmtP(pMin)}/km</span>
-        ${hrValidos.length?`<span style="color:#c0392b">${Math.round(hMin)}–${Math.round(hMax)} ppm</span>`:'<span></span>'}
-        <span>${fmtP(pMax)}/km</span>
+        <span>${Math.round(hMin)} ppm</span>
+        <span>${distKmTotal.toFixed(1)} km</span>
+        <span>${Math.round(hMax)} ppm</span>
       </div>
+      <div class="ej-punto" id="ej-punto-fc"></div>
     </div>`;
 }
 
@@ -3293,13 +3822,23 @@ async function renderFranjaPlan(){
 
 /* ===== Compartir entreno ===== */
 const CE_FAM_ICON = {
-  facil:'<path d="M3 14c2.5 0 2.5-3 5-3s2.5 3 5 3 2.5-3 5-3 2.5 3 3 3" stroke="CURR" stroke-width="1.6" stroke-linecap="round" fill="none"/>',
-  largo:'<path d="M3 17h18M6 13h12M9 9h6" stroke="CURR" stroke-width="1.6" stroke-linecap="round"/>',
-  tempo:'<path d="M3 12h5l2-5 3 11 2-6h6" stroke="CURR" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" fill="none"/>',
-  intervalos:'<path d="M3 16l3-8 3 8 3-8 3 8 3-8 3 8" stroke="CURR" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" fill="none"/>',
-  cuestas:'<path d="M4 18L18 6M18 6h-6M18 6v6" stroke="CURR" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"/><path d="M4 18h3" stroke="CURR" stroke-width="1.6" stroke-linecap="round"/>',
-  test:'<circle cx="12" cy="12" r="8" stroke="CURR" stroke-width="1.6"/><circle cx="12" cy="12" r="3.5" stroke="CURR" stroke-width="1.6"/><circle cx="12" cy="12" r=".4" fill="CURR" stroke="CURR" stroke-width="1.6"/>',
-  carrera:'<path d="M6 21V4M6 4h11l-2.5 3.5L17 11H6" stroke="CURR" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"/>'
+  facil:'<path d="M3 14c2.5 0 2.5-3 5-3s2.5 3 5 3 2.5-3 5-3 2.5 3 3 3" stroke="CURR" stroke-width="2" stroke-linecap="round" fill="none"/>',
+  largo:'<path d="M3 17h18M6 13h12M9 9h6" stroke="CURR" stroke-width="2" stroke-linecap="round"/>',
+  tempo:'<path d="M3 12h5l2-5 3 11 2-6h6" stroke="CURR" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" fill="none"/>',
+  intervalos:'<path d="M3 16l3-8 3 8 3-8 3 8 3-8 3 8" stroke="CURR" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" fill="none"/>',
+  cuestas:'<path d="M4 18L18 6M18 6h-6M18 6v6" stroke="CURR" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/><path d="M4 18h3" stroke="CURR" stroke-width="2" stroke-linecap="round"/>',
+  test:'<circle cx="12" cy="12" r="8" stroke="CURR" stroke-width="2"/><circle cx="12" cy="12" r="3.5" stroke="CURR" stroke-width="2"/><circle cx="12" cy="12" r=".4" fill="CURR" stroke="CURR" stroke-width="2"/>',
+  carrera:'<path d="M6 21V4M6 4h11l-2.5 3.5L17 11H6" stroke="CURR" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/>',
+  // Fuera del plan: el motor no las prescribe, pero el atleta entrena más que
+  // solo carrera y merece un lugar bonito para compartirlo también. Mismo
+  // trazo (2) y las mismas figuras que CRUZ_ICO más abajo — antes cada
+  // dibujo vivía por su cuenta y ni el grosor coincidía entre las dos.
+  fuerza:'<path d="M4 9v6M20 9v6M7 7v10M17 7v10M7 12h10" stroke="CURR" stroke-width="2" stroke-linecap="round"/>',
+  natacion:'<path d="M2 7.5c1.5 1.3 3 1.3 4.5 0s3-1.3 4.5 0 3 1.3 4.5 0 3-1.3 4.5 0" stroke="CURR" stroke-width="2" stroke-linecap="round" fill="none"/><path d="M2 13c1.5 1.3 3 1.3 4.5 0s3-1.3 4.5 0 3 1.3 4.5 0 3-1.3 4.5 0" stroke="CURR" stroke-width="2" stroke-linecap="round" fill="none"/><path d="M2 18.5c1.5 1.3 3 1.3 4.5 0s3-1.3 4.5 0 3 1.3 4.5 0 3-1.3 4.5 0" stroke="CURR" stroke-width="2" stroke-linecap="round" fill="none"/>',
+  ciclismo:'<circle cx="6" cy="17" r="3.2" stroke="CURR" stroke-width="2"/><circle cx="18" cy="17" r="3.2" stroke="CURR" stroke-width="2"/><circle cx="12" cy="4.3" r="1.6" stroke="CURR" stroke-width="2"/><path d="M6 17L12 7.3L18 17M12 7.3L14 17M9.5 17H14.5" stroke="CURR" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" fill="none"/>',
+  // Caminata/movilidad/cardio/otro comparten esta: antes caían todas en el
+  // ícono de pesas de "Fuerza" sin ninguna relación con lo que hicieron.
+  cardio:'<path d="M3 12h4l2-5 3 10 2.5-6 2 3h4" stroke="CURR" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/>',
 };
 function ceFamKey(d){
   // deducir la familia desde el tipo/color si no viene explicita
@@ -3313,9 +3852,14 @@ function ceFamKey(d){
   if(t.includes('test')) return 'test';
   return 'facil';
 }
-const CE_FAM_COLOR = { facil:'#3ecf8e', largo:'#B8FF2E', tempo:'#e0a83a', intervalos:'#e05c4c', cuestas:'#c98bdb', test:'#B8FF2E' };
+const CE_FAM_COLOR = { facil:'#3ecf8e', largo:'#B8FF2E', tempo:'#e0a83a', intervalos:'#e05c4c', cuestas:'#c98bdb', test:'#B8FF2E',
+  fuerza:'#e05c4c', natacion:'#5271eb', ciclismo:'#3ecf8e', cardio:'#e0a83a' };
+/** Plantillas de carga libre: el motor no las prescribe, las llena el atleta a mano. */
+const CE_LIBRES = ['fuerza','natacion','ciclismo','cardio'];
+const CE_LIBRE_LBL = { fuerza:'Fuerza', natacion:'Natación', ciclismo:'Ciclismo', cardio:'Cardio' };
+const CE_LIBRE_DIST = { fuerza:'Series', natacion:'Distancia', ciclismo:'Distancia', cardio:'Distancia' };
 const CE_ACCENT = '#B8FF2E';
-let ceEstado = { plantilla:'a', foto:null, datos:null };
+let ceEstado = { plantilla:'a', foto:null, datos:null, ajuste:{ x:50, y:50, zoom:1 }, libreForm:{ duracion:'', distancia:'', nota:'' }, libreManual:true, contexto:'carrera' };
 // El arco volt estaba dibujado a mano como un trozo de arco que EMPIEZA en
 // y=45 mientras la pista empieza en y=48: los dos trazos no se solapaban y en
 // la tarjeta de compartir el logo salía partido. Ahora es el mismo arco
@@ -3323,7 +3867,7 @@ let ceEstado = { plantilla:'a', foto:null, datos:null };
 const CE_LOGO = '<svg width="46" height="46" viewBox="0 0 72 72" fill="none"><path d="M12 48A24 24 0 0 1 60 48" stroke="rgba(255,255,255,.20)" stroke-width="9" stroke-linecap="round"/><path d="M12 48A24 24 0 0 1 60 48" stroke="#B8FF2E" stroke-width="9" stroke-linecap="round" stroke-dasharray="75.4" stroke-dashoffset="21.1"/><circle cx="36" cy="48" r="5" fill="#B8FF2E"/></svg>';
 function ceEsc(t){ return String(t==null?'':t).replace(/[&<>"]/g, function(c){ return {'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]; }); }
 function ceFoto(){
-  if(ceEstado.foto) return '<img class="ce-photo" src="'+ceEstado.foto+'" alt=""/>';
+  if(ceEstado.foto) return '<img class="ce-photo" src="'+ceEstado.foto+'" alt="" draggable="false"/>';
   // Sin foto la historia salía casi toda negra. Un degradado de marca hace que
   // la imagen exportada se vea intencional aunque el atleta no suba foto.
   // Sin foto: MARCA DE AGUA con el icono gigante de la familia + glow del color.
@@ -3494,10 +4038,52 @@ function ceCardTest(d){
   +   '</div>'
   + '</div>';
 }
+/**
+ * Carga libre: fuerza, natación, ciclismo — todo lo que el atleta entrena
+ * que el motor no prescribe. Mismo logo y misma composición que ceCardDeportivo
+ * (icono de familia + stats), con una nota opcional en vez de ritmo, que aquí
+ * no aplica.
+ */
+function ceCardLibre(d){
+  const color = d.color || CE_ACCENT;
+  const fam = ceFamKey(d);
+  const ico = (CE_FAM_ICON[fam] || '').replace(/CURR/g, '#0B0C0E');
+  const grad = 'linear-gradient(160deg,'+color+'2e 0%,rgba(11,12,14,0) 38%,rgba(11,12,14,.72) 76%,rgba(11,12,14,.98) 100%)';
+  return ceFoto()
+  + '<div class="ce-scrim" style="background:'+grad+'"></div>'
+  + '<div style="position:absolute;top:64px;left:64px;right:64px;display:flex;justify-content:space-between;align-items:center">'
+  +   '<div class="ce-logo"><i>'+CE_LOGO+'</i><span>Threshold</span></div>'
+  +   '<div class="ce-date">'+ceEsc(d.fechaCorta)+'</div>'
+  + '</div>'
+  + '<div style="position:absolute;left:64px;right:64px;bottom:96px">'
+  +   '<div style="display:inline-flex;align-items:center;gap:12px;background:'+color+';color:#0B0C0E;padding:14px 28px;border-radius:999px;font-family:\'Space Mono\',monospace;font-size:26px;font-weight:700;letter-spacing:.05em;text-transform:uppercase;margin-bottom:40px"><svg viewBox="0 0 24 24" width="26" height="26" fill="none">'+ico+'</svg>'+ceEsc(d.tipo)+'</div>'
+  +   '<div style="display:flex;gap:16px'+(d.nota?';margin-bottom:32px':'')+'">'+ceStatGlass('Duración',d.duracion||'—')+ceStatGlass(d.distLabel||'Distancia',d.distancia||'—')+'</div>'
+  +   (d.nota ? '<div style="font-size:30px;line-height:1.42;color:rgba(255,255,255,.82);max-width:920px">'+ceEsc(d.nota)+'</div>' : '')
+  + '</div>';
+}
+/**
+ * Qué datos pinta la tarjeta: los de la sesión del plan (lo de siempre), o
+ * el formulario de carga libre cuando la plantilla es fuerza/natación/
+ * ciclismo — el motor no prescribe esas, las llena el atleta a mano.
+ */
+function ceDatosActuales(){
+  if(CE_LIBRES.indexOf(ceEstado.plantilla) === -1) return ceEstado.datos || {};
+  const L = ceEstado.libreForm || {};
+  return {
+    familia: ceEstado.plantilla,
+    tipo: CE_LIBRE_LBL[ceEstado.plantilla],
+    fechaCorta: fechaCorta(ceEstado.libreFecha || isoLocal()),
+    duracion: (L.duracion || '').trim(),
+    distancia: (L.distancia || '').trim(),
+    distLabel: CE_LIBRE_DIST[ceEstado.plantilla],
+    nota: (L.nota || '').trim(),
+    color: CE_FAM_COLOR[ceEstado.plantilla],
+  };
+}
 function ceRender(){
   const card = document.getElementById('ce-card');
   if(!card) return;
-  const d = ceEstado.datos || {};
+  const d = ceDatosActuales();
   card.innerHTML = ceEstado.plantilla==='editorial' ? ceCardEditorial(d)
     : ceEstado.plantilla==='deportivo' ? ceCardDeportivo(d)
     : ceEstado.plantilla==='minimal' ? ceCardMinimal(d)
@@ -3505,6 +4091,7 @@ function ceRender(){
     : ceEstado.plantilla==='carrera' ? ceCardCarrera(d)
     : ceEstado.plantilla==='hito' ? ceCardHito(d)
     : ceEstado.plantilla==='test' ? ceCardTest(d)
+    : CE_LIBRES.indexOf(ceEstado.plantilla) !== -1 ? ceCardLibre(d)
     : ceEstado.plantilla==='a' ? ceCardA(d) : ceCardB(d);
   const wrap = document.getElementById('ce-stagewrap');
   // Escalamos por ancho, pero también acotamos por la altura disponible para
@@ -3518,7 +4105,67 @@ function ceRender(){
   wrap.style.height = (1920*sc)+'px';
   wrap.style.width  = (1080*sc)+'px';
   wrap.style.margin = '0 auto';
+  ceEstado.escala = sc;   // para convertir arrastre en pantalla -> % de la foto
+  // Mover/ampliar solo tiene sentido con una foto propia: la marca de agua
+  // (sin foto) no se toca.
+  const conFoto = !!ceEstado.foto;
+  wrap.classList.toggle('ce-draggable', conFoto);
+  const zr = document.getElementById('ce-zoomrow');
+  if(zr) zr.classList.toggle('on', conFoto);
+  ceAplicarAjuste();
 }
+/** Aplica x/y/zoom de ceEstado.ajuste a la <img> real dentro de la tarjeta. */
+function ceAplicarAjuste(){
+  const img = document.querySelector('#ce-card img.ce-photo');
+  if(!img) return;
+  const a = ceEstado.ajuste;
+  img.style.objectPosition = a.x+'% '+a.y+'%';
+  img.style.transform = a.zoom > 1 ? 'scale('+a.zoom+')' : '';
+}
+window.ceSetZoom = function(v){
+  ceEstado.ajuste.zoom = Math.max(1, Math.min(2.5, parseFloat(v) || 1));
+  ceAplicarAjuste();
+};
+/**
+ * Arrastrar para mover el encuadre (pan). Un solo listener en el contenedor
+ * —la tarjeta se re-crea entera en cada ceRender(), así que engancharlo ahí
+ * adentro se perdería—. Solo actúa si hay foto propia (conFoto en ceRender).
+ */
+(function(){
+  const wrap = document.getElementById('ce-stagewrap');
+  if(!wrap) return;
+  let arrastrando = false, x0 = 0, y0 = 0, ax0 = 50, ay0 = 50;
+  wrap.addEventListener('pointerdown', function(ev){
+    if(!wrap.classList.contains('ce-draggable')) return;
+    arrastrando = true;
+    x0 = ev.clientX; y0 = ev.clientY;
+    ax0 = ceEstado.ajuste.x; ay0 = ceEstado.ajuste.y;
+    wrap.classList.add('ce-dragging');
+    wrap.setPointerCapture(ev.pointerId);
+    const hint = document.getElementById('ce-draghint');
+    if(hint) hint.classList.remove('on');
+  });
+  wrap.addEventListener('pointermove', function(ev){
+    if(!arrastrando) return;
+    const sc = ceEstado.escala || 1;
+    // Delta en pantalla -> delta en % de la tarjeta (1080x1920 a escala sc).
+    // El dedo "empuja" la foto: arrastrar a la derecha revela su lado
+    // izquierdo, así que el % de encuadre se mueve en sentido contrario.
+    const dxPct = ((ev.clientX - x0) / (1080 * sc)) * 100;
+    const dyPct = ((ev.clientY - y0) / (1920 * sc)) * 100;
+    ceEstado.ajuste.x = Math.max(0, Math.min(100, ax0 - dxPct));
+    ceEstado.ajuste.y = Math.max(0, Math.min(100, ay0 - dyPct));
+    ceAplicarAjuste();
+  });
+  const soltar = function(ev){
+    if(!arrastrando) return;
+    arrastrando = false;
+    wrap.classList.remove('ce-dragging');
+    try{ wrap.releasePointerCapture(ev.pointerId); }catch(e){}
+  };
+  wrap.addEventListener('pointerup', soltar);
+  wrap.addEventListener('pointercancel', soltar);
+})();
 window.addEventListener('resize', function(){
   if(document.getElementById('ce-overlay').classList.contains('open')) ceRender();
 });
@@ -3540,6 +4187,10 @@ window.abrirCompartir = function(datos){
   const norm = function(s){ return String(s||'').trim().toLowerCase(); };
   if(norm(datos.titulo) === norm(datos.tipo)) datos.titulo = '';
   ceEstado.datos = datos; ceEstado.foto = null; ceEstado.plantilla = ceSugerida(datos);
+  ceEstado.ajuste = { x:50, y:50, zoom:1 };
+  ceEstado.libreForm = { duracion:'', distancia:'', nota:'' };
+  ceEstado.libreManual = true;
+  ceEstado.contexto = 'carrera';
   // En iOS/Safari no hay descarga directa: se abre la hoja nativa para
   // "Guardar en Fotos". Ajustamos la etiqueta para que no confunda.
   try{
@@ -3554,9 +4205,33 @@ window.abrirCompartir = function(datos){
   document.querySelectorAll('.ce-tab').forEach(function(t){ t.classList.toggle('on', t.dataset.plantilla===ceEstado.plantilla); });
   var _nw = document.getElementById('ce-namewrap');
   if(_nw) _nw.style.display = (ceEstado.plantilla==='carrera') ? 'block' : 'none';
+  ceToggleLibreForm();
+  ceAplicarContexto();
   document.getElementById('ce-overlay').classList.add('open');
   ceRender();
 };
+/**
+ * Filtra qué grupos de plantillas se ven en el selector según qué se está
+ * compartiendo: un entreno de running del plan (carrera/hito/test/editorial/
+ * deportivo/minimal/data) no debe mostrar las plantillas de fuerza/natación/
+ * ciclismo/cardio, y viceversa. Si la actividad cruzada llegó con datos
+ * reales (compartirCruzado) ya sabemos el deporte, así que solo se ve esa
+ * pestaña; si es carga manual (abrirCompartirLibre) el atleta aún no ha
+ * elegido deporte, así que se ven las cuatro para que escoja.
+ */
+function ceAplicarContexto(){
+  const grpPlan = document.getElementById('ce-grp-plan');
+  const grpCruzado = document.getElementById('ce-grp-cruzado');
+  const ctx = ceEstado.contexto;
+  if(grpPlan) grpPlan.style.display = (ctx==='carrera') ? '' : 'none';
+  if(grpCruzado) grpCruzado.style.display = (ctx==='carrera') ? 'none' : '';
+  if(grpCruzado){
+    grpCruzado.querySelectorAll('.ce-tab').forEach(function(t){
+      const soloUna = ctx==='cruzado';
+      t.classList.toggle('hide', soloUna && t.dataset.plantilla !== ceEstado.plantilla);
+    });
+  }
+}
 window.ceSetNombre = function(v){
   if(!ceEstado.datos) return;
   ceEstado.datos.titulo = v;
@@ -3568,7 +4243,90 @@ window.cePlantilla = function(p){
   var nw = document.getElementById('ce-namewrap');
   if(nw) nw.style.display = (p==='carrera') ? 'block' : 'none';
   document.querySelectorAll('.ce-tab').forEach(function(t){ t.classList.toggle('on', t.dataset.plantilla===p); });
+  ceToggleLibreForm();
   ceRender();
+};
+/**
+ * Muestra el formulario de carga libre (duración/distancia/nota) SOLO
+ * cuando de verdad hay que escribir algo a mano — es decir, cuando se abrió
+ * desde "+ Compartir un entreno libre" sin ninguna actividad real detrás.
+ * Si la plantilla libre llegó con datos reales (compartirCruzado, desde
+ * Strava/Intervals), la tarjeta ya tiene todo: mostrar el formulario ahí
+ * sugería que hacía falta llenar algo que en realidad ya estaba completo.
+ */
+function ceToggleLibreForm(){
+  const f = document.getElementById('ce-libre-form');
+  if(!f) return;
+  const esLibre = CE_LIBRES.indexOf(ceEstado.plantilla) !== -1 && ceEstado.libreManual !== false;
+  f.style.display = esLibre ? 'flex' : 'none';
+  if(esLibre){
+    const L = ceEstado.libreForm || (ceEstado.libreForm = { duracion:'', distancia:'', nota:'' });
+    const lbl = document.getElementById('ce-libre-dist-lbl');
+    if(lbl) lbl.textContent = CE_LIBRE_DIST[ceEstado.plantilla];
+    const iD = document.getElementById('ce-libre-duracion'); if(iD) iD.value = L.duracion;
+    const iX = document.getElementById('ce-libre-distancia'); if(iX) iX.value = L.distancia;
+    const iN = document.getElementById('ce-libre-nota'); if(iN) iN.value = L.nota;
+  }
+}
+window.ceSetLibre = function(campo, v){
+  if(!ceEstado.libreForm) ceEstado.libreForm = { duracion:'', distancia:'', nota:'' };
+  ceEstado.libreForm[campo] = v;
+  ceRender();
+};
+/**
+ * Abre el overlay de compartir en modo carga libre, con la plantilla, la
+ * fecha y el formulario ya resueltos. Único camino de entrada para las dos
+ * vías: el atleta la llena a mano (abrirCompartirLibre, `manual=true`) o
+ * llega ya rellena con datos reales de una actividad sincronizada
+ * (compartirCruzado, `manual=false`) — ahí no hay nada que escribir, así
+ * que el formulario ni se muestra (ver ceToggleLibreForm).
+ */
+function ceAbrirLibre(fam, fecha, form, manual){
+  ceEstado.datos = null; ceEstado.foto = null; ceEstado.plantilla = fam;
+  ceEstado.ajuste = { x:50, y:50, zoom:1 };
+  ceEstado.libreFecha = fecha || isoLocal();
+  ceEstado.libreForm = form || { duracion:'', distancia:'', nota:'' };
+  ceEstado.libreManual = manual !== false;
+  ceEstado.contexto = ceEstado.libreManual ? 'manual' : 'cruzado';
+  try{
+    const btn = document.getElementById('ce-download');
+    const f = new File([new Blob()], 'x.png', { type:'image/png' });
+    const puedeCompartir = !!(navigator.canShare && navigator.canShare({ files:[f] }));
+    ceEstado.compartir = puedeCompartir;
+    if(btn){ btn.dataset.label = puedeCompartir ? 'Guardar imagen' : 'Descargar imagen'; btn.textContent = btn.dataset.label; }
+  }catch(e){}
+  document.querySelectorAll('.ce-tab').forEach(function(t){ t.classList.toggle('on', t.dataset.plantilla===fam); });
+  const nw = document.getElementById('ce-namewrap'); if(nw) nw.style.display = 'none';
+  ceToggleLibreForm();
+  ceAplicarContexto();
+  document.getElementById('ce-overlay').classList.add('open');
+  ceRender();
+}
+window.abrirCompartirLibre = function(){
+  ceAbrirLibre('fuerza', isoLocal(), { duracion:'', distancia:'', nota:'' }, true);
+};
+/**
+ * Tipo de entreno cruzado (fuerza/bici/natación) -> plantilla de compartir.
+ * "bici" en el resto de la app es "ciclismo" en las plantillas.
+ */
+const CRUZ_A_CE = { fuerza:'fuerza', natacion:'natacion', bici:'ciclismo',
+  caminata:'cardio', movilidad:'cardio', cardio:'cardio', otro:'cardio' };
+/**
+ * Comparte una actividad cruzada con sus datos reales (duración, distancia
+ * si la hay, FC media) — llega de Strava/Intervals, no hay nada que rellenar
+ * a mano. Si el tipo no tiene distancia (fuerza, la mayoría de las veces),
+ * la FC media queda en la nota en vez de forzarla en la celda de distancia.
+ */
+window.compartirCruzado = function(it){
+  const fam = CRUZ_A_CE[it.tipo] || 'fuerza';
+  const ej = it.ej || it;
+  const distKm = ej.distanciaM ? ej.distanciaM / 1000 : null;
+  const distancia = distKm ? distKm.toFixed(distKm < 10 ? 2 : 1).replace('.', ',') + ' km' : '';
+  const nota = ej.fcMedia ? 'FC media ' + ej.fcMedia + ' ppm' : '';
+  ceAbrirLibre(fam, it.fecha, {
+    duracion: Math.round((ej.movingTimeS || 0) / 60) + ' min',
+    distancia, nota,
+  }, false);
 };
 window.ceSetFoto = function(file){
   if(!file) return;
@@ -3591,7 +4349,12 @@ window.ceSetFoto = function(file){
       }catch(err){
         ceEstado.foto = e.target.result;   // si algo falla, la original
       }
+      ceEstado.ajuste = { x:50, y:50, zoom:1 };   // foto nueva: encuadre centrado de nuevo
+      const zoomIn = document.getElementById('ce-zoom');
+      if(zoomIn) zoomIn.value = 1;
       ceRender();
+      const hint = document.getElementById('ce-draghint');
+      if(hint){ hint.classList.add('on'); setTimeout(function(){ hint.classList.remove('on'); }, 2200); }
     };
     img.onerror = function(){ ceEstado.foto = e.target.result; ceRender(); };
     img.src = e.target.result;
@@ -3630,10 +4393,15 @@ async function ceComponer(card, img){
     const dh = ri.height * k;
 
     // object-fit: cover a mano — recortar el sobrante del lado más largo.
+    // El zoom ya viene incluido: la <img> tiene su propio transform:scale(),
+    // y getBoundingClientRect() (ri, arriba) ya devuelve el tamaño ampliado.
+    // Lo único que falta replicar aquí es el encuadre (object-position) que
+    // el atleta eligió arrastrando la foto — mismo cálculo que hace el CSS.
     const escala = Math.max(dw / img.naturalWidth, dh / img.naturalHeight);
     const sw = dw / escala, sh = dh / escala;
-    const sx = (img.naturalWidth  - sw) / 2;
-    const sy = (img.naturalHeight - sh) / 2;
+    const ajuste = ceEstado.ajuste || { x:50, y:50 };
+    const sx = (img.naturalWidth  - sw) * (ajuste.x / 100);
+    const sy = (img.naturalHeight - sh) * (ajuste.y / 100);
     ctx.drawImage(img, sx, sy, sw, sh, dx, dy, dw, dh);
   }
 
@@ -3756,8 +4524,18 @@ document.addEventListener('click', function(ev){
   window.compartirSesion(b.dataset.fecha);
 });
 
-window.compartirSesion = function(fecha){
-  const s = (window._sesiones||[]).find(function(x){ return x.fecha===fecha; });
+window.compartirSesion = async function(fecha){
+  let s = (window._sesiones||[]).find(function(x){ return x.fecha===fecha; });
+  // window._sesiones solo cachea la ventana visible del plan (actual/futura).
+  // Las carreras de "Progreso > últimos 30 días" caen fuera de esa ventana
+  // casi siempre, así que sin este fallback el botón quedaba muerto: la
+  // búsqueda fallaba en silencio y no pasaba nada (mismo caso que openSesion).
+  if(!s && currentUser){
+    try{
+      const snap = await getDoc(doc(dbf, `users/${currentUser.uid}/sessions/${fecha}`));
+      if(snap.exists()) s = snap.data();
+    }catch(e){ /* cae al mensaje de abajo */ }
+  }
   // La ejecución puede venir en `ejecucion` o dentro del análisis, según
   // quién marcó la sesión. Salir en silencio dejaba el botón muerto.
   const eje = s && (s.ejecucion || (s.analisis && s.analisis.ejecucion));
@@ -3819,7 +4597,7 @@ window.openSesion = async (fecha)=>{
 
   // --- Cabecera + prescripción ---
   let html = `
-    <div class="sh-fam"><span class="fam fam-${d.familia}"></span>${(FAM_LABEL[d.familia]||d.familia).toUpperCase()}</div>
+    <div class="sh-fam">${famIconoHTML(d.familia,'fic-sm')}${(FAM_LABEL[d.familia]||d.familia).toUpperCase()}</div>
     <div class="sh-title">${limpiaTitulo(d.titulo)}</div>
     ${meta.icono ? `<div class="sh-estado" style="color:${meta.color}">${meta.icono} ${meta.lbl}</div>` : ''}
     ${s.explicacion ? `<div class="sh-porque">${s.explicacion}</div>` : ''}
@@ -3834,7 +4612,9 @@ window.openSesion = async (fecha)=>{
 
     ${zonasRitmoHTML(d.zona)}
 
-    ${['calentamiento','ejecucion','enfriamiento'].map(function(k){
+    ${pasosNumeradosHTML(d.bloques) || ['calentamiento','ejecucion','enfriamiento'].map(function(k){
+      // Sin bloques estructurados (p. ej. cuestas: nunca se prescriben por
+      // pace, ver trainiq-physiology) se cae a la prosa de siempre.
       const txt = d.estructura && d.estructura[k];
       if(!txt) return '';
       const LBL = { calentamiento:'Calentamiento', ejecucion:'Ejecución', enfriamiento:'Enfriamiento' };
@@ -3921,21 +4701,261 @@ window.openSesion = async (fecha)=>{
 async function cargarGraficaEjecutada(stravaId, bloques){
   const box = document.getElementById('graf-ejecutado');
   if(!box) return;
-  box.innerHTML = '<div class="graf-loading">Cargando tu ejecución…</div>';
+  box.innerHTML = '<div class="graf-skel"></div>';
   try{
     const ref = doc(dbf, `users/${currentUser.uid}/streams/${stravaId}`);
     const snap = await getDoc(ref);
     if(!snap.exists()){ box.innerHTML=''; return; }
-    box.innerHTML = graficaEjecutadaSVG(bloques, snap.data());
+    const st = snap.data();
+    box.innerHTML = graficaRitmoBarrasSVG(st.velMs, st.timeS, bloques)
+      + graficaFcSVG(st)
+      + graficaDesnivelSVG(st)
+      + tablaParcialesHTML(st.velMs, st.timeS);
   }catch(e){
     box.innerHTML = '';
   }
+}
+
+/** Distancia acumulada (m) integrando velocidad × Δtiempo. Mismo largo que el stream. */
+function distAcumulada(velMs, timeS){
+  const out = [0];
+  for(let i=1;i<velMs.length;i++){
+    const dt = Math.max(0, (timeS[i]||0) - (timeS[i-1]||0));
+    const v = Math.max(0, velMs[i]||0);
+    out.push(out[i-1] + v*dt);
+  }
+  return out;
+}
+
+/**
+ * Perfil de desnivel, mismo lenguaje visual que la gráfica de ritmo/FC.
+ * Requiere altM (solo lo traen las sesiones ejecutadas desde que se agregó
+ * el stream de altitud — las ejecuciones viejas no lo tienen y esto no
+ * dibuja nada, sin romper nada).
+ */
+/** Lectura al tocar/pasar por un punto del perfil de desnivel. */
+window.ejPuntoAlt = function(i){
+  const d = window._ejPtsAlt;
+  const el = document.getElementById('ej-punto-alt');
+  if(!d || !el) return;
+  const km = (d.dist[i] != null) ? (d.dist[i]/1000).toFixed(2)+' km' : '';
+  const alt = (d.alt[i] != null) ? Math.round(d.alt[i])+' m' : '';
+  el.innerHTML = (km?'<b>'+km+'</b>':'') + (alt?' · '+alt:'');
+};
+function graficaDesnivelSVG(st){
+  if(!st || !st.altM || st.altM.length < 10 || !st.timeS || !st.velMs) return '';
+  const N = 60;
+  const alt = reducirStream(st.altM, st.timeS, N);
+  const validos = alt.filter(a => a !== null);
+  if(validos.length < 5) return '';
+
+  const dist = distAcumulada(st.velMs, st.timeS);
+  const distKmTotal = dist[dist.length-1] / 1000;
+  if(!distKmTotal || distKmTotal < 0.3) return '';
+
+  const aMin = Math.min(...validos), aMax = Math.max(...validos);
+  const W = 300, H = 84, padX = 4, padT = 6, padB = 18;
+  const plotH = H - padT - padB;
+  const x = i => padX + (i/(N-1)) * (W - padX*2);
+  const y = a => padT + (1 - (a - aMin)/((aMax-aMin) || 1)) * plotH;
+
+  let dLine = '', started = false, firstX = null, lastX = null;
+  alt.forEach(function(a, i){
+    if(a === null){ started = false; return; }
+    const px = x(i), py = y(a);
+    if(firstX === null) firstX = px;
+    lastX = px;
+    dLine += (started ? ' L' : ' M') + px.toFixed(1) + ',' + py.toFixed(1);
+    started = true;
+  });
+  if(firstX === null) return '';
+  const dArea = 'M'+firstX.toFixed(1)+','+(H-padB).toFixed(1) + dLine + ' L'+lastX.toFixed(1)+','+(H-padB).toFixed(1)+' Z';
+
+  // Cuadrícula horizontal (mín/medio/máx), mismo criterio que ritmo+FC.
+  const gridH = [aMin, (aMin+aMax)/2, aMax].map(function(a){
+    return '<line x1="'+padX+'" y1="'+y(a).toFixed(1)+'" x2="'+(W-padX)+'" y2="'+y(a).toFixed(1)+'" stroke="var(--line)" stroke-width="0.6"/>';
+  }).join('');
+
+  // Rejilla vertical por km entero: interpolar en qué fracción del tiempo total se cruzó cada km.
+  const totalT = st.timeS[st.timeS.length-1] - st.timeS[0];
+  const kmTicks = [];
+  for(let km=1; km<Math.ceil(distKmTotal); km++){
+    const idx = dist.findIndex(function(dd){ return dd >= km*1000; });
+    if(idx <= 0 || !totalT) continue;
+    const frac = (st.timeS[idx] - st.timeS[0]) / totalT;
+    kmTicks.push({ km, x: padX + frac*(W - padX*2) });
+  }
+  const gridV = kmTicks.map(function(t){ return '<line x1="'+t.x.toFixed(1)+'" x2="'+t.x.toFixed(1)+'" y1="'+padT+'" y2="'+(H-padB)+'" stroke="rgba(255,255,255,.07)" stroke-width="1"/>'; }).join('');
+  const ejeKm = kmTicks.map(function(t){ return '<text x="'+t.x.toFixed(1)+'" y="'+(H-6)+'" font-size="9.5" fill="var(--muted)" text-anchor="middle" font-family="Space Mono,monospace">'+t.km+'k</text>'; }).join('');
+
+  // Puntos tocables, mismo patrón que ritmo+FC.
+  const distRed = reducirStream(dist, st.timeS, N);
+  window._ejPtsAlt = { alt, dist: distRed };
+  const puntos = alt.map(function(a, i){
+    if(a === null) return '';
+    return '<circle cx="'+x(i).toFixed(1)+'" cy="'+y(a).toFixed(1)+'" r="9" fill="transparent" style="cursor:pointer" onmouseenter="ejPuntoAlt('+i+')" onclick="ejPuntoAlt('+i+')"/>';
+  }).join('');
+
+  return `
+    <div class="ej-chart-wrap">
+      <div class="ej-legend"><span><i style="background:#5b8def"></i>Desnivel</span></div>
+      <svg class="ej-chart" viewBox="0 0 ${W} ${H}" preserveAspectRatio="none" aria-hidden="true"
+           style="aspect-ratio:${W}/${H}"
+           onmouseleave="var p=document.getElementById('ej-punto-alt');if(p)p.textContent='';">
+        ${gridV}${gridH}
+        <path d="${dArea}" fill="#5b8def" fill-opacity="0.2" stroke="none"/>
+        <path d="${dLine}" fill="none" stroke="#5b8def" stroke-width="1.6" stroke-linejoin="round"/>
+        ${ejeKm}
+        ${puntos}
+      </svg>
+      <div class="ej-axis">
+        <span>${Math.round(aMin)} m</span>
+        <span>${distKmTotal.toFixed(1)} km</span>
+        <span>${Math.round(aMax)} m</span>
+      </div>
+      <div class="ej-punto" id="ej-punto-alt"></div>
+    </div>`;
+}
+
+/** Parciales por km: {km, segS, distKm, parcial}. El último tramo, si sobra
+ *  menos de 1km, queda como fila parcial (igual que hace Runna). */
+function splitsPorKm(velMs, timeS){
+  if(!velMs || !timeS || velMs.length < 10) return [];
+  const dist = distAcumulada(velMs, timeS);
+  const totalM = dist[dist.length-1];
+  if(!totalM || totalM < 400) return [];
+
+  const tiempoEnDist = function(target){
+    for(let i=1;i<dist.length;i++){
+      if(dist[i] >= target){
+        const d0=dist[i-1], d1=dist[i], t0=timeS[i-1], t1=timeS[i];
+        const frac = d1>d0 ? (target-d0)/(d1-d0) : 0;
+        return t0 + frac*(t1-t0);
+      }
+    }
+    return timeS[timeS.length-1];
+  };
+
+  const t0Abs = timeS[0];
+  const nKm = Math.floor(totalM/1000);
+  const out = [];
+  let prevT = t0Abs;
+  for(let k=1;k<=nKm;k++){
+    const t = tiempoEnDist(k*1000);
+    out.push({ km:k, segS: t-prevT, distKm:1, parcial:false, tIni:prevT-t0Abs, tFin:t-t0Abs });
+    prevT = t;
+  }
+  const restoM = totalM - nKm*1000;
+  if(restoM > 80){
+    const tFin = timeS[timeS.length-1];
+    out.push({ km: nKm + restoM/1000, segS: tFin-prevT, distKm: restoM/1000, parcial:true, tIni:prevT-t0Abs, tFin:tFin-t0Abs });
+  }
+  return out;
+}
+
+/**
+ * Rango objetivo (pace min/max) que el motor prescribió para el tramo
+ * [tIni, tFin] de la sesión, buscando en d.bloques por SOLAPE de tiempo (no
+ * por km: los bloques se miden en minutos, no en distancia). Se queda con
+ * el paso que más se solapa con la ventana del split. Sin bloques, o si
+ * ningún paso trae pace, devuelve null -- no se inventa un objetivo.
+ */
+function objetivoParaTramo(bloques, tIni, tFin){
+  if(!bloques || !bloques.length) return null;
+  let mejor = null, mejorSolape = 0;
+  let t = 0;
+  for(const b of bloques){
+    for(let r=0; r<(b.reps||1); r++){
+      for(const p of (b.pasos||[])){
+        const durS = (p.durMin||0)*60;
+        const pIni = t, pFin = t + durS;
+        const solape = Math.min(tFin, pFin) - Math.max(tIni, pIni);
+        // El Adaptive Controller ya decidió que este paso se gobierna por FC,
+        // no por pace (sesgo/confianza baja): comparar contra un pace de
+        // referencia aquí lo contradiría y marcaría "fuera" un tramo que en
+        // realidad se corrió exactamente como se pidió. Ver pasosNumeradosHTML,
+        // mismo criterio.
+        if(solape > mejorSolape && p.controlador !== 'hr' && (p.paceMinSegKm || p.paceMaxSegKm)){
+          mejorSolape = solape;
+          mejor = { min: p.paceMinSegKm || p.paceMaxSegKm, max: p.paceMaxSegKm || p.paceMinSegKm };
+        }
+        t = pFin;
+      }
+    }
+  }
+  return mejor;
+}
+function fmtDeltaSeg(seg){
+  const s = Math.abs(seg);
+  const m = Math.floor(s/60), r = Math.round(s%60);
+  return (m>0 ? m+':'+String(r).padStart(2,'0') : r+'s');
+}
+/**
+ * Tabla de parciales por km: barra por ritmo (más rápido = barra más larga,
+ * con el verde de la app) y delta vs el km anterior (no vs el promedio: es
+ * lo que se siente al correr, "más rápido/lento que el tramo anterior").
+ * El objetivo prescrito ya no se compara aquí -- vive en la gráfica de
+ * Ritmo por km, que es donde tiene sentido verlo junto a la barra real.
+ */
+function tablaParcialesHTML(velMs, timeS){
+  const splits = splitsPorKm(velMs, timeS);
+  if(splits.length < 2) return '';
+  const paces = splits.map(function(s){ return s.segS / s.distKm; });
+  const pMin = Math.min.apply(null, paces), pMax = Math.max.apply(null, paces);
+  const filas = splits.map(function(s, i){
+    const paceS = paces[i];
+    const w = pMax > pMin ? Math.max(16, Math.round(100*(pMax-paceS)/(pMax-pMin))) : 60;
+    let delta = '';
+    if(i > 0){
+      const d = Math.round(paces[i-1] - paceS);
+      const mejor = d >= 0;
+      delta = '<span class="par-delta" style="color:'+(mejor?'var(--good)':'#e05c4c')+'">'
+        + (mejor?'+':'−') + fmtDeltaSeg(d) + '</span>';
+    }
+    const lbl = s.parcial ? s.km.toFixed(2) : String(s.km);
+    return '<div class="par-row">'
+      + '<span class="par-km">'+lbl+'</span>'
+      + '<span class="par-bar-wrap"><span class="par-bar" style="width:'+w+'%">'+(fmtPaceSeg(Math.round(paceS))||'—').replace('/km','')+'</span></span>'
+      + '<span class="par-delta-wrap">'+delta+'</span>'
+      + '</div>';
+  }).join('');
+  return '<div class="par"><div class="par-lbl">Parciales</div>'+filas+'</div>';
 }
 
 
 window.closeSheet = ()=>{
   document.getElementById('workout-sheet').classList.remove('open');
   document.body.style.overflow='';
+};
+
+/**
+ * Reemplazo de confirm() nativo, con el look de la app.
+ *
+ * El navegador da un diálogo gris sin marca justo en las decisiones más
+ * delicadas (regenerar el plan, cambiar de meta o de modo) — desentona con
+ * el resto de la interfaz y en PWA puede verse roto. confirmSheet() usa la
+ * misma hoja deslizante que el detalle de un entreno, y devuelve una
+ * promesa: `if(!await confirmSheet('¿Seguro?')) return;` reemplaza 1 a 1 a
+ * `if(!confirm('¿Seguro?')) return;`.
+ */
+let _confirmResolver = null;
+window.confirmSheet = (mensaje, textoOk)=>{
+  return new Promise((resolve)=>{
+    document.getElementById('confirm-msg').textContent = mensaje;
+    document.getElementById('confirm-btn-ok').textContent = textoOk || 'Continuar';
+    const overlay = document.getElementById('confirm-sheet');
+    const cerrar = (val)=>{
+      overlay.classList.remove('open');
+      document.body.style.overflow='';
+      _confirmResolver = null;
+      resolve(val);
+    };
+    _confirmResolver = cerrar;
+    document.getElementById('confirm-btn-ok').onclick = ()=>cerrar(true);
+    document.getElementById('confirm-btn-cancel').onclick = ()=>cerrar(false);
+    overlay.classList.add('open');
+    document.body.style.overflow='hidden';
+  });
 };
 
 
@@ -4098,9 +5118,15 @@ function renderHoySesion(){
   const d=s.prescripcion;
   const fam=d.familia||'facil';
   const titulo=limpiaTitulo(d.titulo)||FAM_LABEL[fam]||'Sesión';
-  const detalle=d.estructura?.ejecucion||'';
-  const km=kmEstimados(d);
   const ejecutada=s.estado==='ejecutada';
+  // Ejecutada: mini-resumen con lo REAL (antes seguía mostrando la duración/km
+  // planeados aunque la sesión ya estuviera hecha, con su pace real disponible).
+  const e = ejecutada ? s.ejecucion : null;
+  const detalle = (ejecutada && s.analisis) ? s.analisis.explicacion.split('.')[0]+'.'
+    : (d.estructura?.ejecucion||'');
+  const km = e ? (e.distanciaM ? (e.distanciaM/1000).toFixed(1) : null) : kmEstimados(d);
+  const durReal = e ? Math.round((e.movingTimeS||0)/60) : d.duracionMin;
+  const subDcha = e ? (e.paceMedioSegKm ? fmtPaceSeg(e.paceMedioSegKm) : d.zona) : d.zona;
   box.innerHTML=`
     <div class="hoy-card" onclick="openSesion('${s.fecha}')">
       <div class="hoy-head">
@@ -4114,8 +5140,8 @@ function renderHoySesion(){
           <div class="hoy-detail">${detalle}</div>
         </div>
         <div class="hoy-right">
-          <div class="hoy-dur">${d.duracionMin}′</div>
-          <div class="hoy-sub">${km?km+' · ':''}${d.zona}</div>
+          <div class="hoy-dur">${durReal}′</div>
+          <div class="hoy-sub">${km?km+' km · ':''}${subDcha}</div>
         </div>
       </div>
       <div class="hoy-cta">Ver entreno completo →</div>
@@ -4203,6 +5229,18 @@ window.pmcRango = function(r){
  * Y por defecto se muestran 6 semanas, no 90 días: a 90 días cada punto medía
  * menos de 2px y la tendencia útil (la del último mes) quedaba comprimida.
  */
+/** Lectura al tocar/pasar por un punto de la gráfica de base aeróbica/fatiga. */
+window.pmcPunto = function(i){
+  const serie = window._pmcSerie;
+  const el = document.getElementById('pmc-punto');
+  if(!serie || !el || !serie[i]) return;
+  const p = serie[i];
+  const fp = String(p.day || '').split('-');
+  const fTxt = fp.length === 3 ? (+fp[2] + ' ' + MES_ES[+fp[1]-1]) : p.day;
+  el.innerHTML = '<b>' + fTxt + '</b> · <span style="color:var(--accent)">base ' + p.ctl.toFixed(1) + '</span>'
+    + ' · <span style="color:#e07a3a">fatiga ' + p.atl.toFixed(1) + '</span>'
+    + (p.tsb != null ? ' · recuperación ' + (p.tsb>0?'+':'') + p.tsb.toFixed(1) : '');
+};
 function graficaPMC(pmcFull){
   if(!pmcFull || pmcFull.length < 7) return '';
   const rango = window._pmcRango || '1m';
@@ -4242,6 +5280,13 @@ function graficaPMC(pmcFull){
   }).join('');
   const etiquetasY = [1, 0.5].map(f=>
     `<span style="bottom:${(f*100).toFixed(0)}%">${Math.round(maxCarga*f)}</span>`).join('');
+
+  // Puntos tocables sobre la base aeróbica: mismo patrón que Vista General
+  // (admin) y las gráficas de ejecución -- tocar un día muestra su valor real.
+  window._pmcSerie = pmc;
+  const puntosPMC = pmc.map((p,i)=>
+    `<circle cx="${x(i).toFixed(1)}" cy="${y(p.ctl).toFixed(1)}" r="9" fill="transparent" style="cursor:pointer" onmouseenter="pmcPunto(${i})" onclick="pmcPunto(${i})"/>`
+  ).join('');
 
   // --- Panel inferior: recuperación (TSB) en barras ± ---
   const SW = 320, SH = 46, sp = 6;
@@ -4338,7 +5383,8 @@ function graficaPMC(pmcFull){
       <div class="pmc-plot">
         <div class="pmc-yaxis">${etiquetasY}</div>
         <svg class="pmc-chart" viewBox="0 0 ${W} ${H}" preserveAspectRatio="none" role="img"
-             aria-label="Base aeróbica y fatiga reciente">
+             aria-label="Base aeróbica y fatiga reciente"
+             onmouseleave="var p=document.getElementById('pmc-punto');if(p)p.textContent='';">
           <defs>
             <linearGradient id="pmcFade" x1="0" y1="0" x2="0" y2="1">
               <stop offset="0%" stop-color="var(--accent)" stop-opacity="0.28"/>
@@ -4352,10 +5398,12 @@ function graficaPMC(pmcFull){
           <path d="${linea(lcl)}" fill="none" stroke="var(--text)" stroke-width="0.9" stroke-opacity="0.35" stroke-dasharray="2 4" vector-effect="non-scaling-stroke"/>
           <path d="${linea(ctls)}" fill="none" stroke="var(--accent)" stroke-width="2.2" stroke-linejoin="round" vector-effect="non-scaling-stroke"/>
           <path d="${linea(atls)}" fill="none" stroke="#e07a3a" stroke-width="1.4" stroke-dasharray="3 2.5" stroke-linejoin="round" vector-effect="non-scaling-stroke"/>
+          ${puntosPMC}
           <circle cx="${x(n-1).toFixed(1)}" cy="${y(hoy.ctl).toFixed(1)}" r="6" fill="var(--accent)" fill-opacity="0.22"/>
-          <circle cx="${x(n-1).toFixed(1)}" cy="${y(hoy.ctl).toFixed(1)}" r="2.6" fill="var(--accent)"/>
+          <circle cx="${x(n-1).toFixed(1)}" cy="${y(hoy.ctl).toFixed(1)}" r="2.6" fill="var(--accent)" style="pointer-events:none"/>
         </svg>
       </div>
+      <div class="ej-punto" id="pmc-punto"></div>
       <div class="pmc-divider"></div>
       <div class="pmc-striplbl"><b>Recuperación</b><span style="color:${estadoColor};font-weight:700">${estado}</span></div>
       <div class="pmc-bandnote">Zona verde: rango óptimo (${OPT_MIN} a +${OPT_MAX})</div>
@@ -4436,18 +5484,32 @@ function lecturaPMC(pmc){
 /**
  * CONDICIÓN FÍSICA — la evolución vive aquí, no mezclada con el detalle del plan.
  */
+/**
+ * Envuelve un botón en su propio estado "cargando": lo deshabilita, cambia
+ * su texto, y lo restaura al terminar (éxito o error). Antes cada flujo
+ * reinventaba el mismo disabled+texto a mano por su cuenta -- un componente,
+ * no una convención que cada botón interpreta distinto.
+ */
+async function conCarga(btn, textoCarga, fn){
+  const original = btn.textContent;
+  btn.disabled = true; btn.textContent = textoCarga;
+  try{
+    return await fn();
+  } finally {
+    btn.disabled = false; btn.textContent = original;
+  }
+}
+
 /** Pide sitio en la beta. Idempotente: el backend ignora repeticiones. */
 window.pedirAcceso = async function(){
   const btn = document.getElementById('gate-btn');
-  btn.disabled = true; btn.textContent = 'Enviando…';
   try{
-    await httpsCallable(functions,'solicitarAcceso')({
+    await conCarga(btn, 'Enviando…', () => httpsCallable(functions,'solicitarAcceso')({
       motivo: document.getElementById('gate-motivo').value || '',
-    });
+    }));
     document.getElementById('gate-pedir').style.display = 'none';
     document.getElementById('gate-hecho').style.display = 'block';
   }catch(e){
-    btn.disabled = false; btn.textContent = 'Pedir acceso a la beta';
     document.getElementById('gate-error').style.display = 'block';
   }
 };
@@ -4540,21 +5602,37 @@ function lunesDe(d){
   return x;
 }
 /** Tipo de actividad libre → etiqueta y color del punto. */
+/**
+ * `icono` referencia una clave de CE_FAM_ICON (definido más arriba, ya usado
+ * en la tarjeta de compartir) -- mismo set de pictogramas originales para
+ * todo el tipo de actividad, en vez de dibujar uno nuevo por pantalla.
+ * Caminata/movilidad comparten el de cardio: ninguna tiene un gesto propio
+ * lo bastante distinto para justificar un dibujo aparte (misma decisión ya
+ * tomada para CE_FAM_ICON, ver su comentario).
+ */
 function tipoActividad(t){
   const s = String(t||'').toLowerCase();
   // El cruzado llega ya clasificado por el backend; sin esto caia en el caso
   // por defecto y una sesion de pesas se rotulaba "Carrera libre".
-  if(s === 'fuerza') return { lbl:'Fuerza', color:'#c98bdb' };
-  if(s === 'bici') return { lbl:'Bici', color:'#3a7ce8' };
-  if(s === 'natacion') return { lbl:'Natación', color:'#3ecf8e' };
-  if(s === 'caminata') return { lbl:'Caminata', color:'#9AA09A' };
-  if(s === 'movilidad') return { lbl:'Movilidad', color:'#c98bdb' };
-  if(s === 'cardio') return { lbl:'Cardio', color:'#e0a83a' };
-  if(s.includes('weight') || s.includes('workout') || s.includes('strength')) return { lbl:'Fuerza', color:'#c98bdb' };
-  if(s.includes('ride') || s.includes('bike') || s.includes('cycl')) return { lbl:'Bici', color:'#3a7ce8' };
-  if(s.includes('swim')) return { lbl:'Natación', color:'#3ecf8e' };
-  if(s.includes('walk') || s.includes('hike')) return { lbl:'Caminata', color:'#9AA09A' };
-  return { lbl:'Carrera libre', color:'#6f56e0' };
+  if(s === 'fuerza') return { lbl:'Fuerza', color:'#c98bdb', icono:'fuerza' };
+  if(s === 'bici') return { lbl:'Bici', color:'#3a7ce8', icono:'ciclismo' };
+  if(s === 'natacion') return { lbl:'Natación', color:'#3ecf8e', icono:'natacion' };
+  if(s === 'caminata') return { lbl:'Caminata', color:'#9AA09A', icono:'cardio' };
+  if(s === 'movilidad') return { lbl:'Movilidad', color:'#c98bdb', icono:'cardio' };
+  if(s === 'cardio') return { lbl:'Cardio', color:'#e0a83a', icono:'cardio' };
+  if(s.includes('weight') || s.includes('workout') || s.includes('strength')) return { lbl:'Fuerza', color:'#c98bdb', icono:'fuerza' };
+  if(s.includes('ride') || s.includes('bike') || s.includes('cycl')) return { lbl:'Bici', color:'#3a7ce8', icono:'ciclismo' };
+  if(s.includes('swim')) return { lbl:'Natación', color:'#3ecf8e', icono:'natacion' };
+  if(s.includes('walk') || s.includes('hike')) return { lbl:'Caminata', color:'#9AA09A', icono:'cardio' };
+  return { lbl:'Carrera libre', color:'#6f56e0', icono:'carrera' };
+}
+/** SVG del pictograma de `tipoActividad()`, listo para inline. */
+function tipoActividadIconoHTML(t, size){
+  const p = CE_FAM_ICON[t.icono];
+  if(!p) return '';
+  const s = size || 14;
+  return '<svg viewBox="0 0 24 24" width="'+s+'" height="'+s+'" fill="none" style="flex-shrink:0;vertical-align:-2px">'
+    + p.replace(/CURR/g, t.color) + '</svg>';
 }
 
 async function renderProgreso(){
@@ -4623,7 +5701,8 @@ async function renderProgreso(){
       const km = a.ej && a.ej.distanciaM ? (a.ej.distanciaM/1000).toFixed(1)+'k'
         : (a.ej && a.ej.movingTimeS ? Math.round(a.ej.movingTimeS/60)+'′' : '');
       const nombre = compacto ? (km || t.lbl.slice(0,4)) : (t.lbl+(km?' '+km:''));
-      tags.push('<span class="cal-tag" style="background:'+t.color+'22;color:'+t.color+'">'+nombre+'</span>');
+      tags.push('<span class="cal-tag" style="background:'+t.color+'22;color:'+t.color+';display:inline-flex;align-items:center;gap:3px">'
+        + tipoActividadIconoHTML(t, 11) + nombre + '</span>');
     });
     return tags.join('');
   };
@@ -4666,7 +5745,7 @@ async function renderProgreso(){
     const et = d.toLocaleDateString('es',{weekday:'short', day:'numeric'});
     return '<div class="next-item" onclick="openSesion(\''+s.fecha+'\')">'
       + '<span class="next-fecha">'+et+'</span>'
-      + '<span class="fam fam-'+s.prescripcion.familia+'"></span>'
+      + famIconoHTML(s.prescripcion.familia,'fic-md')
       + '<span class="next-tit">'+limpiaTitulo(s.prescripcion.titulo)+''+'</span>'
       + '<span class="next-dur">'+s.prescripcion.duracionMin+'′</span></div>';
   }).join('');
@@ -4677,8 +5756,10 @@ async function renderProgreso(){
   cont.innerHTML =
     '<div class="pmc-head">Esta semana</div>'
     + '<div class="wk-strip">'+semana+'</div>'
-    + '<div class="wk-resumen"><b>'+hechos+'</b> de <b>'+Math.max(previstos,hechos)+'</b> sesiones hechas'
-      + (kmSem ? ' · <b>'+kmSem.toFixed(1)+'</b> km' : '') + '</div>'
+    + '<div class="progreso-hero">'
+      + '<div><div class="ph-num">'+kmSem.toFixed(1)+'<span>km</span></div><div class="ph-lbl">Recorridos</div></div>'
+      + '<div class="ph-sub"><b>'+hechos+'</b> de <b>'+Math.max(previstos,hechos)+'</b> sesiones hechas</div>'
+    + '</div>'
     + '<div class="cal-nav"><button class="cal-arrow" onclick="calMes(-1)" aria-label="Mes anterior">‹</button>'
       + '<span class="cal-mes">'+nombreMes+'</span>'
       + '<button class="cal-arrow" onclick="calMes(1)" aria-label="Mes siguiente"'+(window._calMes>=0?' disabled':'')+'>›</button></div>'
@@ -4719,9 +5800,9 @@ window.openActividad = function(it){
   const pace = e.movingTimeS && e.distanciaM ? Math.round(e.movingTimeS/(e.distanciaM/1000)) : null;
 
   let html = '<div class="sh-fam" style="color:'+t.color+'">'
-    + '<span style="display:inline-block;width:8px;height:8px;border-radius:50%;background:'+t.color+';margin-right:7px"></span>'
+    + tipoActividadIconoHTML(t, 15)
     + t.lbl.toUpperCase() + ' · FUERA DEL PLAN</div>'
-    + '<div class="sh-title">' + (limpiaTitulo(it.nombre) || t.lbl) + '</div>'
+    + '<div class="sh-title">' + ceEsc(limpiaTitulo(it.nombre) || t.lbl) + '</div>'
     + '<div class="sh-estado" style="color:var(--muted)">' + fechaLarga(it.fecha) + '</div>'
     + '<div class="sh-stats">'
     + '<div class="sh-stat"><div class="sh-stat-val">' + (e.movingTimeS ? Math.round(e.movingTimeS/60)+'′' : '—') + '</div><div class="sh-stat-lbl">Tiempo</div></div>'
@@ -4736,15 +5817,23 @@ window.openActividad = function(it){
 
   if(it.distribZonas) html += zonasEjecutadasHTML({ distribZonas: it.distribZonas }, e.movingTimeS);
 
-  html += '<button class="sh-share" onclick="compartirActividad(' + JSON.stringify({
-    nombre: it.nombre, fecha: it.fecha, movingTimeS: e.movingTimeS,
-    distanciaM: e.distanciaM, fcMedia: e.fcMedia, desnivelM: e.desnivelM,
-  }).replace(/"/g, '&quot;') + ')">'
+  html += '<button class="sh-share" id="sh-share-actividad">'
     + '<svg width="16" height="16" viewBox="0 0 24 24" fill="none"><path d="M12 3v13M12 3l-4 4M12 3l4 4" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/><path d="M4 15v4a2 2 0 002 2h12a2 2 0 002-2v-4" stroke="currentColor" stroke-width="2" stroke-linecap="round"/></svg>'
     + 'Compartir esta carrera</button>';
 
   content.innerHTML = html;
   sheet.classList.add('open');
+  // Con listener (no onclick inline con JSON en el atributo) para poder
+  // ramificar por tipo: antes SIEMPRE llamaba a compartirActividad(), así
+  // que compartir una actividad cruzada (fuerza/natación/bici) desde aquí
+  // abría la plantilla de carrera en vez de la suya.
+  const btnShare = document.getElementById('sh-share-actividad');
+  if(btnShare) btnShare.addEventListener('click', function(){
+    if(it.cruzado){ compartirCruzado(it); return; }
+    compartirActividad({ nombre: it.nombre, fecha: it.fecha,
+      movingTimeS: e.movingTimeS, distanciaM: e.distanciaM,
+      fcMedia: e.fcMedia, desnivelM: e.desnivelM });
+  });
 };
 
 window.loadComparison = async ()=>{
@@ -4785,56 +5874,51 @@ window.loadComparison = async ()=>{
     const GRADO_COLOR = { completo:'var(--good)', excedido:'var(--accent-ink)',
                           parcial:'var(--warn)', diferente:'var(--warn)', no_ejecutado:'var(--faint)' };
 
+    // Tarjeta-resumen, tocable: el detalle completo (gráficas, parciales,
+    // zonas, evidencia, compartir) vive en openSesion(), que ya lo tiene
+    // todo -- repetirlo aquí duplicaba la misma información dos veces y
+    // dejaba la lista larguísima de bajar. Aquí solo lo justo para decidir
+    // si vale la pena entrar: qué fue, cuándo, cómo salió, en un vistazo.
     for(const s of sesiones){
       const d = s.prescripcion, a = s.analisis, e = s.ejecucion;
       const card = document.createElement('div');
-      card.className = 'cmp-card';
+      card.className = 'cmp-card tappable';
+      card.setAttribute('role','button');
+      card.setAttribute('tabindex','0');
 
       let etiqueta, color;
       if(s.estado === 'ejecutada' && a){ etiqueta = GRADO_LBL[a.grado] || a.grado; color = GRADO_COLOR[a.grado] || 'var(--muted)'; }
       else if(s.estado === 'saltada'){ etiqueta = 'Sin correr'; color = 'var(--faint)'; }
       else { etiqueta = 'Pendiente'; color = 'var(--muted)'; }
 
-      let html = `
+      let resumen;
+      if(s.estado === 'ejecutada' && e){
+        resumen = `<div class="cmp-metrics">
+            <span><b>${Math.round(e.movingTimeS/60)}′</b></span>
+            <span><b>${(e.distanciaM/1000).toFixed(1)}</b> km</span>
+            <span><b>${fmtPaceSeg(e.paceMedioSegKm)}</b></span>
+            ${e.fcMedia?`<span><b>${e.fcMedia}</b> ppm</span>`:''}
+          </div>`;
+      } else if(s.estado === 'saltada'){
+        resumen = `<div class="cmp-expl">No apareció ninguna actividad en las 48 horas siguientes.</div>`;
+      } else {
+        resumen = `<div class="cmp-expl">${(d.estructura && d.estructura.ejecucion) || ''}</div>`;
+      }
+
+      card.innerHTML = `
         <div class="cmp-head">
           <div>
             <div class="cmp-title">${limpiaTitulo(d.titulo)}</div>
             <div class="cmp-date">${fechaLarga(s.fecha)}</div>
           </div>
-          <span class="cmp-grado" style="color:${color}">${etiqueta}</span>
-        </div>`;
-
-      if(s.estado === 'ejecutada' && e){
-        html += `
-          <div class="cmp-metrics">
-            <span><b>${Math.round(e.movingTimeS/60)}′</b> de ${d.duracionMin}′</span>
-            <span><b>${(e.distanciaM/1000).toFixed(1)}</b> km</span>
-            <span><b>${fmtPaceSeg(e.paceMedioSegKm)}</b>/km</span>
-            ${e.fcMedia?`<span><b>${e.fcMedia}</b> ppm</span>`:''}
-          </div>`;
-        if(a){
-          html += `<div class="cmp-expl">${a.explicacion}</div>`;
-          const chips = [];
-          if(a.evidenceScore != null) chips.push(`<span class="chip">Evidencia <b>${a.evidenceScore}</b></span>`);
-          if(a.executionQuality != null) chips.push(`<span class="chip">Ejecución <b>${a.executionQuality}</b></span>`);
-          if(a.derivaCardiaca != null) chips.push(`<span class="chip">Deriva <b>${(a.derivaCardiaca*100).toFixed(1)}%</b></span>`);
-          if(a.nombreClase) chips.push(`<span class="chip chip-clase">${a.nombreClase}</span>`);
-          if(chips.length) html += `<div class="sh-chips">${chips.join('')}</div>`;
-          if(a.razon) html += `<div class="cmp-razon">${a.razon}</div>`;
-        }
-        // Zonas: del análisis si existe, y si no de la propia ejecución.
-        html += zonasEjecutadasHTML(
-          (a && a.distribZonas) ? a : { distribZonas: s.distribZonas || e.distribZonas },
-          e && e.movingTimeS);
-        html += '<button class="btn btn-ghost btn-sm cmp-share" style="margin-top:12px;width:100%" '
-          + 'data-fecha="' + s.fecha + '">Compartir esta carrera</button>';
-      } else if(s.estado === 'saltada'){
-        html += `<div class="cmp-expl">No apareció ninguna actividad para esta sesión en las 48 horas siguientes.</div>`;
-      } else {
-        html += `<div class="cmp-expl">${(d.estructura && d.estructura.ejecucion) || ''}</div>`;
-      }
-
-      card.innerHTML = html;
+          <div style="display:flex;align-items:center">
+            <span class="cmp-grado" style="color:${color}">${etiqueta}</span>
+            <svg class="cmp-card-chev" width="18" height="18" viewBox="0 0 24 24" fill="none" aria-hidden="true"><path d="M9 6l6 6-6 6" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></svg>
+          </div>
+        </div>
+        ${resumen}`;
+      card.addEventListener('click', function(){ openSesion(s.fecha); });
+      card.addEventListener('keydown', function(ev){ if(ev.key==='Enter'||ev.key===' '){ ev.preventDefault(); openSesion(s.fecha); } });
       cont.appendChild(card);
     }
 
@@ -4880,13 +5964,15 @@ window.invalidarHistorial = function(){ _histCache = null; };
 const CRUZ_LABEL = { fuerza:'Fuerza', bici:'Bici', natacion:'Natación',
   caminata:'Caminata', movilidad:'Movilidad', cardio:'Cardio', otro:'Otro' };
 const CRUZ_ICO = {
+  // Mismo dibujo y mismo grosor (2) que CE_FAM_ICON: son el mismo deporte,
+  // no deberían verse distinto en Historial que en la tarjeta de compartir.
   fuerza:'<path d="M4 9v6M20 9v6M7 7v10M17 7v10M7 12h10" stroke="currentColor" stroke-width="2" stroke-linecap="round"/>',
-  bici:'<circle cx="6" cy="17" r="3.4" stroke="currentColor" stroke-width="1.9"/><circle cx="18" cy="17" r="3.4" stroke="currentColor" stroke-width="1.9"/><path d="M9 17l3.5-7H16m-6.5 7L14 8" stroke="currentColor" stroke-width="1.9" stroke-linecap="round"/>',
-  natacion:'<path d="M3 15c2-1.6 3.5-1.6 5.5 0s3.5 1.6 5.5 0 3.5-1.6 5.5 0M3 19c2-1.6 3.5-1.6 5.5 0s3.5 1.6 5.5 0 3.5-1.6 5.5 0" stroke="currentColor" stroke-width="1.9" stroke-linecap="round"/><circle cx="16" cy="7" r="2" stroke="currentColor" stroke-width="1.9"/>',
-  caminata:'<circle cx="12" cy="5" r="2" stroke="currentColor" stroke-width="1.9"/><path d="M12 8v5l-3 7m3-7l3 4v3" stroke="currentColor" stroke-width="1.9" stroke-linecap="round"/>',
-  movilidad:'<circle cx="12" cy="5" r="2" stroke="currentColor" stroke-width="1.9"/><path d="M12 8v6m0 0l-4 6m4-6l4 6M7 11h10" stroke="currentColor" stroke-width="1.9" stroke-linecap="round"/>',
+  bici:'<circle cx="6" cy="17" r="3.2" stroke="currentColor" stroke-width="2"/><circle cx="18" cy="17" r="3.2" stroke="currentColor" stroke-width="2"/><circle cx="12" cy="4.3" r="1.6" stroke="currentColor" stroke-width="2"/><path d="M6 17L12 7.3L18 17M12 7.3L14 17M9.5 17H14.5" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" fill="none"/>',
+  natacion:'<path d="M2 7.5c1.5 1.3 3 1.3 4.5 0s3-1.3 4.5 0 3 1.3 4.5 0 3-1.3 4.5 0" stroke="currentColor" stroke-width="2" stroke-linecap="round" fill="none"/><path d="M2 13c1.5 1.3 3 1.3 4.5 0s3-1.3 4.5 0 3 1.3 4.5 0 3-1.3 4.5 0" stroke="currentColor" stroke-width="2" stroke-linecap="round" fill="none"/><path d="M2 18.5c1.5 1.3 3 1.3 4.5 0s3-1.3 4.5 0 3 1.3 4.5 0 3-1.3 4.5 0" stroke="currentColor" stroke-width="2" stroke-linecap="round" fill="none"/>',
+  caminata:'<circle cx="12" cy="5" r="2" stroke="currentColor" stroke-width="2"/><path d="M12 8v5l-3 7m3-7l3 4v3" stroke="currentColor" stroke-width="2" stroke-linecap="round"/>',
+  movilidad:'<circle cx="12" cy="5" r="2" stroke="currentColor" stroke-width="2"/><path d="M12 8v6m0 0l-4 6m4-6l4 6M7 11h10" stroke="currentColor" stroke-width="2" stroke-linecap="round"/>',
   cardio:'<path d="M3 12h4l2-5 3 10 2.5-6 2 3h4" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/>',
-  otro:'<circle cx="12" cy="12" r="8" stroke="currentColor" stroke-width="1.9"/><path d="M12 8v4l3 2" stroke="currentColor" stroke-width="1.9" stroke-linecap="round"/>'
+  otro:'<circle cx="12" cy="12" r="8" stroke="currentColor" stroke-width="2"/><path d="M12 8v4l3 2" stroke="currentColor" stroke-width="2" stroke-linecap="round"/>'
 };
 const cruzIco = function(t){ return CRUZ_ICO[t] || CRUZ_ICO.otro; };
 /** Color del cruzado, tomado de la misma paleta del calendario. */
@@ -5068,16 +6154,17 @@ window.loadHistorial = async ()=>{
           ? '<svg class="hist-ico" viewBox="0 0 24 24" fill="none" aria-hidden="true" style="color:'+cCol+'">' + cruzIco(it.tipo) + '</svg>'
           : '<i style="background:'+color+'"></i>';
         fila.innerHTML = '<div class="hist-dia">'+fd.toLocaleDateString('es',{weekday:'short'}).slice(0,3)+'<b>'+fd.getDate()+'</b></div>'
-          + '<div class="hist-body"><div class="hist-nom">'+marca+it.nombre + etq
+          + '<div class="hist-body"><div class="hist-nom">'+marca+ceEsc(it.nombre) + etq
           + '</div><div class="hist-datos">'+Math.round((it.ej.movingTimeS||0)/60)+'′'
           + (it.ej.distanciaM?' · '+(it.ej.distanciaM/1000).toFixed(1)+' km':'')
           + (pace?' · '+fmtPaceSeg(pace):'')
           + (it.ej.fcMedia?' · '+it.ej.fcMedia+' ppm':'')
           + '</div></div>'
-          + (it.cruzado ? '' : '<button class="hist-share" aria-label="Compartir esta carrera"><svg viewBox="0 0 24 24" fill="none"><path d="M12 16V4m0 0L8 8m4-4l4 4M5 15v3a2 2 0 002 2h10a2 2 0 002-2v-3" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></svg></button>');
+          + '<button class="hist-share" aria-label="Compartir este entreno"><svg viewBox="0 0 24 24" fill="none"><path d="M12 16V4m0 0L8 8m4-4l4 4M5 15v3a2 2 0 002 2h10a2 2 0 002-2v-3" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></svg></button>';
         if(it.cruzado) fila.classList.add('cruz');
-        if(!it.cruzado) fila.querySelector('.hist-share').addEventListener('click', function(ev){
+        fila.querySelector('.hist-share').addEventListener('click', function(ev){
           ev.stopPropagation();
+          if(it.cruzado){ compartirCruzado(it); return; }
           compartirActividad({
             nombre: it.nombre, fecha: it.fecha,
             movingTimeS: it.ej.movingTimeS, distanciaM: it.ej.distanciaM,
@@ -5267,30 +6354,31 @@ async function renderHuerfanas(cont){
     const a = it.ej || it;
     const pace = a.movingTimeS && a.distanciaM
       ? Math.round(a.movingTimeS / (a.distanciaM/1000)) : null;
+    const etiqueta = it.cruzado ? (CRUZ_LABEL[it.tipo] || 'Otro deporte') : 'Fuera del plan';
     const card = document.createElement('div');
-    card.className = 'cmp-card huerf-card';
+    card.className = 'cmp-card huerf-card tappable';
+    card.setAttribute('role','button');
+    card.setAttribute('tabindex','0');
+    // Resumen: el detalle completo (zonas, compartir) vive en openActividad().
     card.innerHTML = `
       <div class="cmp-head">
         <div>
-          <div class="cmp-title">${it.nombre||'Carrera'}</div>
+          <div class="cmp-title">${ceEsc(it.nombre)||'Carrera'}</div>
           <div class="cmp-date">${fechaLarga(it.fecha)}</div>
         </div>
-        <span class="cmp-grado" style="color:var(--muted)">Fuera del plan</span>
+        <div style="display:flex;align-items:center">
+          <span class="cmp-grado" style="color:var(--muted)">${etiqueta}</span>
+          <svg class="cmp-card-chev" width="18" height="18" viewBox="0 0 24 24" fill="none" aria-hidden="true"><path d="M9 6l6 6-6 6" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></svg>
+        </div>
       </div>
       <div class="cmp-metrics">
-        <span><b>${Math.round(a.movingTimeS/60)}′</b></span>
-        <span><b>${(a.distanciaM/1000).toFixed(1)}</b> km</span>
+        <span><b>${Math.round((a.movingTimeS||0)/60)}′</b></span>
+        ${a.distanciaM?`<span><b>${(a.distanciaM/1000).toFixed(1)}</b> km</span>`:''}
         ${pace?`<span><b>${fmtPaceSeg(pace)}</b></span>`:''}
         ${a.fcMedia?`<span><b>${a.fcMedia}</b> ppm</span>`:''}
-      </div>
-      ${zonasEjecutadasHTML(it, a.movingTimeS)}
-      <button class="btn btn-ghost btn-sm" style="margin-top:12px;width:100%">Compartir esta carrera</button>`;
-    card.querySelector('button').addEventListener('click', function(ev){
-      ev.stopPropagation();
-      compartirActividad({ nombre:it.nombre, fecha:it.fecha,
-        movingTimeS:a.movingTimeS, distanciaM:a.distanciaM,
-        fcMedia:a.fcMedia, desnivelM:a.desnivelM });
-    });
+      </div>`;
+    card.addEventListener('click', function(){ openActividad(it); });
+    card.addEventListener('keydown', function(ev){ if(ev.key==='Enter'||ev.key===' '){ ev.preventDefault(); openActividad(it); } });
     cont.appendChild(card);
   }
 }
@@ -5309,8 +6397,47 @@ function fechaLarga(iso){
 function limpiaTitulo(t){ return String(t||'').replace(/^\s*(TrainIQ|TrainThreshold|Threshold)\s*-\s*/i,''); }
 
 const FAM_LABEL = {
-  test:'Test de calibración', facil:"Rodaje fácil", largo:"Tirada larga", tempo:"Tempo / Umbral",
-  intervalos:"Intervalos VO2", cuestas:"Cuestas", fuerza:"Fuerza", descanso:"Descanso" };
+  test:'Test de calibración', facil:"Carrera fácil", largo:"Carrera larga", tempo:"Tempo / Umbral",
+  intervalos:"Intervalos VO2", cuestas:"Cuestas", fuerza:"Fuerza", descanso:"Descanso", natacion:"Natación",
+  carrera:"Carrera objetivo" };
+
+/**
+ * Pictograma propio por familia de sesión -- reemplaza el punto de 8px que
+ * distinguía tempo de cuestas de largo SOLO por color. Ocho siluetas del
+ * propio vocabulario del deporte (late, sube, quema, relampaguea…), no una
+ * librería genérica: la forma dice qué es antes de leer el color o el texto.
+ * Mismo viewBox 24x24 / trazo 2 / currentColor que el resto de íconos.
+ */
+const FAM_ICON = {
+  facil: '<path d="M12 20C12 20 3 13.5 3 7.8C3 5 5.2 3 8 3C9.8 3 11.2 4 12 6C12.8 4 14.2 3 16 3C18.8 3 21 5 21 7.8C21 13.5 12 20 12 20Z" stroke="currentColor" stroke-width="2" stroke-linejoin="round"/>',
+  // Carretera en perspectiva: el coach la prefirió sobre la bandera de meta
+  // (esa queda reservada para el día de la carrera). Ya se probó que el
+  // triángulo agudo con línea punteada lee como señal de "advertencia" en
+  // vez de carretera a tamaños chicos -- decisión consciente del coach de
+  // usarla igual.
+  largo: '<path d="M4 20L12 6L20 20" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" fill="none"/><path d="M12 9.5v9" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-dasharray="2.1 2.3"/>',
+  tempo: '<path d="M12 21c4 0 6.5-2.6 6.5-6 0-2.8-1.7-4.3-2.5-6-1 1.4-1.6 1.9-2 1.9.4-2.3-.4-4.6-2.5-6.4C11.8 7 9.5 8.5 9 11c-.3-1-.7-1.6-1.5-2.3C6.9 10.8 5.5 12.6 5.5 15c0 3.4 2.5 6 6.5 6z" stroke="currentColor" stroke-width="2" stroke-linejoin="round"/>',
+  intervalos: '<path d="M13 2L4 14h6l-1 8 9-12h-6l1-8z" stroke="currentColor" stroke-width="2" stroke-linejoin="round"/>',
+  cuestas: '<path d="M3 20L10 6l3 5 2-2.5L20 20H3z" stroke="currentColor" stroke-width="2" stroke-linejoin="round"/>',
+  test: '<circle cx="12" cy="13.5" r="7.5" stroke="currentColor" stroke-width="2"/><path d="M9 2.5h6M12 10.5v3.5l2.5 1.5" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/>',
+  fuerza: '<path d="M4 12h16M2.5 9v6M21.5 9v6M6 8v8M18 8v8" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/>',
+  descanso: '<path d="M20 14.5A8.5 8.5 0 019.5 4 8.5 8.5 0 1020 14.5z" stroke="currentColor" stroke-width="2" stroke-linejoin="round"/>',
+  // Sesión extra de natación: mismo trazo (olas + brazada) que ya usa el
+  // resto de la app para este deporte (CE_FAM_ICON/CRUZ_ICON), reutilizado
+  // aquí en vez de dibujarlo una tercera vez con otro trazo distinto.
+  natacion: '<path d="M2 7.5c1.5 1.3 3 1.3 4.5 0s3-1.3 4.5 0 3 1.3 4.5 0 3-1.3 4.5 0" stroke="currentColor" stroke-width="2" stroke-linecap="round" fill="none"/><path d="M2 13c1.5 1.3 3 1.3 4.5 0s3-1.3 4.5 0 3 1.3 4.5 0 3-1.3 4.5 0" stroke="currentColor" stroke-width="2" stroke-linecap="round" fill="none"/><path d="M2 18.5c1.5 1.3 3 1.3 4.5 0s3-1.3 4.5 0 3 1.3 4.5 0 3-1.3 4.5 0" stroke="currentColor" stroke-width="2" stroke-linecap="round" fill="none"/>',
+  // La bandera de meta que antes era "tirada larga": el coach la reservó
+  // para el día de la carrera, exactamente esta familia.
+  carrera: '<path d="M6 21V4" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/><path d="M6 4.5h11l-3 3.5 3 3.5H6" stroke="currentColor" stroke-width="2" stroke-linejoin="round"/>',
+};
+/** `size`: clase css que fija el tamaño (fic-sm/fic-md/fic-lg). Sin bg propio
+ *  -- el color de fondo/trazo lo da el token --fam-* de cada contexto. */
+function famIconoHTML(familia, size){
+  const p = FAM_ICON[familia];
+  if(!p) return '';
+  return '<span class="fic '+(size||'fic-sm')+'" style="color:var(--fam-'+familia+', var(--muted))">'
+    + '<svg viewBox="0 0 24 24" fill="none">'+p+'</svg></span>';
+}
 const DAY_ES = { MO:"Lun", TU:"Mar", WE:"Mié", TH:"Jue", FR:"Vie", SA:"Sáb", SU:"Dom" };
 
 /**
@@ -5319,25 +6446,35 @@ const DAY_ES = { MO:"Lun", TU:"Mar", WE:"Mié", TH:"Jue", FR:"Vie", SA:"Sáb", S
  * Los multiplicadores son sobre el ritmo umbral en seg/km: más alto = más
  * lento. Sin ETP no se dibuja nada — inventar rangos sería peor que no
  * mostrarlos.
+ *
+ * DEBEN COINCIDIR SIEMPRE con functions/src/planner/index.ts::zonasRitmoDesdeUmbral.
+ * Antes esta tabla tenía sus propios multiplicadores, congelados desde antes
+ * del fix de julio 2026 (Z3 1.08->1.03, ver planner/index.ts): el backend ya
+ * prescribía el tempo correctamente pero esta tarjeta seguía mostrando el
+ * límite viejo, ya desmentido por dos atletas independientes. Un atleta podía
+ * ver "Tempo 6:15-5:47" en esta tarjeta y recibir "6:01-5:47" en el plan real.
  */
 const ZONAS_RITMO = [
   { id:'Z1', lbl:'Suave',    desde:null,  hasta:1.18, color:'var(--paso-recuperacion)', barra:22 },
-  { id:'Z2', lbl:'Aeróbico', desde:1.18,  hasta:1.08, color:'var(--paso-enfriamiento)', barra:44 },
-  { id:'Z3', lbl:'Tempo',    desde:1.08,  hasta:1.015,color:'var(--paso-calentamiento)',barra:62 },
-  { id:'Z4', lbl:'Umbral',   desde:1.015, hasta:0.96, color:'var(--paso-trabajo)',      barra:80 },
-  { id:'Z5', lbl:'VO₂ máx',  desde:0.96,  hasta:null, color:'var(--danger)',            barra:100 },
+  { id:'Z2', lbl:'Aeróbico', desde:1.18,  hasta:1.03, color:'var(--paso-enfriamiento)', barra:44 },
+  { id:'Z3', lbl:'Tempo',    desde:1.03,  hasta:1.00, color:'var(--paso-calentamiento)',barra:62 },
+  { id:'Z4', lbl:'Umbral',   desde:1.00,  hasta:0.94, color:'var(--paso-trabajo)',      barra:80 },
+  { id:'Z5', lbl:'VO₂ máx',  desde:0.94,  hasta:null, color:'var(--danger)',            barra:100 },
 ];
 /**
  * Zonas de pulso, en porcentaje de la FC máxima. Los tramos son los mismos
  * cinco que las de ritmo para que un entreno en Z3 signifique lo mismo mires
  * el reloj o el plan.
+ *
+ * DEBEN COINCIDIR con functions/src/planner/index.ts::zonasDesdeFCmax
+ * (0.68 / 0.79 / 0.80 / 0.87 / 0.88 / 0.92 / 0.92 / 1.00).
  */
 const ZONAS_FC = [
   { id:'Z1', desde:0.50, hasta:0.68 },
-  { id:'Z2', desde:0.68, hasta:0.78 },
-  { id:'Z3', desde:0.78, hasta:0.87 },
-  { id:'Z4', desde:0.87, hasta:0.93 },
-  { id:'Z5', desde:0.93, hasta:1.00 },
+  { id:'Z2', desde:0.68, hasta:0.79 },
+  { id:'Z3', desde:0.80, hasta:0.87 },
+  { id:'Z4', desde:0.88, hasta:0.92 },
+  { id:'Z5', desde:0.92, hasta:1.00 },
 ];
 
 /**
@@ -5562,6 +6699,23 @@ function setLogoMedidor(v){
   if(logo) logo.title = 'Disponibilidad para entrenar: ' + Math.round(v) + '/100';
 }
 
+/**
+ * Espejo cliente de interpretTSB() (functions/src/engine/index.ts). Solo para
+ * pintar la categoría/nota desde el CACHÉ local (pintarEstadoCache), que no
+ * tiene el `interpretation` que sí trae computeState(). Antes esa pintura
+ * dejaba v-cat/v-note en su placeholder "—" hasta que la llamada en vivo
+ * respondiera; si esa llamada fallaba (red, cold start), el atleta se
+ * quedaba viendo el guion para siempre en vez del último estado conocido.
+ * Mantener EXACTAMENTE en sync con el original si cambian los cortes.
+ */
+function interpretTSBCliente(tsb){
+  if(tsb > 25) return { categoria: 'muy fresco', nota: 'riesgo de perder forma / transición' };
+  if(tsb > 5)  return { categoria: 'fresco', nota: 'listo para rendir / competir' };
+  if(tsb > -10) return { categoria: 'neutro', nota: 'carga equilibrada' };
+  if(tsb > -30) return { categoria: 'cargado', nota: 'construyendo fitness / vigilar recuperación' };
+  return { categoria: 'muy cargado', nota: 'fatiga alta / riesgo de sobreentreno' };
+}
+
 /** Escala visual de las 3 metricas: [segmentos_encendidos, etiqueta]. */
 function nivelBase(ctl){ if(ctl<20)return[1,'Baja']; if(ctl<40)return[2,'Moderada']; if(ctl<70)return[3,'Sólida']; return[3,'Muy alta']; }
 function nivelFatiga(atl){ if(atl<30)return[1,'Baja']; if(atl<60)return[2,'Media']; return[3,'Alta']; }
@@ -5672,7 +6826,7 @@ function renderResumenSemana(){
       : libre ? `${libre.nombre || 'Carrera libre'} · ${mins}′ (fuera del plan)`
       : 'Descanso';
 
-    return `<div class="rs-dia ${s ? '' : 'descanso'}" title="${titulo}">
+    return `<div class="rs-dia ${s ? '' : 'descanso'}" title="${ceEsc(titulo)}">
       <span class="rs-caja"><i style="height:${alto}px;background:${color}"></i></span>
       <b>${letra}</b>
       <em style="display:block;font-size:8.5px;font-style:normal;color:var(--faint);margin-top:1px;min-height:11px">${(s || libre) ? mins + '′' : ''}</em>
@@ -5709,6 +6863,39 @@ function renderResumenSemana(){
     </div>`;
   card.style.display='block';
 }
+
+/**
+ * "Por qué tu plan prioriza esto." Traducción en español llano de la misma
+ * decisión que ya escribió tu plan (miEnfoqueActual, backend) — sin ritmos,
+ * porcentajes de confianza ni nombres de eje en jerga. Se pide una sola vez
+ * por sesión de la app (no en cada refresco): la prioridad de la semana no
+ * cambia entrenamiento a entrenamiento.
+ */
+let _miEnfoquePedido = false;
+async function renderMiEnfoque(){
+  const card = document.getElementById('mi-enfoque-card');
+  if(!card || _miEnfoquePedido) return;
+  _miEnfoquePedido = true;
+  try{
+    const r = await httpsCallable(functions, 'miEnfoqueActual')();
+    const d = r.data;
+    if(!d || !d.ok || !d.enfoque){ card.style.display='none'; return; }
+    const e = d.enfoque;
+    card.innerHTML = `
+      <div class="rs-lbl">Por qué tu plan es así</div>
+      <div class="rs-card" style="padding:16px 18px">
+        <div style="font-size:14.5px;line-height:1.55;color:var(--text)">${e.mensaje}</div>
+        ${e.segundoEjeNombre
+          ? `<div style="font-size:12.5px;color:var(--muted);margin-top:8px">También seguimos trabajando ${e.segundoEjeNombre} de fondo.</div>`
+          : ''}
+      </div>`;
+    card.style.display='block';
+  }catch(err){
+    // Silencioso a propósito: es una explicación, no un dato crítico. Si
+    // falla, la app sigue funcionando sin ella.
+    card.style.display='none';
+  }
+}
 function renderReadiness(plan){
   const card = document.getElementById('readiness-card');
   if(!card) return;
@@ -5726,12 +6913,19 @@ function renderReadiness(plan){
   // le montaba encima y con tres cifras chocaba por los lados.
   const circ = LOGO_ARCO;
   const offset = circ * (1 - v/100);
+  // El arco arranca vacío (offset = circ, sin relleno) y se anima hasta el
+  // valor real -- no es decorativo, comunica "esto se acaba de calcular" en
+  // vez de aparecer ya lleno como un dato estático. Respeta reduced-motion:
+  // si el usuario lo pidió, arranca directo en el valor final.
+  const reduceMotion = window.matchMedia && matchMedia('(prefers-reduced-motion: reduce)').matches;
+  const offsetInicial = reduceMotion ? offset : circ;
   card.innerHTML = `
     <div class="rd-compact">
       <div class="rd-dial">
         <svg viewBox="6 14 60 42" fill="none">
           <path d="M12 48A24 24 0 0 1 60 48" stroke="var(--line2)" stroke-width="9" fill="none" stroke-linecap="round"/>
-          <path d="M12 48A24 24 0 0 1 60 48" stroke="${color}" stroke-width="9" fill="none" stroke-linecap="round" stroke-dasharray="${circ.toFixed(1)}" stroke-dashoffset="${offset.toFixed(1)}"/>
+          <path id="rd-arc-fill" d="M12 48A24 24 0 0 1 60 48" stroke="${color}" stroke-width="9" fill="none" stroke-linecap="round"
+                stroke-dasharray="${circ.toFixed(1)}" style="stroke-dashoffset:${offsetInicial.toFixed(1)};transition:stroke-dashoffset .7s cubic-bezier(.16,.8,.3,1)"/>
           <circle cx="36" cy="48" r="4.5" fill="${color}"/>
         </svg>
       </div>
@@ -5741,6 +6935,10 @@ function renderReadiness(plan){
       ${nota?`<div class="rd-c-note">${nota}</div>`:''}
     </div>`;
   card.style.display='block';
+  if(!reduceMotion){
+    const arc = document.getElementById('rd-arc-fill');
+    if(arc) requestAnimationFrame(()=> requestAnimationFrame(()=>{ arc.style.strokeDashoffset = offset.toFixed(1); }));
+  }
 }
 
 /** Color de la barra de confianza. */
@@ -5880,7 +7078,7 @@ function renderETP(plan){
           <div class="etp-lbl">Ritmo umbral estimado</div>
           <div class="etp-val">${hayRango?'~':''}${fmtPaceSeg(etp)}</div>
           ${hayRango ? `<div class="etp-rango">probablemente entre
-            <b>${fmtPaceSeg(r.min)}</b> y <b>${fmtPaceSeg(r.max)}</b>/km</div>` : ''}
+            <b>${fmtPaceSeg(r.min)}</b> y <b>${fmtPaceSeg(r.max)}</b></div>` : ''}
         </div>
       </div>
       <div class="etp-sub">El ritmo que puedes sostener antes de acumular lactato. De aquí salen todos los ritmos de tu plan.</div>
@@ -6089,10 +7287,23 @@ async function autoEnviarAReloj(){
   }catch(e){ /* el envio manual sigue disponible */ }
 }
 
-// Actualizar plan: MANTIENE la ventana rodante (no reinicia el ciclo).
+/**
+ * Actualizar/regenerar el plan: UNA sola función y un solo botón conceptual,
+ * llamado desde dos sitios (la pestaña Plan y Ajustes > Tu plan). Antes había
+ * dos acciones parecidas con nombres distintos ("Actualizar" vs "Regenerar")
+ * que hacían casi lo mismo — confundía cuál usar. Relee el estado real
+ * (computeState) y regenera con eso; MANTIENE la ventana rodante (no reinicia
+ * el ciclo). Es una decision del atleta: siempre con advertencia previa.
+ */
 window.actualizarPlan = async ()=>{
+  if(!await confirmSheet('Se van a recalcular tus próximas sesiones pendientes según tu estado actual. '
+    + 'Lo que ya corriste o marcaste como hecho no se toca.', 'Actualizar mi plan')) return;
+  const btn = document.getElementById('btn-update-plan');
+  const row = document.getElementById('row-regenerar');
   const loading=document.getElementById("plan-loading");
   if(loading) loading.style.display="block";
+  if(btn) btn.disabled = true;
+  if(row) row.style.pointerEvents = 'none';
   msg("","");
   try{
     await httpsCallable(functions,"computeState")();
@@ -6105,10 +7316,12 @@ window.actualizarPlan = async ()=>{
     autoEnviarAReloj();
   }catch(e){
     if(loading) loading.style.display="none";
-    msg("Error actualizando: "+(e.message||e),"err");
-  }
+    msg("Error actualizando: "+mensajeError(e),"err");
+  }finally{ if(btn) btn.disabled = false; if(row) row.style.pointerEvents = ''; }
 };
 window.generatePlan = async ()=>{
+  const btn = document.getElementById('btn-generate-plan');
+  if(btn) btn.disabled = true;
   document.getElementById('plan-loading').style.display='block';
   document.getElementById('plan-empty').style.display='none';
   document.getElementById('plan-result').style.display='none';
@@ -6155,9 +7368,9 @@ window.generatePlan = async ()=>{
     document.getElementById('plan-loading').style.display='none';
     if(e.code==='functions/failed-precondition'){
       msg('Primero configura tu plan (objetivo y disponibilidad).','err'); show('config');
-    } else { msg('Error generando plan: '+e.message,'err');
+    } else { msg('Error generando plan: '+mensajeError(e),'err');
       document.getElementById('plan-empty').style.display='block'; }
-  }
+  }finally{ if(btn) btn.disabled = false; }
 };
 
 // ============================================================================
@@ -6237,7 +7450,7 @@ async function renderCobertura(){
           ${[
             ['Días por semana', c.actual.sesiones, c.requisito.sesiones, ''],
             ['Volumen semanal', c.actual.km, c.requisito.km, ' km'],
-            ['Tirada más larga', c.actual.larga, c.requisito.larga, ' km'],
+            ['Carrera más larga', c.actual.larga, c.requisito.larga, ' km'],
           ].map(function(f){
             const ok = f[1] >= f[2];
             return `<div style="display:flex;justify-content:space-between;align-items:baseline;padding:4px 0;font-size:12px">
@@ -6392,7 +7605,7 @@ window.aceptarTest = async ()=>{
     window._sesiones = null; if(window.invalidarHistorial) window.invalidarHistorial();   // forzar relectura
     setTimeout(()=>loadPlan(), 1200);
   }catch(e){
-    msg('No se pudo agendar: '+(e.message||''),'err');
+    msg('No se pudo agendar: '+mensajeError(e),'err');
     renderPropuestaTest(window._planData||{});
   }
 };
@@ -6495,11 +7708,11 @@ function renderPlan(data){
           const diaCode = ['SU','MO','TU','WE','TH','FR','SA'][dow];
           return `
           <div class="day-row tappable${hoyF?' is-today':''}${s.estado==='ejecutada'?' is-done':''}${s.estado==='saltada'?' is-skipped':''}"
-               onclick="openSesion('${s.fecha}')">
+               data-fam="${d.familia}" onclick="openSesion('${s.fecha}')">
             <div class="day-tag">${DAY_ES[diaCode]||diaCode}<br><span class="day-date">${fechaCorta(s.fecha)}</span></div>
             <div class="day-body">
               <div class="day-name">
-                <span class="fam fam-${d.familia}"></span>${limpiaTitulo(d.titulo) || FAM_LABEL[d.familia] || d.familia}
+                ${famIconoHTML(d.familia,'fic-md')}${limpiaTitulo(d.titulo) || FAM_LABEL[d.familia] || d.familia}
                 ${hoyF?'<span class="today-pill">Hoy</span>':''}
                 ${meta.icono?`<span class="estado-pill" style="color:${meta.color}">${meta.icono} ${meta.lbl}</span>`:''}
               </div>
@@ -6507,10 +7720,19 @@ function renderPlan(data){
                 ? s.analisis.explicacion.split('.')[0]+'.'
                                 : (s.explicacion || d.guiaRitmo?.objetivoAtleta || d.estructura?.ejecucion || '')}</div>
             </div>
-            <div class="day-dur">${d.duracionMin}′${(()=>{const k=kmEstimados(d); return k?`<br><span class="day-km">${k} km</span>`:'';})()}<span class="day-zona">${d.zona}</span></div>
+            <div class="day-dur">${
+              (s.estado==='ejecutada' && s.ejecucion) ? (()=>{
+                // Ejecutada: lo real, no lo planeado -- antes seguía mostrando
+                // la duración/km del plan aunque ya hubiera un resultado real.
+                const e = s.ejecucion;
+                const kmReal = e.distanciaM ? (e.distanciaM/1000).toFixed(1) : null;
+                const paceReal = e.paceMedioSegKm ? fmtPaceSeg(e.paceMedioSegKm) : null;
+                return `${Math.round((e.movingTimeS||0)/60)}′${kmReal?`<br><span class="day-km">${kmReal} km</span>`:''}${paceReal?`<span class="day-zona">${paceReal}</span>`:''}`;
+              })() : `${d.duracionMin}′${(()=>{const k=kmEstimados(d); return k?`<br><span class="day-km">${k} km</span>`:'';})()}<span class="day-zona">${d.zona}</span>`
+            }</div>
             ${s.estado==='ejecutada' && s.ejecucion ? `<button class="day-share" title="Compartir esta carrera" aria-label="Compartir esta carrera" onclick="event.stopPropagation();compartirSesion('${s.fecha}')"><svg viewBox="0 0 24 24" fill="none"><path d="M12 16V4m0 0L8 8m4-4l4 4M5 15v3a2 2 0 002 2h10a2 2 0 002-2v-3" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></svg></button>` : ''}
             ${s.estado==='pendiente' ? `<button class="day-watch" title="Reenviar este entreno al reloj" onclick="enviarSesionAReloj(event,'${s.fecha}')"><svg viewBox="0 0 24 24" fill="none"><circle cx="12" cy="13.5" r="7.5" stroke="currentColor" stroke-width="2"/><path d="M9 2.5h6M12 10.5v3.5l2.5 1.5" stroke="currentColor" stroke-width="2" stroke-linecap="round"/></svg></button>` : ''}
-            <div class="day-chevron">›</div>
+            <div class="day-chevron"><svg width="18" height="18" viewBox="0 0 24 24" fill="none"><path d="M9 5l7 7-7 7" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></svg></div>
           </div>`;}).join('')}
       </div>`;
     cont.appendChild(block);
@@ -6519,9 +7741,15 @@ function renderPlan(data){
 }
 
 // --- Tema claro/oscuro (persistente + respeta el sistema) ---
+// Sol/luna en vez del glifo de fuente ◐/◑ que usaba antes -- variaba de
+// peso y alineación según plataforma, el mismo problema que ya se corrigió
+// en el resto de íconos de la app. Muestra el ícono del modo AL QUE SE
+// CAMBIA al tocar (sol si está oscuro, luna si está claro).
+const TT_SOL = '<svg viewBox="0 0 24 24" fill="none"><circle cx="12" cy="12" r="4.5" stroke="currentColor" stroke-width="2"/><path d="M12 2.5v2.5M12 19v2.5M4.2 4.2l1.8 1.8M18 18l1.8 1.8M2.5 12H5M19 12h2.5M4.2 19.8L6 18M18 6l1.8-1.8" stroke="currentColor" stroke-width="2" stroke-linecap="round"/></svg>';
+const TT_LUNA = '<svg viewBox="0 0 24 24" fill="none"><path d="M21 12.79A9 9 0 1111.21 3 7 7 0 0021 12.79z" stroke="currentColor" stroke-width="2" stroke-linejoin="round"/></svg>';
 function syncThemeBtn(){
   const dark = document.documentElement.getAttribute('data-theme')==='dark';
-  document.getElementById('theme-btn').textContent = dark ? '◑' : '◐';
+  document.querySelectorAll('.theme-toggle').forEach(btn => { btn.innerHTML = dark ? TT_SOL : TT_LUNA; });
 }
 // --- Explicación de métricas (hoja) ---
 const METRIC_INFO={
@@ -6723,12 +7951,12 @@ onAuthStateChanged(auth, async (user) => {
 });
 
 /* ===== Sesión extra ===== */
-let seDia = 'manana', seMin = 45;
+let seDia = 'manana', seMin = 45, seDeporte = 'running';
 window.abrirSesionExtra = function(){
   const m = document.getElementById('se-modal');
   const abierto = m.style.display !== 'none';
   m.style.display = abierto ? 'none' : 'block';
-  if(!abierto){ seDia='manana'; seMin=45;
+  if(!abierto){ seDia='manana'; seMin=45; seDeporte='running';
     const f=document.getElementById('se-fecha'); if(f) f.value='';
     const mi=document.getElementById('se-min'); if(mi) mi.value='';
     document.getElementById('se-resultado').innerHTML='';
@@ -6737,12 +7965,23 @@ window.abrirSesionExtra = function(){
 };
 window.seSetDia = function(k){ seDia = k; seMarcarChips(); };
 window.seSetMin = function(n){ seMin = n; const mi=document.getElementById('se-min'); if(mi) mi.value=''; seMarcarChips(); };
+window.seSetDeporte = function(dep){
+  seDeporte = dep;
+  const ex = document.getElementById('se-explica');
+  if(ex) ex.textContent = (dep==='natacion')
+    ? 'El motor arma una sesión de natación corta según cómo vengas: base aeróbica o recuperación, con ritmos por 100m desde tu umbral de Intervals.icu.'
+    : 'El motor elige del catálogo la que más aporta a tu objetivo y cabe en tu tiempo.';
+  seMarcarChips();
+};
 function seMarcarChips(){
   const man=document.getElementById('se-dia-manana');
   if(man) man.style.outline = (seDia==='manana')?'2px solid var(--accent,#B8FF2E)':'none';
   document.querySelectorAll('.se-min-btn').forEach(function(b){
     const activo = parseInt(b.getAttribute('data-min'))===seMin;
     b.style.outline = activo ? '2px solid var(--accent,#B8FF2E)' : 'none';
+  });
+  document.querySelectorAll('.se-dep-btn').forEach(function(b){
+    b.style.outline = (b.getAttribute('data-dep')===seDeporte) ? '2px solid var(--accent,#B8FF2E)' : 'none';
   });
 }
 window.buscarSesionExtra = async function(){
@@ -6757,36 +7996,49 @@ window.buscarSesionExtra = async function(){
   btn.disabled = true; btn.textContent = 'Buscando…'; out.innerHTML = '';
   try{
     const fn = httpsCallable(functions,'sesionExtraCallable');
-    const r = await fn({ fechaObjetivo: fecha, minutosDisponibles: min });
+    const r = await fn({ fechaObjetivo: fecha, minutosDisponibles: min, deporte: seDeporte });
     window._sesionExtraActual = { data: r.data, fecha: fecha };
-    out.innerHTML = renderSesionExtra(r.data);
+    let html = renderSesionExtra(r.data);
+    if(r.data && r.data.ok){
+      html += '<button onclick="agendarSesionExtraUI()" style="width:100%;margin-top:10px;padding:12px;border:none;border-radius:10px;background:var(--accent,#B8FF2E);color:#000;font-weight:600;cursor:pointer">Agendar este día</button>';
+    }
+    out.innerHTML = html;
   }catch(e){
-    out.innerHTML = '<div style="color:#e66;font-size:13px">No se pudo generar: '+(e.message||e)+'</div>';
+    out.innerHTML = '<div style="color:#e66;font-size:13px">No se pudo generar: '+mensajeError(e)+'</div>';
   }
   btn.disabled = false; btn.textContent = 'Buscar mi sesión';
 };
 function renderSesionExtra(d){
   if(!d || !d.ok) return '<div style="color:var(--muted);font-size:13px">'+((d&&d.motivo)||'Sin resultado')+'</div>';
+  const esNat = d.deporte === 'natacion';
   const pasos = d.eleccion.pasos.map(function(p){
+    const tipo = p.tipo==='calentamiento'?'calent.':p.tipo==='enfriamiento'?'enfr.':'';
+    if(esNat){
+      const rep = p.reps ? (p.reps+' × ') : '';
+      const rec = p.recuperacionSeg ? (' desc '+p.recuperacionSeg+'s') : '';
+      const rit = (p.paceMinSeg100m!=null) ? (' · '+fmtPace100(p.paceMinSeg100m)+'–'+fmtPace100(p.paceMaxSeg100m)+'/100m') : '';
+      return '<div style="display:flex;justify-content:space-between;padding:3px 0;font-size:14px"><span>'+rep+p.distM+'m'+rec+rit+'</span><span style="color:var(--muted);font-size:12px">'+tipo+'</span></div>';
+    }
     const rep = p.reps ? (p.reps+' × ') : '';
     const rec = p.recuperacionMin ? (' rec '+p.recuperacionMin+'′') : '';
-    const tipo = p.tipo==='calentamiento'?'calent.':p.tipo==='enfriamiento'?'enfr.':'';
     return '<div style="display:flex;justify-content:space-between;padding:3px 0;font-size:14px"><span>'+rep+p.min+'′ Z'+p.zona+rec+'</span><span style="color:var(--muted);font-size:12px">'+tipo+'</span></div>';
   }).join('');
   const carga = (d.impactoCargaPct!=null)
     ? '<div style="font-size:12px;color:var(--muted);margin-top:8px">Carga: +'+d.cargaExtra+' · añade ~'+d.impactoCargaPct+'% a tu semana</div>' : '';
   const aviso = d.advertencia
     ? '<div style="font-size:12px;color:#d90;margin-top:6px">⚠️ '+d.advertencia+'</div>' : '';
+  const nombre = esNat ? d.eleccion.nombre : d.eleccion.plantilla.nombre;
+  const intencion = esNat ? d.eleccion.intencion : (d.eleccion.plantilla.intencion||'');
+  const dist = (esNat && d.eleccion.distTotalM) ? ' · '+d.eleccion.distTotalM+'m' : '';
   return ''+
     '<div style="padding:12px;border:1px solid var(--line);border-radius:12px">'+
       '<div style="font-size:11px;color:var(--accent,#B8FF2E);text-transform:uppercase;letter-spacing:.5px">'+d.eje+'</div>'+
-      '<b style="color:var(--text);font-size:16px">'+d.eleccion.plantilla.nombre+'</b>'+
-      '<span style="color:var(--muted)"> · '+d.eleccion.minTotales+' min</span>'+
-      '<p style="font-size:13px;color:var(--muted);margin:6px 0">'+(d.eleccion.plantilla.intencion||'')+'</p>'+
+      '<b style="color:var(--text);font-size:16px">'+nombre+'</b>'+
+      '<span style="color:var(--muted)"> · '+d.eleccion.minTotales+' min'+dist+'</span>'+
+      '<p style="font-size:13px;color:var(--muted);margin:6px 0">'+intencion+'</p>'+
       '<div style="margin:8px 0">'+pasos+'</div>'+
       '<div style="font-size:13px;color:var(--text);margin-top:8px">'+d.porque+'</div>'+
       carga+aviso+
-      ''+
     '</div>';
 }
 window.agendarSesionExtraUI = async function(){
@@ -6797,19 +8049,28 @@ window.agendarSesionExtraUI = async function(){
   btns.forEach(function(b){ b.disabled = true; });
   try{
     const fn = httpsCallable(functions,'agendarSesionExtra');
-    const r = await fn({ fecha: cur.fecha, eje: cur.data.eje, eleccion: cur.data.eleccion });
+    const esNat = cur.data.deporte === 'natacion';
+    const r = await fn({ fecha: cur.fecha, eje: cur.data.eje, eleccion: cur.data.eleccion, deporte: cur.data.deporte||'running' });
+    const nota = esNat ? 'Aparecerá en tu semana. Aún no se envía al reloj — hazla desde la app.'
+      : 'Aparecerá en tu semana. Usa "Enviar a mi reloj" para mandarla a Garmin.';
     out.innerHTML = '<div style="padding:14px;border:1px solid var(--accent,#B8FF2E);border-radius:12px;color:var(--text)">'+
-      '✓ Agendada para el '+r.data.fecha+'. Aparecerá en tu semana. Usa "Enviar a mi reloj" para mandarla a Garmin.'+
+      '✓ Agendada para el '+r.data.fecha+'. '+nota+
       '</div>';
     if(typeof loadPlan==='function') setTimeout(loadPlan, 500);
   }catch(e){
     const msg = (e.code==='functions/already-exists')
       ? 'Ya tienes una sesión ese día. Elige otro día para la extra.'
-      : ('No se pudo agendar: '+(e.message||e));
+      : ('No se pudo agendar: '+mensajeError(e));
     out.innerHTML = out.innerHTML.replace('</div>', '<div style="color:#e66;font-size:13px;margin-top:8px">'+msg+'</div></div>');
     btns.forEach(function(b){ b.disabled = false; });
   }
 };
+/** mm:ss para un ritmo en segundos por 100m. */
+function fmtPace100(seg){
+  if(seg==null) return '';
+  const m = Math.floor(seg/60), s = Math.round(seg%60);
+  return m+':'+String(s).padStart(2,'0');
+}
 
 
 /* ===== Calendario (mover entrenos) ===== */
@@ -6929,6 +8190,11 @@ window.calNuevaSesion = function(fecha){
   h += '<b style="color:var(--text);font-size:17px">Sesion extra</b>';
   h += '<button onclick="calNuevaCerrar()" style="background:none;border:none;font-size:22px;color:var(--text);cursor:pointer">&times;</button></div>';
   h += '<div style="font-size:13px;color:var(--muted);margin-bottom:12px">Para el '+fLeg+'. El motor elige la que mas aporta a tu objetivo.</div>';
+  h += '<div style="font-size:12px;color:var(--muted);margin-bottom:6px">Que deporte?</div>';
+  h += '<div style="display:flex;gap:6px;margin-bottom:12px">';
+  h += '<button class="cn-dep" data-d="running" onclick="calNuevaDeporte(\'running\')" style="flex:1;padding:10px;border:1px solid var(--line);border-radius:10px;background:transparent;color:var(--text);cursor:pointer">Running</button>';
+  h += '<button class="cn-dep" data-d="natacion" onclick="calNuevaDeporte(\'natacion\')" style="flex:1;padding:10px;border:1px solid var(--line);border-radius:10px;background:transparent;color:var(--text);cursor:pointer">Natacion</button>';
+  h += '</div>';
   h += '<div style="font-size:12px;color:var(--muted);margin-bottom:6px">Cuantos minutos tienes?</div>';
   h += '<div style="display:flex;gap:6px;margin-bottom:12px">';
   h += '<button class="cn-min" data-m="30" onclick="calNuevaMin(30)" style="flex:1;padding:10px;border:1px solid var(--line);border-radius:10px;background:transparent;color:var(--text);cursor:pointer">30</button>';
@@ -6939,8 +8205,15 @@ window.calNuevaSesion = function(fecha){
   h += '<div id="cn-res" style="margin-top:12px"></div>';
   box.innerHTML = h;
   document.body.appendChild(box);
-  window._cnMin = 45; window._cnFecha = fecha;
+  window._cnMin = 45; window._cnFecha = fecha; window._cnDeporte = 'running';
   calNuevaMin(45);
+  calNuevaDeporte('running');
+};
+window.calNuevaDeporte = function(dep){
+  window._cnDeporte = dep;
+  document.querySelectorAll('.cn-dep').forEach(function(b){
+    b.style.outline = (b.getAttribute('data-d')===dep) ? '2px solid var(--accent,#B8FF2E)' : 'none';
+  });
 };
 window.calNuevaCerrar = function(){ const b=document.getElementById('cal-nueva'); if(b) b.remove(); };
 window.calNuevaMin = function(n){
@@ -6956,7 +8229,7 @@ window.calNuevaBuscar = async function(){
   btn.disabled = true; btn.textContent = 'Buscando...';
   try{
     const fn = httpsCallable(functions,'sesionExtraCallable');
-    const r = await fn({ fechaObjetivo: fecha, minutosDisponibles: window._cnMin });
+    const r = await fn({ fechaObjetivo: fecha, minutosDisponibles: window._cnMin, deporte: window._cnDeporte||'running' });
     window._sesionExtraActual = { data: r.data, fecha: fecha };
     let out = renderSesionExtra(r.data);
     if(r.data && r.data.ok){
@@ -6964,7 +8237,7 @@ window.calNuevaBuscar = async function(){
     }
     res.innerHTML = out;
   }catch(e){
-    res.innerHTML = '<div style="color:#e66;font-size:13px">No se pudo generar: '+(e.message||e)+'</div>';
+    res.innerHTML = '<div style="color:#e66;font-size:13px">No se pudo generar: '+mensajeError(e)+'</div>';
   }
   btn.disabled = false; btn.textContent = 'Buscar mi sesion';
 };
@@ -6973,12 +8246,12 @@ window.calNuevaAgendar = async function(){
   if(!cur || !cur.data || !cur.data.ok) return;
   try{
     const fn = httpsCallable(functions,'agendarSesionExtra');
-    await fn({ fecha: cur.fecha, eje: cur.data.eje, eleccion: cur.data.eleccion });
+    await fn({ fecha: cur.fecha, eje: cur.data.eje, eleccion: cur.data.eleccion, deporte: cur.data.deporte||'running' });
     calNuevaCerrar();
     await calRecargar();
   }catch(e){
     const res = document.getElementById('cn-res');
-    const msg = (e.code==='functions/already-exists') ? 'Ya tienes una sesion ese dia.' : ('No se pudo agendar: '+(e.message||e));
+    const msg = (e.code==='functions/already-exists') ? 'Ya tienes una sesion ese dia.' : ('No se pudo agendar: '+mensajeError(e));
     if(res) res.innerHTML += '<div style="color:#e66;font-size:13px;margin-top:8px">'+msg+'</div>';
   }
 };
@@ -7060,20 +8333,57 @@ async function calRecargarSilencioso(){
       <h3>Compartir entreno</h3>
       <button class="ce-x" onclick="cerrarCompartir()" aria-label="Cerrar">✕</button>
     </div>
-    <div class="ce-tabs" role="tablist">
-      <button class="ce-tab on" role="tab" aria-selected="true" data-plantilla="editorial" onclick="cePlantilla('editorial')">Editorial</button>
-      <button class="ce-tab" role="tab" aria-selected="false" data-plantilla="deportivo" onclick="cePlantilla('deportivo')">Deportivo</button>
-      <button class="ce-tab" role="tab" aria-selected="false" data-plantilla="minimal" onclick="cePlantilla('minimal')">Minimal</button>
-      <button class="ce-tab" role="tab" aria-selected="false" data-plantilla="data" onclick="cePlantilla('data')">Data</button>
-      <button class="ce-tab" role="tab" aria-selected="false" data-plantilla="carrera" onclick="cePlantilla('carrera')">Carrera</button>
-      <button class="ce-tab" role="tab" aria-selected="false" data-plantilla="hito" onclick="cePlantilla('hito')">Hito</button>
-      <button class="ce-tab" role="tab" aria-selected="false" data-plantilla="test" onclick="cePlantilla('test')">Test</button>
+    <div class="ce-tab-groups">
+      <div id="ce-grp-plan">
+        <div>
+          <div class="ce-grp-lbl">Tu entreno</div>
+          <div class="ce-tabs" role="tablist">
+            <button class="ce-tab on" role="tab" aria-selected="true" data-plantilla="editorial" onclick="cePlantilla('editorial')">Editorial</button>
+            <button class="ce-tab" role="tab" aria-selected="false" data-plantilla="deportivo" onclick="cePlantilla('deportivo')">Deportivo</button>
+            <button class="ce-tab" role="tab" aria-selected="false" data-plantilla="minimal" onclick="cePlantilla('minimal')">Minimal</button>
+            <button class="ce-tab" role="tab" aria-selected="false" data-plantilla="data" onclick="cePlantilla('data')">Data</button>
+          </div>
+        </div>
+        <div>
+          <div class="ce-grp-lbl">Carrera</div>
+          <div class="ce-tabs" role="tablist">
+            <button class="ce-tab" role="tab" aria-selected="false" data-plantilla="carrera" onclick="cePlantilla('carrera')">Carrera</button>
+            <button class="ce-tab" role="tab" aria-selected="false" data-plantilla="hito" onclick="cePlantilla('hito')">Hito</button>
+            <button class="ce-tab" role="tab" aria-selected="false" data-plantilla="test" onclick="cePlantilla('test')">Test</button>
+          </div>
+        </div>
+      </div>
+      <div id="ce-grp-cruzado">
+        <div class="ce-grp-lbl">Fuera del plan <em>· nuevo</em></div>
+        <div class="ce-tabs" role="tablist">
+          <button class="ce-tab" role="tab" aria-selected="false" data-plantilla="fuerza" onclick="cePlantilla('fuerza')">Fuerza</button>
+          <button class="ce-tab" role="tab" aria-selected="false" data-plantilla="natacion" onclick="cePlantilla('natacion')">Natación</button>
+          <button class="ce-tab" role="tab" aria-selected="false" data-plantilla="ciclismo" onclick="cePlantilla('ciclismo')">Ciclismo</button>
+          <button class="ce-tab" role="tab" aria-selected="false" data-plantilla="cardio" onclick="cePlantilla('cardio')">Cardio</button>
+        </div>
+      </div>
     </div>
     <div class="ce-namewrap" id="ce-namewrap" style="display:none">
       <input type="text" id="ce-nombre" class="ce-nombre" maxlength="42" placeholder="Nombre de la carrera (ej. Media Maratón de Bogotá)" oninput="ceSetNombre(this.value)"/>
     </div>
+    <div class="ce-libre-form" id="ce-libre-form">
+      <div class="ce-libre-row">
+        <div style="flex:1"><div class="ce-libre-lbl">Duración</div>
+          <input type="text" id="ce-libre-duracion" class="ce-nombre" maxlength="16" placeholder="ej. 40 min" oninput="ceSetLibre('duracion', this.value)"/></div>
+        <div style="flex:1"><div class="ce-libre-lbl" id="ce-libre-dist-lbl">Distancia</div>
+          <input type="text" id="ce-libre-distancia" class="ce-nombre" maxlength="20" placeholder="ej. 2000 m" oninput="ceSetLibre('distancia', this.value)"/></div>
+      </div>
+      <div><div class="ce-libre-lbl">Nota (opcional)</div>
+        <input type="text" id="ce-libre-nota" class="ce-nombre" maxlength="60" placeholder="ej. Tren inferior · 5 ejercicios" oninput="ceSetLibre('nota', this.value)"/></div>
+    </div>
     <div class="ce-stagewrap" id="ce-stagewrap">
       <div class="ce-card" id="ce-card"></div>
+      <div class="ce-draghint" id="ce-draghint"><svg width="14" height="14" viewBox="0 0 24 24" fill="none"><path d="M12 3v18M5 8l-3 4 3 4M19 8l3 4-3 4" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></svg>Arrastra para mover</div>
+    </div>
+    <div class="ce-zoomrow" id="ce-zoomrow">
+      <svg width="18" height="18" viewBox="0 0 24 24" fill="none"><circle cx="10" cy="10" r="6.5" stroke="currentColor" stroke-width="2"/><path d="M15 15l5 5" stroke="currentColor" stroke-width="2" stroke-linecap="round"/></svg>
+      <input type="range" id="ce-zoom" min="1" max="2.5" step="0.02" value="1" oninput="ceSetZoom(this.value)" aria-label="Ampliar foto"/>
+      <svg width="22" height="22" viewBox="0 0 24 24" fill="none"><circle cx="10" cy="10" r="6.5" stroke="currentColor" stroke-width="2"/><path d="M15 15l5 5" stroke="currentColor" stroke-width="2" stroke-linecap="round"/></svg>
     </div>
     <div class="ce-actions">
       <button class="ce-btn ce-btn-ghost" onclick="document.getElementById('ce-file').click()">Cambiar foto</button>

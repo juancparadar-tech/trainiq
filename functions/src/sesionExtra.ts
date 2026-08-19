@@ -2,19 +2,27 @@ import { db } from "./lib/firestore";
 import { brechasDe } from "./perfilEvento";
 import { elegirSesion, Contexto, Eleccion } from "./catalogo";
 import { Eje } from "./perfil";
+import { construirSesionNatacion, EleccionNatacion } from "./natacion";
 
 export interface SesionExtraInput {
   uid: string;
   fechaObjetivo: string;
   minutosDisponibles: number;
+  /** 'running' (por defecto) o 'natacion'. Natación no pasa por el catálogo
+   *  de running: es su propio Prescription Engine (ver natacion.ts). */
+  deporte?: "running" | "natacion";
+  /** Umbral de natación (s/100m), ya leído de Intervals.icu por el llamador.
+   *  Si falta y deporte='natacion', se devuelve motivo, no se inventa. */
+  umbralNatacionSeg100m?: number | null;
 }
 
 export interface SesionExtraResultado {
   ok: boolean;
   motivo?: string;
-  eje?: Eje;
+  deporte?: "running" | "natacion";
+  eje?: Eje | "natacion";
   porque?: string;
-  eleccion?: Eleccion;
+  eleccion?: Eleccion | EleccionNatacion;
   advertencia?: string | null;
   /** Carga estimada que añade esta sesión (min ponderados por intensidad). */
   cargaExtra?: number;
@@ -52,13 +60,31 @@ function ejeDeSesion(s: any): string | null {
 }
 
 export async function sesionExtra(input: SesionExtraInput): Promise<SesionExtraResultado> {
-  const { uid, fechaObjetivo, minutosDisponibles } = input;
+  const { uid, fechaObjetivo, minutosDisponibles, deporte } = input;
   if (minutosDisponibles < 15) {
     return { ok: false, motivo: "Con menos de 15 minutos no alcanza para una sesión con sentido." };
   }
 
   const br: any = await brechasDe(uid);
   if (!br.ok) return { ok: false, motivo: `No pude leer tu perfil (${br.motivo}).` };
+
+  // ---- Natación: Prescription Engine aparte, no pasa por el catálogo de running ----
+  if (deporte === "natacion") {
+    const umbral = input.umbralNatacionSeg100m;
+    if (!umbral) {
+      return {
+        ok: false, deporte: "natacion",
+        motivo: "No tienes un umbral de natación configurado en Intervals.icu " +
+          "(Settings → Swim). Configúralo ahí para que el motor pueda prescribir ritmos.",
+      };
+    }
+    const readiness: number = br.readiness ?? br.tsb ?? 0;
+    const eleccion = construirSesionNatacion(minutosDisponibles, readiness, umbral);
+    return {
+      ok: true, deporte: "natacion", eje: "natacion",
+      porque: eleccion.intencion, eleccion,
+    };
+  }
 
   const filas: any[] = br.filas || [];
   if (!filas.length) return { ok: false, motivo: "No hay brechas calculables todavía." };

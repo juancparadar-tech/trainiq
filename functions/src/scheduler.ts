@@ -94,17 +94,17 @@ export const REGLAS: Regla[] = [
   },
   // R-5 (48 h entre estímulos del mismo eje) queda sustituida por R-13, que
   // hace lo mismo con el tiempo propio de cada eje en vez de 48 h planas.
-  {
-    id: "R-6",
-    descripcion: "La sesión clave va tras el mayor descanso disponible",
-    dura: false,
-    viola: (c, plan, dias) => {
-      if (!c.sesion.clave) return false;
-      const previo = dias[c.dia - 1];
-      // Se prefiere que el día anterior esté libre, o al menos vacío de sesiones.
-      return !!previo && previo.disponible && enDia(plan, c.dia - 1).length > 0;
-    },
-  },
+  //
+  // R-6 ("la sesión clave va tras el mayor descanso disponible") quedó
+  // sustituida por R-11: R-6 solo miraba si el día anterior estaba libre
+  // (booleano, un día de horizonte); R-11 mide el descanso REAL acumulado
+  // (varios días flojos seguidos valen más que uno suelto) y lo compara
+  // contra el mejor día disponible, no solo contra "ayer". Con las dos
+  // activas a la vez, una sesión clave mal ubicada pagaba 2000 puntos de
+  // penalización por el mismo motivo (rotas.length * 1000 cada una) en vez
+  // de 1000 como cualquier otra regla blanda — sesgaba al scheduler a
+  // sacrificar otras reglas (ej. R-12, tres días de carga seguidos) solo
+  // para evitar el doble castigo de R-6+R-11 sobre la sesión clave.
   {
     id: "R-7",
     descripcion: "La tirada larga va en el día con más tiempo disponible",

@@ -98,8 +98,40 @@ button{font-family:inherit}
 .gate-card .btn{width:100%}
 .gate-err{margin-top:16px;font-size:12.5px;color:var(--danger);line-height:1.5}
 
-/* ---------- Layout ---------- */
-.wrap{max-width:1500px;margin:0 auto;padding:24px 22px 70px}
+/* ---------- Layout: central con navegación lateral ---------- */
+/* Antes esto era un solo scroll largo (Resumen -> Embudo -> Invitaciones ->
+   Espera -> Atletas). Se reorganiza en tres vistas con su propia sección de
+   la barra lateral, para que la consola se sienta como una central con
+   destinos claros (Resumen / Acceso / Atletas) y no como una página que hay
+   que barrer entera para encontrar algo. Los datos y las funciones de render
+   no cambian: solo dónde vive cada bloque y cómo se navega entre ellos. */
+.shell{max-width:1500px;margin:0 auto;display:flex;align-items:flex-start}
+.side{position:sticky;top:65px;flex-shrink:0;width:196px;display:flex;
+  flex-direction:column;gap:2px;padding:22px 10px 40px 22px;
+  max-height:calc(100vh - 65px);overflow-y:auto}
+.side-btn{display:flex;align-items:center;justify-content:space-between;gap:8px;
+  width:100%;background:none;border:none;font-family:inherit;font-size:13.5px;
+  font-weight:700;color:var(--muted);padding:10px 12px;border-radius:10px;
+  cursor:pointer;text-align:left;transition:background var(--tr),color var(--tr)}
+.side-btn:hover{background:var(--surface2);color:var(--text)}
+.side-btn:focus-visible{outline:2px solid var(--accent);outline-offset:-2px}
+.side-btn.on{background:var(--accent-dim);color:var(--accent)}
+.side-badge{background:var(--surface3);color:var(--faint);font-size:10px;
+  font-weight:800;border-radius:20px;padding:1.5px 7px;min-width:18px;
+  text-align:center;font-variant-numeric:tabular-nums}
+.side-btn.on .side-badge{background:var(--accent);color:var(--on-accent)}
+.side-badge.alert{background:var(--danger-dim);color:var(--danger)}
+.side-btn.on .side-badge.alert{background:var(--danger);color:#fff}
+.content{flex:1;min-width:0;padding:24px 22px 70px}
+.vista{display:flex;flex-direction:column}
+@media(max-width:900px){
+  .shell{flex-direction:column}
+  .side{position:sticky;top:0;z-index:19;width:100%;max-height:none;
+    flex-direction:row;background:var(--bg);border-bottom:1px solid var(--line);
+    padding:8px 10px;overflow-x:auto;gap:4px}
+  .side-btn{white-space:nowrap;padding:8px 12px;width:auto}
+  .content{padding:18px 14px 60px}
+}
 .seclbl{font-family:'Space Grotesk',sans-serif;font-size:11px;font-weight:700;
   letter-spacing:.11em;text-transform:uppercase;color:var(--faint);margin:30px 0 12px;
   display:flex;align-items:center;gap:10px}
@@ -323,23 +355,35 @@ td.t-right{font-variant-numeric:tabular-nums}
 .br-tag{font-size:9px;font-weight:800;text-transform:uppercase;letter-spacing:.03em;
   padding:2px 5px;border-radius:4px;margin-left:5px;white-space:nowrap}
 
-/* ---------- Perfil fisiológico · fase 0 ---------- */
+/* Brechas como barras: reemplaza la tabla de peso/actual/requerido/confianza
+   por "cuánto falta", que es la única pregunta que importa de un vistazo. */
+.brecha-lista{display:flex;flex-direction:column;gap:8px}
+.brecha-fila{display:flex;align-items:center;gap:14px;background:var(--surface2);border:1px solid var(--line);
+  border-radius:var(--r-md);padding:11px 15px}
+.brecha-fila .nom{width:120px;flex-shrink:0;font-weight:700;font-size:12.5px}
+.brecha-fila .barra{flex:1;height:8px;background:var(--surface3);border-radius:99px;overflow:hidden}
+.brecha-fila .barra i{display:block;height:100%}
+.brecha-fila .pct{width:64px;text-align:right;font-family:'Space Mono',monospace;font-size:12px;font-weight:700;flex-shrink:0}
+
+/* ---------- Perfil fisiológico ---------- */
 /* Fase 0 solo mide: no prescribe ni ordena adaptaciones. El panel existe para
    validar sobre atletas reales que la deriva aeróbica discrimina y que los
    cortes del 5 y el 8 % separan de verdad. */
 .pf-head{display:flex;align-items:center;justify-content:space-between;gap:12px;flex-wrap:wrap;margin-bottom:9px}
 .pf-note{font-size:11px;color:var(--faint);line-height:1.5;flex:1;min-width:190px}
-.pf-grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(132px,1fr));gap:9px}
-.pf-c{background:var(--surface);border:1px solid var(--line);border-radius:var(--r-md);padding:12px 13px}
+.pf-grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(240px,1fr));gap:10px}
+.pf-c{background:var(--surface);border:1px solid var(--line);border-radius:var(--r-md);padding:14px 16px}
 .pf-c.off{opacity:.55}
-.pf-t{font-size:10px;font-weight:700;letter-spacing:.05em;text-transform:uppercase;color:var(--faint);margin-bottom:6px}
+.pf-t{font-size:13.5px;font-weight:700;margin-bottom:7px;display:flex;align-items:center;gap:8px;flex-wrap:wrap}
 .pf-v{font-family:'Space Grotesk',sans-serif;font-size:20px;font-weight:800;line-height:1;font-variant-numeric:tabular-nums}
-.pf-u{font-size:9.5px;color:var(--faint);margin-top:4px;line-height:1.35}
-.pf-conf{display:flex;align-items:center;gap:5px;margin-top:8px;font-size:9.5px;color:var(--faint)}
-.pf-bar{flex:1;height:3px;background:var(--surface3);border-radius:2px;overflow:hidden}
-.pf-bar i{display:block;height:100%;border-radius:2px}
-.pf-mem{margin-top:10px;font-size:10.5px;color:var(--muted);line-height:1.5;padding-top:8px;border-top:1px solid var(--line)}
+.pf-v small{font-size:11px;font-weight:600;color:var(--faint);margin-left:4px}
+.pf-u{font-size:12px;color:var(--muted);margin-top:4px;line-height:1.4}
+.pf-mem{margin-top:9px;font-size:12px;color:var(--muted);line-height:1.5;padding-top:9px;border-top:1px solid var(--line)}
 .pf-mem b{color:var(--text);font-weight:700}
+.pf-estado{font-size:10.5px;font-weight:700;padding:2px 9px;border-radius:99px}
+.pf-estado.bien{background:var(--good-dim);color:var(--good)}
+.pf-estado.media{background:var(--warn-dim);color:var(--warn)}
+.pf-estado.baja{background:var(--danger-dim);color:var(--danger)}
 .pf-der{display:flex;flex-wrap:wrap;gap:6px;margin-top:10px}
 .pf-d{font-size:10px;font-weight:700;padding:3px 7px;border-radius:5px;font-variant-numeric:tabular-nums}
 .pf-diag{margin-top:10px;font-size:10.5px;color:var(--faint);line-height:1.55}
@@ -407,6 +451,19 @@ td.t-right{font-variant-numeric:tabular-nums}
 .cond-d{font-size:10.5px;color:var(--faint);margin-top:8px;line-height:1.45}
 .cond-d b{font-weight:700}
 
+/* Vista general: una sola gráfica interactiva, ancho completo. */
+.vg-box{background:var(--surface);border:1px solid var(--line);border-radius:var(--r);padding:18px 20px 14px;margin-bottom:18px}
+.vg-metricas{display:flex;gap:7px;flex-wrap:wrap;margin-bottom:14px}
+.vg-chip{border:1px solid var(--line);background:var(--surface2);color:var(--muted);font-size:12px;font-weight:700;
+  padding:7px 13px;border-radius:99px;cursor:pointer;transition:var(--tr)}
+.vg-chip.on{background:color-mix(in srgb, var(--vgc, var(--accent)) 16%, transparent);border-color:var(--vgc, var(--accent));color:var(--vgc, var(--accent))}
+.vg-chip:hover:not(.on){border-color:var(--line2)}
+.vg-head{display:flex;align-items:baseline;gap:12px;margin-bottom:6px;flex-wrap:wrap}
+.vg-val{font-family:'Space Grotesk',sans-serif;font-size:26px;font-weight:800}
+.vg-tend{font-size:12.5px;font-weight:700}
+.vg-ult{font-size:11.5px;color:var(--faint)}
+.vg-punto{min-height:16px;margin-top:6px;font-size:12px;color:var(--muted)}
+
 /* ---------- Revisión del atleta (vista de coach) ---------- */
 /* Pantalla completa y no el drawer lateral: comparar prescrito con ejecutado
    necesita ancho, y en 430px las dos columnas no caben sin partir cifras. */
@@ -426,19 +483,36 @@ td.t-right{font-variant-numeric:tabular-nums}
   color:var(--faint);padding:6px 11px;border-radius:6px;cursor:pointer;transition:var(--tr)}
 .rev-per button.on{background:var(--accent);color:var(--on-accent)}
 
-/* Señales: el diagnóstico va primero porque es la conclusión, no el dato. */
-.sig{display:flex;flex-direction:column;gap:8px;margin-bottom:6px}
-.sig-row{display:flex;gap:11px;align-items:flex-start;background:var(--surface);
-  border:1px solid var(--line);border-left:3px solid var(--line2);
-  border-radius:var(--r-md);padding:12px 15px;font-size:13px;line-height:1.5}
-.sig-row.mal{border-left-color:var(--danger);background:var(--danger-dim)}
-.sig-row.warn{border-left-color:var(--warn)}
-.sig-row.info{border-left-color:var(--good)}
-.sig-ic{font-family:'Space Mono',monospace;font-weight:700;font-size:12px;flex-shrink:0;
-  width:18px;text-align:center;margin-top:1px}
-.sig-row.mal .sig-ic{color:var(--danger)}
-.sig-row.warn .sig-ic{color:var(--warn)}
-.sig-row.info .sig-ic{color:var(--good)}
+
+/* Triage: lo mismo que "Lectura del motor" (misma señal g.señales), pero
+   como tira horizontal arriba de todo — para ver primero qué necesita
+   atención sin bajar hasta el final de la ficha. */
+.triage{display:flex;gap:8px;overflow-x:auto;padding-bottom:2px;margin-bottom:22px;
+  scrollbar-width:none}
+.triage::-webkit-scrollbar{display:none}
+.chip{flex:0 0 auto;display:flex;align-items:center;gap:8px;padding:9px 13px;border-radius:11px;
+  font-size:12.5px;font-weight:600;white-space:nowrap;border:1px solid transparent}
+.chip svg{flex:0 0 auto}
+.chip.mal{background:var(--danger-dim);color:var(--danger)}
+.chip.warn{background:var(--warn-dim);color:var(--warn)}
+.chip.info{background:var(--good-dim);color:var(--good)}
+
+/* Cumplimiento: antes 6 numeros sueltos que habia que sumar mentalmente
+   para ver la proporcion real. La barra la muestra de un vistazo; los
+   numeros quedan de leyenda debajo, no como unica fuente. */
+.cump-bar{display:flex;height:13px;border-radius:99px;overflow:hidden;background:var(--surface2);
+  margin-bottom:14px;border:1px solid var(--line)}
+.cump-bar i{display:block;height:100%}
+.cump-leg{display:grid;grid-template-columns:repeat(auto-fit,minmax(112px,1fr));gap:10px 16px;
+  margin-bottom:18px}
+.cump-leg .it{display:flex;align-items:baseline;gap:7px}
+.cump-leg .dot{width:8px;height:8px;border-radius:2px;flex:0 0 auto}
+.cump-leg b{font-family:'Space Grotesk',sans-serif;font-weight:800;font-size:15px}
+.cump-leg span{font-size:10.5px;color:var(--faint)}
+.cond-c.flag{border-left:3px solid var(--warn)}
+.cond-rango{display:flex;justify-content:space-between;font-size:9.5px;color:var(--faint);
+  margin-top:-3px}
+.cond-punto{min-height:14px;font-size:10.5px;color:var(--text);margin-top:2px;font-variant-numeric:tabular-nums}
 
 /* Trayectoria: base, fatiga y frescura en el mismo eje que ve el atleta. */
 .tray{background:var(--surface);border:1px solid var(--line);border-radius:var(--r-md);padding:16px 18px}
@@ -543,58 +617,91 @@ html[data-tema="claro"] .ent-r.cruz .ent-t{color:var(--info)}
     <div class="top-sp"></div>
     <div class="top-meta" id="meta">—</div>
     <button class="btn" id="btn-tema" onclick="cambiarTema()" title="Cambiar tema" aria-label="Cambiar entre tema claro y oscuro">◐</button>
-    <button class="btn" id="btn-modo" onclick="cambiarModo()">—</button>
     <button class="btn" id="btn-ref" onclick="cargar()">Refrescar</button>
-    <button class="btn" onclick="regenerarTodos()" title="Reescribe el plan de todos con la versión actual del motor">Regenerar planes</button>
     <button class="btn" onclick="salir()">Salir</button>
   </div>
 
-  <div class="wrap">
-    <div id="cargando" class="loading"><span class="spin"></span><br><br>Leyendo el estado de los atletas…</div>
-    <div id="cuerpo" style="display:none">
-      <div class="seclbl">Resumen</div>
-      <div class="kpis" id="kpis"></div>
+  <div class="shell">
+    <nav class="side" id="side" aria-label="Secciones de la consola">
+      <button class="side-btn on" data-v="resumen" onclick="mostrarVista('resumen')">Resumen</button>
+      <button class="side-btn" data-v="acceso" onclick="mostrarVista('acceso')">
+        Acceso <span class="side-badge" id="badge-acceso">0</span>
+      </button>
+      <button class="side-btn" data-v="atletas" onclick="mostrarVista('atletas')">
+        Atletas <span class="side-badge" id="badge-atletas">0</span>
+      </button>
+    </nav>
+    <div class="content">
+      <div id="cargando" class="loading"><span class="spin"></span><br><br>Leyendo el estado de los atletas…</div>
+      <div id="cuerpo" style="display:none">
 
-      <div class="seclbl">Embudo de activación</div>
-      <div class="fun" id="fun"></div>
+        <section class="vista" id="vista-resumen">
+          <div class="seclbl">Resumen</div>
+          <div class="kpis" id="kpis"></div>
 
-      <div class="seclbl">Enlaces de invitación <span class="cnt" id="inv-cnt">0</span></div>
-      <div class="inv-new">
-        <div class="fld" style="flex:2;min-width:170px">
-          <label for="inv-nota">Para quién (nota interna)</label>
-          <input class="inp" id="inv-nota" placeholder="Grupo del sábado, Ana del club…"/>
-        </div>
-        <div class="fld" style="width:104px">
-          <label for="inv-usos">Usos</label>
-          <input class="inp" id="inv-usos" type="number" min="1" max="100" value="1"/>
-        </div>
-        <div class="fld" style="width:104px">
-          <label for="inv-dias">Días</label>
-          <input class="inp" id="inv-dias" type="number" min="1" max="365" value="30"/>
-        </div>
-        <button class="btn btn-primary" id="btn-inv" onclick="crearInvitacion()">Crear enlace</button>
-      </div>
-      <div class="wl" id="inv"></div>
+          <div class="seclbl">Embudo de activación</div>
+          <div class="fun" id="fun"></div>
+        </section>
 
-      <div class="seclbl">Lista de espera <span class="cnt" id="wl-cnt">0</span></div>
-      <div class="wl" id="wl"></div>
+        <section class="vista" id="vista-acceso" style="display:none">
+          <div class="seclbl">Estado de la beta</div>
+          <div class="inv-row" style="justify-content:space-between">
+            <div class="inv-meta" style="flex:1"><b id="modo-beta-txt">—</b><br>
+              Cerrada: solo entra quien tenga invitación. Abierta: cualquiera con Google entra sin invitación.</div>
+            <button class="btn" id="btn-modo" onclick="cambiarModo()">—</button>
+          </div>
 
-      <div class="seclbl">Atletas <span class="cnt" id="at-cnt">0</span></div>
-      <div class="tbl-tools">
-        <input class="inp" id="buscar" placeholder="Buscar por correo o nombre…" oninput="pintarTabla()" style="flex:1;min-width:180px"/>
-        <div class="segs" id="filtros">
-          <button class="on" data-f="todos" onclick="filtrar('todos')">Todos</button>
-          <button data-f="alertas" onclick="filtrar('alertas')">Con alertas</button>
-          <button data-f="activos" onclick="filtrar('activos')">Activos 7d</button>
-          <button data-f="inactivos" onclick="filtrar('inactivos')">Inactivos</button>
-        </div>
-        <button class="btn btn-sm" onclick="invitarManual()">+ Invitar correo</button>
-      </div>
-      <div class="tbl-scroll">
-        <table>
-          <thead><tr id="thead"></tr></thead>
-          <tbody id="tbody"></tbody>
-        </table>
+          <div class="seclbl">Herramientas</div>
+          <div class="inv-row" style="justify-content:space-between">
+            <div class="inv-meta" style="flex:1"><b>Reenviar el plan a todos los relojes</b><br>
+              Empuja de nuevo a Intervals.icu → Garmin las sesiones pendientes de cada atleta con Intervals conectado.
+              Úsalo después de un cambio de motor que ya se regeneró en Firestore (ej. calentamiento, ritmo) para que
+              también llegue al reloj sin que cada atleta toque su propio botón.</div>
+            <button class="btn" id="btn-reenviar-relojes" onclick="reenviarTodosLosRelojes()">Reenviar a todos</button>
+          </div>
+
+          <div class="seclbl">Enlaces de invitación <span class="cnt" id="inv-cnt">0</span></div>
+          <div class="inv-new">
+            <div class="fld" style="flex:2;min-width:170px">
+              <label for="inv-nota">Para quién (nota interna)</label>
+              <input class="inp" id="inv-nota" placeholder="Grupo del sábado, Ana del club…"/>
+            </div>
+            <div class="fld" style="width:104px">
+              <label for="inv-usos">Usos</label>
+              <input class="inp" id="inv-usos" type="number" min="1" max="100" value="1"/>
+            </div>
+            <div class="fld" style="width:104px">
+              <label for="inv-dias">Días</label>
+              <input class="inp" id="inv-dias" type="number" min="1" max="365" value="30"/>
+            </div>
+            <button class="btn btn-primary" id="btn-inv" onclick="crearInvitacion()">Crear enlace</button>
+          </div>
+          <div class="wl" id="inv"></div>
+
+          <div class="seclbl">Lista de espera <span class="cnt" id="wl-cnt">0</span></div>
+          <div class="wl" id="wl"></div>
+        </section>
+
+        <section class="vista" id="vista-atletas" style="display:none">
+          <div class="seclbl">Atletas <span class="cnt" id="at-cnt">0</span></div>
+          <div class="tbl-tools">
+            <input class="inp" id="buscar" placeholder="Buscar por correo o nombre…" oninput="pintarTabla()" style="flex:1;min-width:180px"/>
+            <div class="segs" id="filtros">
+              <button class="on" data-f="todos" onclick="filtrar('todos')">Todos</button>
+              <button data-f="alertas" onclick="filtrar('alertas')">Con alertas</button>
+              <button data-f="activos" onclick="filtrar('activos')">Activos 7d</button>
+              <button data-f="inactivos" onclick="filtrar('inactivos')">Inactivos</button>
+            </div>
+            <button class="btn btn-sm" onclick="invitarManual()">+ Invitar correo</button>
+          </div>
+          <div class="tbl-scroll">
+            <table>
+              <thead><tr id="thead"></tr></thead>
+              <tbody id="tbody"></tbody>
+            </table>
+          </div>
+        </section>
+
       </div>
     </div>
   </div>
@@ -664,7 +771,7 @@ const auth = getAuth(app);
 const functions = getFunctions(app);
 const call = (n, d) => httpsCallable(functions, n)(d || {});
 
-let datos = null, filtro = 'todos', orden = { col: 'ultimoAcceso', desc: true };
+let datos = null, filtro = 'todos', orden = { col: 'ultimoAcceso', desc: true }, primeraPintada = true;
 
 /* ---------- Utilidades ---------- */
 const fmtDia = (iso) => {
@@ -753,11 +860,33 @@ window.cargar = async function(silencioso){
   }
 };
 
+/* ---------- Navegación entre vistas ---------- */
+let vistaActual = 'resumen';
+window.mostrarVista = function(v){
+  vistaActual = v;
+  document.querySelectorAll('.vista').forEach(function(s){
+    s.style.display = (s.id === 'vista-' + v) ? 'flex' : 'none';
+  });
+  document.querySelectorAll('.side-btn').forEach(function(b){
+    b.classList.toggle('on', b.dataset.v === v);
+  });
+  try{ localStorage.setItem('th_admin_vista', v); }catch(e){}
+  window.scrollTo(0, 0);
+};
+
 function pintar(){
   document.getElementById('cargando').style.display = 'none';
   document.getElementById('cuerpo').style.display = 'block';
 
   const m = datos.metricas;
+
+  // Badges de la barra lateral: cuántas cosas piden atención en cada sección.
+  const badgeAcceso = document.getElementById('badge-acceso');
+  badgeAcceso.textContent = m.enEspera || 0;
+  badgeAcceso.className = 'side-badge' + (m.enEspera ? ' alert' : '');
+  const badgeAtletas = document.getElementById('badge-atletas');
+  badgeAtletas.textContent = m.conAlertas || 0;
+  badgeAtletas.className = 'side-badge' + (m.conAlertas ? ' alert' : '');
   document.getElementById('meta').innerHTML =
     'Actualizado <b>' + new Date(datos.generadoAt).toLocaleTimeString('es',{hour:'2-digit',minute:'2-digit'}) + '</b>'
     + '<br>Beta <b>' + datos.modoBeta + '</b>';
@@ -765,6 +894,9 @@ function pintar(){
   const bm = document.getElementById('btn-modo');
   bm.textContent = datos.modoBeta === 'abierta' ? 'Cerrar beta' : 'Abrir beta';
   bm.className = 'btn' + (datos.modoBeta === 'abierta' ? ' btn-danger' : '');
+  document.getElementById('modo-beta-txt').innerHTML =
+    'Beta <span style="color:' + (datos.modoBeta === 'abierta' ? 'var(--danger)' : 'var(--good)') + '">'
+    + datos.modoBeta + '</span>';
 
   const pct = (a, b) => b ? Math.round((a / b) * 100) + '%' : '—';
   document.getElementById('kpis').innerHTML = [
@@ -788,6 +920,13 @@ function pintar(){
   pintarInvitaciones();
   pintarEspera();
   pintarTabla();
+
+  if(primeraPintada){
+    primeraPintada = false;
+    let v = 'resumen';
+    try{ v = localStorage.getItem('th_admin_vista') || 'resumen'; }catch(e){}
+    mostrarVista(v);
+  }
 }
 
 /* ---------- Embudo ---------- */
@@ -1045,28 +1184,36 @@ function pintarEspera(){
   ).join('');
 }
 
-window.invitar = async function(email, uid, btn){
-  btn.disabled = true; btn.textContent = 'Dando…';
+/**
+ * Envuelve un botón en su propio estado "cargando": lo deshabilita, cambia
+ * su texto, y lo restaura al terminar (éxito o error). Antes cada acción de
+ * admin reinventaba el mismo disabled+texto a mano por su cuenta -- un
+ * componente, no una convención que cada botón interpreta distinto.
+ */
+async function conCarga(btn, textoCarga, fn){
+  const original = btn.textContent;
+  btn.disabled = true; btn.textContent = textoCarga;
   try{
-    await call('adminInvitar', { email, uid });
+    return await fn();
+  } finally {
+    btn.disabled = false; btn.textContent = original;
+  }
+}
+
+window.invitar = async function(email, uid, btn){
+  try{
+    await conCarga(btn, 'Dando…', () => call('adminInvitar', { email, uid }));
     toast(email + ' ya tiene acceso.');
     await cargar(true);
-  }catch(e){
-    btn.disabled = false; btn.textContent = 'Dar acceso';
-    toast('No se pudo invitar.', true);
-  }
+  }catch(e){ toast('No se pudo invitar.', true); }
 };
 
 window.rechazar = async function(uid, btn){
-  btn.disabled = true; btn.textContent = '…';
   try{
-    await call('adminRechazar', { uid });
+    await conCarga(btn, '…', () => call('adminRechazar', { uid }));
     toast('Solicitud descartada.');
     await cargar(true);
-  }catch(e){
-    btn.disabled = false; btn.textContent = 'Descartar';
-    toast('No se pudo descartar.', true);
-  }
+  }catch(e){ toast('No se pudo descartar.', true); }
 };
 
 window.invitarManual = async function(){
@@ -1083,13 +1230,24 @@ window.cambiarModo = async function(){
   const abrir = datos.modoBeta !== 'abierta';
   if(abrir && !confirm('Abrir la beta deja entrar a CUALQUIERA con cuenta de Google. ¿Seguro?')) return;
   const btn = document.getElementById('btn-modo');
-  btn.disabled = true;
   try{
-    await call('adminModoBeta', { modo: abrir ? 'abierta' : 'cerrada' });
+    await conCarga(btn, btn.textContent, () => call('adminModoBeta', { modo: abrir ? 'abierta' : 'cerrada' }));
     toast(abrir ? 'Beta abierta a todos.' : 'Beta cerrada: solo invitados.');
     await cargar(true);
   }catch(e){ toast('No se pudo cambiar el modo.', true); }
-  btn.disabled = false;
+};
+
+window.reenviarTodosLosRelojes = async function(){
+  if(!confirm('Esto reenvía el plan pendiente de CADA atleta con Intervals.icu conectado. ¿Seguro?')) return;
+  const btn = document.getElementById('btn-reenviar-relojes');
+  try{
+    const r = await conCarga(btn, 'Enviando…', () => call('enviarATodosLosRelojes'));
+    const atletas = (r.data && r.data.atletas) || [];
+    const ok = atletas.filter(a => a.ok);
+    const totalEnviados = ok.reduce((s, a) => s + (a.enviados || 0), 0);
+    toast(`${ok.length} atleta(s) actualizados, ${totalEnviados} sesiones enviadas.`);
+    console.log('enviarATodosLosRelojes:', atletas);
+  }catch(e){ toast('No se pudo reenviar a los relojes.', true); }
 };
 
 /* ---------- Tabla ---------- */
@@ -1348,6 +1506,18 @@ function diaCorto(iso){
  * Sin selector de rango propio: el periodo del tablero ya lo gobierna, y dos
  * controles compitiendo confundirían sobre qué manda.
  */
+/** Lectura al tocar/pasar por un punto de la gráfica de base aeróbica/fatiga. */
+window.pmcPunto = function(i){
+  const serie = window._pmcSerie;
+  const el = document.getElementById('pmc-punto');
+  if(!serie || !el || !serie[i]) return;
+  const p = serie[i];
+  const fp = String(p.fecha || '').split('-');
+  const fTxt = fp.length === 3 ? (+fp[2] + ' ' + MES_CORTO[+fp[1]-1]) : p.fecha;
+  el.innerHTML = '<b>' + fTxt + '</b> · <span style="color:var(--c-ctl)">base ' + p.ctl.toFixed(1) + '</span>'
+    + ' · <span style="color:var(--c-atl)">fatiga ' + p.atl.toFixed(1) + '</span>'
+    + (p.tsb != null ? ' · recuperación ' + (p.tsb>0?'+':'') + p.tsb.toFixed(1) : '');
+};
 function graficaPMC(serie, bien){
   const pmc = (serie || []).filter(function(p){ return p.ctl != null && p.atl != null; });
   const n = pmc.length;
@@ -1377,6 +1547,14 @@ function graficaPMC(serie, bien){
   }).join('');
   const etiqY = [1, 0.5].map(function(f){
     return '<span style="bottom:' + (f*100).toFixed(0) + '%">' + Math.round(maxCarga*f) + '</span>';
+  }).join('');
+
+  // Puntos tocables sobre la base aeróbica (CTL): mismo patrón que Vista
+  // General y las miniseries -- tocar/pasar por un día muestra su valor real.
+  window._pmcSerie = pmc;
+  const puntosPMC = pmc.map(function(p, i){
+    return '<circle cx="' + x(i).toFixed(1) + '" cy="' + y(p.ctl).toFixed(1) + '" r="9" fill="transparent" '
+      + 'style="cursor:pointer" onmouseenter="pmcPunto(' + i + ')" onclick="pmcPunto(' + i + ')"/>';
   }).join('');
 
   /* --- Recuperación: barras ± sobre el cero --- */
@@ -1481,7 +1659,8 @@ function graficaPMC(serie, bien){
     + '</div>'
     + '<div class="pmc-card">'
       + '<div class="pmc-plot"><div class="pmc-yaxis">' + etiqY + '</div>'
-      + '<svg class="pmc-chart" viewBox="0 0 ' + W + ' ' + H + '" preserveAspectRatio="none" role="img" aria-label="Base aeróbica y fatiga reciente">'
+      + '<svg class="pmc-chart" viewBox="0 0 ' + W + ' ' + H + '" preserveAspectRatio="none" role="img" aria-label="Base aeróbica y fatiga reciente" '
+        + 'onmouseleave="var p=document.getElementById(\'pmc-punto\');if(p)p.textContent=\'\';">'
         + '<defs><linearGradient id="pmcFade" x1="0" y1="0" x2="0" y2="1">'
         + '<stop offset="0%" style="stop-color:var(--c-ctl);stop-opacity:.28"/>'
         + '<stop offset="100%" style="stop-color:var(--c-ctl);stop-opacity:0"/></linearGradient></defs>'
@@ -1492,9 +1671,11 @@ function graficaPMC(serie, bien){
         + '<path d="' + linea(lcl) + '" fill="none" stroke="var(--text)" stroke-width="0.9" stroke-opacity="0.35" stroke-dasharray="2 4" vector-effect="non-scaling-stroke"/>'
         + '<path d="' + linea(ctls) + '" fill="none" style="stroke:var(--c-ctl)" stroke-width="2.2" stroke-linejoin="round" vector-effect="non-scaling-stroke"/>'
         + '<path d="' + linea(atls) + '" fill="none" style="stroke:var(--c-atl)" stroke-width="1.4" stroke-dasharray="3 2.5" stroke-linejoin="round" vector-effect="non-scaling-stroke"/>'
+        + puntosPMC
         + '<circle cx="' + x(n-1).toFixed(1) + '" cy="' + y(ult.ctl).toFixed(1) + '" r="6" style="fill:var(--c-ctl)" fill-opacity="0.22"/>'
-        + '<circle cx="' + x(n-1).toFixed(1) + '" cy="' + y(ult.ctl).toFixed(1) + '" r="2.6" style="fill:var(--c-ctl)"/>'
+        + '<circle cx="' + x(n-1).toFixed(1) + '" cy="' + y(ult.ctl).toFixed(1) + '" r="2.6" style="fill:var(--c-ctl);pointer-events:none"/>'
       + '</svg></div>'
+      + '<div class="cond-punto" id="pmc-punto"></div>'
 
       + '<div class="pmc-divider"></div>'
       + '<div class="pmc-striplbl"><b>Recuperación</b><span style="color:' + estadoCol + ';font-weight:700">' + estado + '</span></div>'
@@ -1675,7 +1856,7 @@ function panelCobertura(c, mas){
         + '<span style="font-size:12px;color:var(--muted);line-height:1.5">'
           + [['días', a.sesiones, r.sesiones, ''],
              ['km/sem', a.km, r.km, ''],
-             ['tirada', a.larga, r.larga, ' km']]
+             ['carrera larga', a.larga, r.larga, ' km']]
             .map(function(f){
               const ok = f[1] >= f[2];
               return '<b style="color:' + (ok ? 'var(--good)' : 'var(--text)') + '">' + f[1] + f[3] + '</b>'
@@ -1755,7 +1936,6 @@ const VER_COL = {
   'sin datos': ['var(--surface3)','var(--faint)'],
 };
 
-const VERSION_UI = "v3.6 · observación";
 window.dumpSombra = function(){ return JSON.stringify(sombraCache[revUid], null, 1); };
 
 let sombraCache = {};
@@ -1765,30 +1945,30 @@ function panelSombra(){
   const btn = '<button class="btn btn-sm btn-primary" id="so-btn" onclick="calcularSombra()">'
     + (s && s.ok ? 'Recalcular' : 'Calcular') + '</button>';
 
-  if(!s) return '<div class="seclbl">Decisión del motor v3 · en sombra</div>'
+  if(!s) return '<div class="seclbl">Qué haría el motor esta semana</div>'
     + '<div class="so-head"><div class="pf-note">Qué prescribiría el motor nuevo esta semana. No toca el plan del atleta.</div>' + btn + '</div>'
     + '<div class="empty">Sin calcular.</div>';
 
-  if(s.error) return '<div class="seclbl">Decisión del motor v3 · en sombra</div>'
+  if(s.error) return '<div class="seclbl">Qué haría el motor esta semana</div>'
     + '<div class="so-head"><div class="pf-note">Qué prescribiría el motor nuevo esta semana.</div>' + btn + '</div>'
     + '<div class="empty" style="color:var(--danger)">' + esc(s.error) + '</div>';
 
-  if(!s.ok) return '<div class="seclbl">Decisión del motor v3 · en sombra</div>'
+  if(!s.ok) return '<div class="seclbl">Qué haría el motor esta semana</div>'
     + '<div class="so-head"><div class="pf-note">Qué prescribiría el motor nuevo esta semana.</div>' + btn + '</div>'
     + '<div class="empty">Mide primero el perfil: sin brechas no hay decisión.</div>';
 
   const v = (s.alcanzabilidad || {}).veredicto || 'sin datos';
   const col = VER_COL[v] || VER_COL['sin datos'];
 
-  // El ranking completo: es donde se ve POR QUÉ ganó el eje que ganó.
+  // El ranking completo: es donde se ve POR QUÉ ganó el eje que ganó. La
+  // prioridad cruda (peso × brecha × ventana de tiempo) no dice nada de un
+  // vistazo — el orden y el "por qué" en español sí.
+  const prioMax = Math.max.apply(null, (s.ranking||[]).map(function(r){ return r.prioridad; }).concat([0.001]));
   const rank = (s.ranking || []).map(function(r, i){
     return '<tr>'
       + '<td class="br-eje">' + (i+1) + '. ' + EJE_NOM[r.eje] + '</td>'
-      + '<td class="br-num">' + r.prioridad.toFixed(3) + '</td>'
-      + '<td class="br-num">' + r.brechaEfectiva.toFixed(2) + '</td>'
-      + '<td class="br-num">' + r.peso.toFixed(2) + '</td>'
-      + '<td class="br-num">' + r.ventana.toFixed(2) + '</td>'
-      + '<td style="color:var(--faint);font-size:10.5px">' + esc(r.porque) + '</td>'
+      + '<td><div class="br-peso"><i style="width:' + Math.round((r.prioridad/prioMax)*46) + 'px"></i></div></td>'
+      + '<td style="color:var(--muted);font-size:11.5px">' + esc(r.porque) + '</td>'
       + '</tr>';
   }).join('');
 
@@ -1881,7 +2061,7 @@ function panelSombra(){
       + 'onclick="juzgar(\'' + val + '\')">' + txt + '</button>';
   };
 
-  return '<div class="seclbl">Decisión del motor v3 · en sombra</div>'
+  return '<div class="seclbl">Qué haría el motor esta semana</div>'
     + '<div class="so-head">'
       + '<div class="pf-note">Qué prescribiría el motor nuevo esta semana. No toca el plan del atleta.</div>'
       + '<span class="so-ver" style="background:' + col[0] + ';color:' + col[1] + '">' + esc(v) + '</span>'
@@ -1894,7 +2074,7 @@ function panelSombra(){
     + '</div>'
     + (rank
         ? '<div class="pf-c" style="padding:4px 14px 6px">'
-          + '<table class="br-tab"><tr><th>Eje</th><th>Prioridad</th><th>Brecha</th><th>Peso</th><th>Ventana</th><th>Por qué</th></tr>'
+          + '<table class="br-tab"><tr><th>Eje, de mayor a menor prioridad</th><th>Prioridad</th><th>Por qué</th></tr>'
           + rank + '</table></div>'
         : '')
     + (Object.keys(porDia).length ? '<div class="so-sem">' + semana + '</div>' : '')
@@ -1908,34 +2088,13 @@ function panelSombra(){
           + '</div>' : '')
     + sinSitio + conc
     + dec + mant
-    + '<div class="so-juz" style="border-top:1px solid var(--line);padding-top:11px">'
-      + '<b>Plan del atleta:</b>'
-      + '<button class="btn btn-sm" onclick="activarMotorV3()">Regenerar ahora</button>'
-      + '<span style="font-size:11px;color:var(--faint)">El plan se escribe solo al entrenar o al cambiar el objetivo. '
-        + 'Esto es por si algo no se disparó.</span>'
-    + '</div>'
     + '<div class="so-juz"><b>¿Mejor que el plan actual?</b>'
       + bt('mejor','Mejor') + bt('igual','Igual') + bt('peor','Peor')
       + (j ? '<span style="font-size:11px;color:var(--faint)">registrado</span>' : '')
     + '</div>';
 }
 
-/** Vuelca la decisión completa al portapapeles: copy(dumpSombra()). */
-window.dumpSombra = function(){ return JSON.stringify(sombraCache[revUid], null, 1); };
-
 /** Reescribe el plan de todos los atletas con la versión actual del motor. */
-window.regenerarTodos = async function(){
-  if(!confirm('Se reescribirán los planes futuros de TODOS los atletas con la versión actual del motor. No se toca nada ejecutado.')) return;
-  toast('Regenerando… puede tardar un minuto.');
-  try{
-    const r = await call('regenerarTodos');
-    const ok = (r.data.atletas||[]).filter(function(a){ return a.ok; }).length;
-    const no = (r.data.atletas||[]).length - ok;
-    toast(ok + ' planes reescritos' + (no ? ' · ' + no + ' sin objetivo o con error' : ''));
-    await cargar(true);
-  }catch(e){ toast('No se pudo: ' + (e.message||''), true); }
-};
-
 window.calcularSombra = async function(){
   const btn = document.getElementById('so-btn');
   if(btn){ btn.disabled = true; btn.textContent = 'Calculando…'; }
@@ -1946,15 +2105,6 @@ window.calcularSombra = async function(){
     sombraCache[revUid] = { error: e.message || 'error' };
   }
   pintarRevision();
-};
-
-window.activarMotorV3 = async function(){
-  if(!confirm('El motor v3 pasará a escribir los entrenos de este atleta. Es reversible.')) return;
-  try{
-    const r = await call('activarV3', { uid: revUid });
-    toast(r.data.ok ? 'Motor v3 activo · ' + (r.data.escritas||[]).length + ' sesiones escritas'
-                    : 'No se pudo: ' + (r.data.motivo||''), !r.data.ok);
-  }catch(e){ toast('Error: ' + (e.message||''), true); }
 };
 
 window.desactivarMotorV3 = async function(){
@@ -1982,73 +2132,68 @@ let brechasCache = {};
 
 function panelBrechas(){
   const b = brechasCache[revUid];
-  if(!b) return '';
+  // Todavia no llego la respuesta (se pide siempre, en paralelo con lo demas):
+  // decirlo, no desaparecer sin explicacion.
+  if(!b) return '<div class="seclbl">Frente a la carrera</div><div class="empty">Calculando…</div>';
   if(b.error){
-    return '<div class="seclbl">Brechas · fase 1</div>'
+    return '<div class="seclbl">Frente a la carrera</div>'
       + '<div class="empty" style="color:var(--danger)">No se pudo calcular: ' + esc(b.error)
       + '<br><span style="color:var(--faint);font-size:11px">Si dice «not found», falta desplegar brechasAtleta.</span></div>';
   }
   if(!b.ok){
-    return '<div class="seclbl">Brechas · fase 1</div>'
+    return '<div class="seclbl">Frente a la carrera</div>'
       + '<div class="empty">Mide primero el perfil fisiológico: sin él no hay estado que comparar.</div>';
   }
 
   const dias = b.diasRestantes;
   const ctx = '<div class="br-ctx"><b>' + esc(b.evento) + '</b>'
     + (dias === null ? ' · sin fecha de carrera' : ' · faltan <b>' + dias + ' días</b>')
-    + ' · momento <b>' + esc(b.momento) + '</b>'
-    + (b.progreso ? ' · ' + Math.round(b.progreso*100) + '% del ciclo' : '')
-    + (b.cicloSupuesto ? '<br><span style="color:var(--warn)">El plan no registra fecha de inicio: el % del ciclo se supone sobre 16 semanas, no se mide.</span>' : '')
+    + ' · va <b>' + esc(b.momento) + '</b>'
+    + (b.progreso ? ' · ' + Math.round(b.progreso*100) + '% del ciclo cumplido' : '')
+    // Antes este mismo aviso salía duplicado con dos textos distintos.
+    + (b.cicloSupuesto ? '<br><span style="color:var(--warn)">El plan no registra cuándo empezó: el % del ciclo es una suposición sobre 16 semanas, no una medida.</span>' : '')
     + (b.ritmoObjetivoSeg
         ? ' · meta <b>' + Math.floor(b.ritmoObjetivoSeg/60) + ':' + String(b.ritmoObjetivoSeg%60).padStart(2,'0') + '/km</b>'
         : '')
-    + (b.perfilAtleta ? ' · perfil <b>' + esc(b.perfilAtleta) + '</b>'
-        + (b.ctl ? ' <span style="color:var(--faint)">(CTL ' + Math.round(b.ctl) + ')</span>' : '') : '')
-    + (b.cicloSupuesto ? '<br><span style="color:var(--warn)">Duración del ciclo supuesta: el objetivo no guarda cuándo se fijó, así que el % es orientativo.</span>' : '')
+    + (b.perfilAtleta ? ' · nivel <b>' + esc(b.perfilAtleta) + '</b>'
+        + (b.ctl ? ' <span style="color:var(--faint)">(carga de fondo acumulada: ' + Math.round(b.ctl) + ')</span>' : '') : '')
     + (b.tiempoPropuesto
         ? '<br><span style="color:var(--faint)">Sin tiempo objetivo fijado: el motor propone <b>'
-          + hhmm(b.tiempoPropuesto) + '</b> desde su umbral actual, y sobre eso calcula las exigencias.</span>'
+          + hhmm(b.tiempoPropuesto) + '</b>'
+          + (b.fuenteTiempoPropuesto === 'riegel'
+              ? ' estimado desde su mejor esfuerzo reciente a distancia estándar (fórmula de Riegel, sin umbral medido todavía)'
+              : ' desde su umbral actual')
+          + ', y sobre eso calcula las exigencias.</span>'
         : '')
     + (b.sinTiempoObjetivo ? '<br><span style="color:var(--warn)">Sin tiempo objetivo ni umbral medido: las brechas salen solo del volumen de referencia.</span>' : '')
     + (b.heredado ? '<br><span style="color:var(--warn)">Rankings heredados del 21K: este evento aún no tiene los suyos firmados.</span>' : '')
     + '</div>';
 
-  const filas = b.filas.map(function(f){
+  // Ordenadas de la que más falta a la que menos: es la pregunta real
+  // ("¿qué le falta más para esta carrera?"), no un orden fijo de ejes.
+  const filas = b.filas.slice().sort(function(x, y){ return y.brechaEfectiva - x.brechaEfectiva; }).map(function(f){
     const gap = f.brechaEfectiva;
     const gCol = gap >= 0.6 ? 'var(--danger)' : gap >= 0.3 ? 'var(--warn)' : 'var(--good)';
-    const val = f.actual === null ? '—' : f.actual;
-    const req = f.requerida === null || f.requerida === undefined ? '—' : f.requerida;
-
     let tag = '';
-    if(f.abandonado) tag = '<span class="br-tag" style="background:var(--danger-dim);color:var(--danger)">abandonado</span>';
-    else if(f.sinReferencia) tag = '<span class="br-tag" style="background:var(--surface3);color:var(--faint)">sin exigencia</span>';
+    if(f.abandonado) tag = '<span class="br-tag" style="background:var(--danger-dim);color:var(--danger)">sin trabajar en meses</span>';
+    else if(f.sinReferencia) tag = '<span class="br-tag" style="background:var(--surface3);color:var(--faint)">sin exigencia definida</span>';
 
-    return '<tr>'
-      + '<td class="br-eje">' + EJE_NOM[f.eje] + tag + '</td>'
-      + '<td><div class="br-peso"><i style="width:' + Math.round(f.peso*46) + 'px"></i>'
-        + '<span class="br-num">' + f.peso.toFixed(2) + '</span></div></td>'
-      + '<td class="br-num">' + val + '</td>'
-      + '<td class="br-num">' + req + '</td>'
-      + '<td><div class="br-gap"><i style="width:' + Math.max(3, Math.round(gap*44)) + 'px;background:' + gCol + '"></i>'
-        + '<span class="br-num" style="color:' + gCol + '">' + gap.toFixed(2) + '</span></div></td>'
-      + '<td class="br-num" style="font-size:10.5px">' + f.confianza.toFixed(2) + '</td>'
-      + '</tr>';
+    return '<div class="brecha-fila"><span class="nom">' + EJE_NOM[f.eje] + '</span>'
+      + '<div class="barra"><i style="width:' + Math.round(gap*100) + '%;background:' + gCol + '"></i></div>'
+      + '<span class="pct" style="color:' + gCol + '">falta ' + Math.round(gap*100) + '%</span>' + tag + '</div>';
   }).join('');
 
-  return '<div class="seclbl">Brechas · fase 1</div>'
+  return '<div class="seclbl">Frente a la carrera</div>'
     + '<div class="br-head">' + ctx + '</div>'
-    + '<div class="pf-c" style="padding:4px 14px 6px">'
-    + '<table class="br-tab"><tr>'
-      + '<th>Eje</th><th>Peso</th><th>Actual</th><th>Requerido</th><th>Brecha</th><th>Conf.</th>'
-    + '</tr>' + filas + '</table></div>'
-    + (b._fuentes ? '<details class="pf-diag" style="margin-top:8px">'
-        + '<summary style="cursor:pointer;color:var(--faint)">Qué leyó el motor</summary>'
+    + '<div class="brecha-lista">' + filas + '</div>'
+    + (b._fuentes ? '<details class="pf-diag" style="margin-top:10px">'
+        + '<summary style="cursor:pointer;color:var(--faint)">Detalle técnico: peso, valor requerido y confianza por eje</summary>'
         + '<pre style="font-family:\'Space Mono\',monospace;font-size:10px;line-height:1.6;'
           + 'white-space:pre-wrap;color:var(--muted);margin:7px 0 0">'
         + esc(JSON.stringify(b._fuentes, null, 1)) + '</pre></details>' : '')
-    + '<div class="pf-diag">La brecha compara la capacidad que exige el objetivo con la capacidad actual modelada '
-      + '—mejor registro de la ventana, descontado por el tiempo transcurrido—. Incluye la amplificación por abandono. '
-      + 'Sin prescribir nada todavía.</div>';
+    + '<div class="pf-diag">"Falta X%" compara lo que exige la carrera con lo que el atleta ya tiene medido — no prescribe nada, solo diagnostica. '
+      + 'Un eje "sin trabajar en meses" pesa más en la decisión aunque su número de falta no sea el más alto. '
+      + 'Lo que el motor haría con esto esta semana está en «Qué haría el motor esta semana», más abajo.</div>';
 }
 
 /* ---------- Perfil fisiológico · fase 0 ---------- */
@@ -2072,14 +2217,20 @@ const CAT_COL = { buena:'var(--good)', aceptable:'var(--warn)', mala:'var(--dang
 
 let perfilCache = {};
 
+/** Confianza cruda -> lo que significa en español, sin decimales que interpretar. */
+function pfConfianza(cf){
+  if(cf >= 0.95) return { txt:'Bien medido', cls:'bien' };
+  if(cf >= 0.7) return { txt:'Confianza media', cls:'media' };
+  return { txt:'Poco fiable · el motor lo está adivinando', cls:'baja' };
+}
 function panelPerfil(){
   const p = perfilCache[revUid];
   const boton = '<button class="btn btn-sm btn-primary" id="pf-btn" onclick="medirPerfil()">'
     + (p && p.perfil ? 'Volver a medir' : 'Medir perfil') + '</button>';
 
   if(!p || !p.perfil){
-    return '<div class="seclbl">Perfil fisiológico · fase 0</div>'
-      + '<div class="pf-head"><div class="pf-note">Mide los siete ejes y reconstruye la memoria de adaptación sobre el histórico. Descarga los streams de las tiradas largas, así que tarda unos segundos.</div>' + boton + '</div>'
+    return '<div class="seclbl">Perfil fisiológico</div>'
+      + '<div class="pf-head"><div class="pf-note">Mide los siete ejes y reconstruye la memoria de adaptación sobre el histórico. Descarga los streams de las carreras largas, así que tarda unos segundos.</div>' + boton + '</div>'
       + '<div class="empty">Sin medir todavía.</div>';
   }
 
@@ -2089,29 +2240,24 @@ function panelPerfil(){
     const cf = (pf.confianza || {})[k] || 0;
     const m = mem[k] || {};
     const sinDato = e.valor === null || e.valor === undefined;
-
-    // El color de la confianza avisa de golpe si el eje se está adivinando:
-    // un dato con confianza 0.5 no debe leerse igual que uno medido.
-    const cCol = cf >= 0.95 ? 'var(--good)' : cf >= 0.7 ? 'var(--warn)' : 'var(--danger)';
+    const conf = pfConfianza(cf);
     const vCol = e.categoria ? (CAT_COL[e.categoria] || 'var(--text)') : 'var(--text)';
 
     const dias = m.diasDesdeUltimoEstimulo;
-    const memTxt = dias === null || dias === undefined
-      ? '<b style="color:var(--danger)">nunca</b> trabajado'
-      : '<b>' + dias + ' d</b> sin estímulo'
-        + (m.abandonado ? ' <span style="color:var(--danger);font-weight:700">· abandonado</span>' : '');
+    const memTxt = (dias === null || dias === undefined)
+      ? 'Nunca se ha trabajado este eje.'
+      : dias + ' día' + (dias === 1 ? '' : 's') + ' sin estímulo'
+        + (m.abandonado ? ' — el motor ya lo da por <b style="color:var(--danger)">abandonado</b>.' : '.');
+    const decaTxt = (m.decaimiento != null && m.decaimiento > 0.02)
+      ? ' Se está perdiendo: <b>' + Math.round(m.decaimiento*100) + '%</b> de lo ganado.' : '';
 
     return '<div class="pf-c' + (sinDato ? ' off' : '') + '">'
-      + '<div class="pf-t">' + EJE_NOM[k] + '</div>'
+      + '<div class="pf-t">' + EJE_NOM[k] + '<span class="pf-estado ' + conf.cls + '">' + conf.txt + '</span></div>'
       + '<div class="pf-v" style="color:' + vCol + '">'
-        + (sinDato ? '—' : e.valor + (k === 'resistFatiga' ? '%' : '')) + '</div>'
-      + '<div class="pf-u">' + esc(e.unidad || '')
-        + (e.nota ? '<br>' + esc(e.nota) : '') + '</div>'
-      + '<div class="pf-conf">conf<div class="pf-bar"><i style="width:'
-        + Math.round(cf*100) + '%;background:' + cCol + '"></i></div>' + cf.toFixed(2) + '</div>'
-      + '<div class="pf-mem">' + memTxt
-        + (m.decaimiento != null ? '<br>decaimiento <b>' + Math.round(m.decaimiento*100) + '%</b>' : '')
-        + '</div>'
+        + (sinDato ? '—' : e.valor + (k === 'resistFatiga' ? '%' : ''))
+        + '<small>' + esc(e.unidad || '') + '</small></div>'
+      + (e.nota ? '<div class="pf-u">' + esc(e.nota) + '</div>' : '')
+      + '<div class="pf-mem">' + memTxt + decaTxt + '</div>'
       + '</div>';
   }).join('');
 
@@ -2129,17 +2275,15 @@ function panelPerfil(){
       }).join(', ')
     : null;
 
-  const diag = '<div class="pf-diag">' + (g.carreras||0) + ' carreras · ' + (g.conZonas||0)
-    + ' con zonas · ' + (g.largasAnalizadas||0) + ' de ' + (g.largasCandidatas != null ? g.largasCandidatas : '?')
-    + ' tiradas largas analizadas'
+  const diag = '<div class="pf-diag">Medido con ' + (g.carreras||0) + ' carreras (' + (g.conZonas||0)
+    + ' con zonas de FC) y ' + (g.largasAnalizadas||0) + ' de ' + (g.largasCandidatas != null ? g.largasCandidatas : '?')
+    + ' carreras largas analizadas'
     + ' · medido ' + diaCortoLocal(pf.at)
-    + (desc ? '<br><span style="color:var(--warn)">Descartadas: ' + esc(desc) + '</span>' : '')
-    + (g.clavesStream ? '<br><span style="color:var(--faint)">Stream recibido: '
-        + esc(g.clavesStream.join(', ')) + '</span>' : '')
+    + (desc ? '<br><span style="color:var(--warn)">' + (g.largasCandidatas > g.largasAnalizadas ? 'Algunas carreras largas quedaron fuera: ' : 'Descartadas: ') + esc(desc) + '</span>' : '')
     + '</div>';
 
-  return '<div class="seclbl">Perfil fisiológico · fase 0</div>'
-    + '<div class="pf-head"><div class="pf-note">Solo medición: nada de esto prescribe todavía. La confianza baja marca los ejes que se están estimando, no midiendo.</div>' + boton + '</div>'
+  return '<div class="seclbl">Perfil fisiológico</div>'
+    + '<div class="pf-head"><div class="pf-note">Lo que mide el cuerpo del atleta hoy — nada de esto prescribe todavía. "Poco fiable" marca los ejes que el motor está adivinando, no midiendo.</div>' + boton + '</div>'
     + '<div class="pf-grid">' + cards + '</div>' + der + diag;
 }
 
@@ -2178,14 +2322,11 @@ function semanas(entrenos){
     const lun = new Date(d);
     lun.setDate(d.getDate() - ((d.getDay() + 6) % 7));
     const k = lun.toISOString().slice(0,10);
-    acc[k] = acc[k] || { ini: k, pKm: 0, pMin: 0, eKm: 0, eMin: 0, pres: 0, ejec: 0, libres: 0 };
+    acc[k] = acc[k] || { ini: k, pMin: 0, eKm: 0, eMin: 0, pres: 0, ejec: 0, libres: 0 };
     const s = acc[k];
     if(e.origen === 'plan' && e.familia && e.familia !== 'descanso'){
       s.pres++;
       s.pMin += e.pMin || 0;
-      // El plan prescribe minutos, no km: se estima a 5:30/km solo para poder
-      // comparar en la misma escala que lo ejecutado.
-      s.pKm += (e.pMin || 0) / 5.5;
     }
     if(e.estado === 'ejecutada'){
       s.eKm += e.eKm || 0;
@@ -2196,10 +2337,19 @@ function semanas(entrenos){
   return Object.values(acc).sort((a,b) => a.ini.localeCompare(b.ini));
 }
 
+/**
+ * Comparación en MINUTOS, no en km. Antes se estimaba el km prescrito a un
+ * ritmo fijo de 5:30/km para poder comparar contra el km real ejecutado: para
+ * cualquier atleta con umbral distinto de ese, la barra "prescrito" mentía
+ * (un atleta a 4:30/km parecía "excederse" sistemáticamente, uno a 6:30/km
+ * "se quedaba corto" sin haber pasado nada). Los minutos SÍ son la misma
+ * unidad en ambos lados: el plan prescribe minutos, y `eMin` es tiempo real
+ * corrido. El km ejecutado se muestra aparte, como dato, no como comparación.
+ */
 function graficaSemanas(sems){
   if(!sems.length) return '';
   const hoy = new Date().toISOString().slice(0,10);
-  const max = Math.max.apply(null, sems.map(s => Math.max(s.pKm, s.eKm)).concat([10]));
+  const max = Math.max.apply(null, sems.map(s => Math.max(s.pMin, s.eMin)).concat([30]));
   const lunHoy = (function(){
     const d = new Date(hoy + 'T12:00:00');
     d.setDate(d.getDate() - ((d.getDay() + 6) % 7));
@@ -2207,50 +2357,71 @@ function graficaSemanas(sems){
   })();
 
   const barras = sems.map(function(s){
-    const ratio = s.pKm > 0 ? s.eKm / s.pKm : null;
+    const ratio = s.pMin > 0 ? s.eMin / s.pMin : null;
     const cls = ratio == null ? '' : ratio < 0.7 ? ' bajo' : ratio > 1.3 ? ' alto' : '';
-    const hp = Math.max(2, (s.pKm / max) * 124);
-    const he = Math.max(2, (s.eKm / max) * 124);
-    const t = 'Semana del ' + fmtDia(s.ini) + ': plan ' + Math.round(s.pKm) + ' km, hecho '
-      + s.eKm.toFixed(1) + ' km' + (s.libres ? ' (' + s.libres + ' libres)' : '');
+    const hp = Math.max(2, (s.pMin / max) * 124);
+    const he = Math.max(2, (s.eMin / max) * 124);
+    const t = 'Semana del ' + fmtDia(s.ini) + ': plan ' + Math.round(s.pMin) + ' min, hecho '
+      + Math.round(s.eMin) + ' min' + (s.eKm ? ' (' + s.eKm.toFixed(1) + ' km)' : '')
+      + (s.libres ? ' · ' + s.libres + ' libres' : '');
     return '<div class="sem-c' + (s.ini === lunHoy ? ' act' : '') + '" title="' + esc(t) + '">'
       + '<div class="sem-par">'
-        + (s.pKm > 0 ? '<div class="sem-b p" style="height:' + hp + 'px"></div>' : '')
+        + (s.pMin > 0 ? '<div class="sem-b p" style="height:' + hp + 'px"></div>' : '')
         + '<div class="sem-b e' + cls + '" style="height:' + he + 'px"></div>'
       + '</div>'
       + '<div class="sem-x">'
-        + (s.eKm > 0
-            ? '<b>' + Math.round(s.eKm) + '</b>'
-            : '<b style="color:var(--faint);font-weight:600">' + Math.round(s.pKm) + '</b>')
+        + (s.eMin > 0
+            ? '<b>' + Math.round(s.eMin) + '</b>'
+            : '<b style="color:var(--faint);font-weight:600">' + Math.round(s.pMin) + '</b>')
         + fmtDia(s.ini) + '</div>'
       + '</div>';
   }).join('');
 
   return '<div class="sem"><div class="sem-g">' + barras + '</div>'
     + '<div class="tray-leg" style="margin-top:14px">'
-    + '<span><i style="background:var(--line2)"></i>Prescrito (estimado en km)</span>'
-    + '<span><i style="background:var(--accent)"></i>Ejecutado</span>'
+    + '<span><i style="background:var(--line2)"></i>Prescrito (min)</span>'
+    + '<span><i style="background:var(--accent)"></i>Ejecutado (min)</span>'
     + '<span><i style="background:var(--danger)"></i>Bajo el 70%</span>'
     + '<span><i style="background:var(--warn)"></i>Sobre el 130%</span>'
     + '</div></div>';
 }
 
 /** Miniserie de una métrica de bienestar. */
+/**
+ * Miniserie genérica. El filtro es `v != null` (no `v > 0`): readiness puede
+ * tocar 0 y TSB/carga pueden ser negativos legítimamente (un día de fatiga
+ * alta no es un dato inválido). Antes de reusarla para más que HRV/pulso en
+ * reposo (siempre positivos) esto habría descartado en silencio cualquier
+ * TSB negativo — que es la mayoría de los días de un atleta cargado.
+ */
+/** Lectura al tocar/pasar por un punto de una miniserie (mini()). */
+window.miniPunto = function(campo, i){
+  const d = window._miniPts && window._miniPts[campo];
+  const el = document.getElementById('mini-punto-' + campo);
+  if(!d || !el || !d.datosSerie[i]) return;
+  const v = d.datosSerie[i][campo];
+  if(v == null) return;
+  const p = String(d.datosSerie[i].fecha || '').split('-');
+  const fTxt = p.length === 3 ? (+p[2] + ' ' + MES_CORTO[+p[1]-1]) : (d.datosSerie[i].fecha || '');
+  const val = d.o.dec ? v.toFixed(1) : Math.round(v);
+  el.innerHTML = '<b style="color:' + d.col + '">' + fTxt + '</b> · ' + val + (d.o.unidad || '');
+};
 function mini(datosSerie, campo, col, opts){
   const o = opts || {};
-  const pts = datosSerie.map(d => d[campo]).filter(v => v != null && v > 0);
+  const esValido = (v) => v != null && typeof v === 'number' && isFinite(v);
+  const pts = datosSerie.map(d => d[campo]).filter(esValido);
   if(pts.length < 2) return '';
 
-  const W = 300, H = 52;
+  const W = 300, H = 64, padT = 6, padB = 16;
   const min = Math.min.apply(null, pts), max = Math.max.apply(null, pts);
   const span = Math.max(0.001, max - min);
-  const validos = datosSerie.map((d, i) => ({ v: d[campo], i })).filter(x => x.v != null && x.v > 0);
+  const validos = datosSerie.map((d, i) => ({ v: d[campo], i })).filter(x => esValido(x.v));
   const px = (i) => (i / Math.max(1, datosSerie.length - 1)) * W;
-  const py = (v) => H - 5 - ((v - min) / span) * (H - 12);
+  const py = (v) => (H - padB) - ((v - min) / span) * (H - padT - padB);
 
   const linea = validos.map((x, k) => (k ? 'L' : 'M') + px(x.i).toFixed(1) + ' ' + py(x.v).toFixed(1)).join(' ');
-  const area = linea + ' L' + px(validos[validos.length-1].i).toFixed(1) + ' ' + H + ' L'
-    + px(validos[0].i).toFixed(1) + ' ' + H + ' Z';
+  const area = linea + ' L' + px(validos[validos.length-1].i).toFixed(1) + ' ' + (H-padB) + ' L'
+    + px(validos[0].i).toFixed(1) + ' ' + (H-padB) + ' Z';
   const id = 'g' + campo;
 
   // Media del periodo: sin referencia, una miniserie solo dice "sube o baja".
@@ -2258,33 +2429,271 @@ function mini(datosSerie, campo, col, opts){
   const ult = validos[validos.length-1].v;
   const previos = pts.slice(0, Math.max(1, pts.length - 7));
   const mediaPrev = previos.reduce((a,b) => a+b, 0) / previos.length;
-  const delta = mediaPrev ? ((media - mediaPrev) / mediaPrev) * 100 : 0;
+  // % de cambio solo tiene sentido si la base no cruza cero (TSB puede pasar
+  // de -5 a +5, y ahi un "% de cambio" es ruido, no señal).
+  const delta = (previos.length && Math.abs(mediaPrev) > 0.01 && Math.sign(mediaPrev) === Math.sign(media || mediaPrev))
+    ? ((media - mediaPrev) / mediaPrev) * 100 : 0;
 
-  const svg = '<svg viewBox="0 0 ' + W + ' ' + H + '" preserveAspectRatio="none" aria-hidden="true">'
+  const fmt = (v) => o.dec ? v.toFixed(1) : Math.round(v);
+
+  // Cuadrícula estilo Runna: líneas finas mín/máx con su valor, no un marco.
+  const gridH = [min, max].map(function(v){
+    return '<line x1="0" y1="' + py(v).toFixed(1) + '" x2="' + W + '" y2="' + py(v).toFixed(1)
+      + '" stroke="var(--line)" stroke-width="0.6"/>'
+      + '<text x="4" y="' + (py(v)-3).toFixed(1) + '" font-size="8" fill="var(--faint)" font-family="Space Mono,monospace">' + fmt(v) + '</text>';
+  }).join('');
+
+  // Puntos tocables: círculo invisible más grande para el toque, visible chico.
+  window._miniPts = window._miniPts || {};
+  window._miniPts[campo] = { datosSerie, col, o };
+  const puntos = validos.map(function(x){
+    return '<circle cx="' + px(x.i).toFixed(1) + '" cy="' + py(x.v).toFixed(1) + '" r="9" fill="transparent" '
+      + 'style="cursor:pointer" onmouseenter="miniPunto(\'' + campo + '\',' + x.i + ')" onclick="miniPunto(\'' + campo + '\',' + x.i + ')"/>';
+  }).join('');
+
+  const svg = '<svg viewBox="0 0 ' + W + ' ' + H + '" preserveAspectRatio="none" '
+    + 'onmouseleave="var p=document.getElementById(\'mini-punto-' + campo + '\');if(p)p.textContent=\'\';">'
     + '<defs><linearGradient id="' + id + '" x1="0" y1="0" x2="0" y2="1">'
     + '<stop offset="0" style="stop-color:' + col + ';stop-opacity:.26"/>'
     + '<stop offset="1" style="stop-color:' + col + ';stop-opacity:0"/></linearGradient></defs>'
+    + gridH
     + '<line x1="0" y1="' + py(media).toFixed(1) + '" x2="' + W + '" y2="' + py(media).toFixed(1)
       + '" stroke="rgba(255,255,255,.14)" stroke-width="1" stroke-dasharray="3 4"/>'
     + '<path d="' + area + '" fill="url(#' + id + ')"/>'
     + '<path d="' + linea + '" fill="none" style="stroke:' + col + '" stroke-width="1.9" '
       + 'stroke-linejoin="round" stroke-linecap="round"/>'
+    + puntos
     + '<circle cx="' + px(validos[validos.length-1].i).toFixed(1) + '" cy="' + py(ult).toFixed(1)
-      + '" r="2.8" style="fill:' + col + '"/></svg>';
+      + '" r="2.8" style="fill:' + col + ';pointer-events:none"/></svg>';
 
-  const fmt = (v) => o.dec ? v.toFixed(1) : Math.round(v);
   const tendencia = Math.abs(delta) < 3 ? 'estable'
     : (delta > 0 ? 'sube ' : 'baja ') + Math.abs(Math.round(delta)) + '%';
   const bueno = o.invertido ? delta < -3 : delta > 3;
   const malo = o.invertido ? delta > 3 : delta < -3;
 
-  return '<div class="cond-c"><div class="cond-h"><span class="cond-t">' + o.titulo + '</span>'
+  // Rango de fechas: el toggle de arriba fija el periodo pedido, pero cada
+  // gráfica individual no decía a qué tramo de calendario corresponde lo que
+  // se ve. Con datos dispersos (wellness, sesiones libres) el primer/último
+  // punto CON dato es más honesto que los extremos de la ventana pedida.
+  const fFmt = (iso) => { const p = String(iso||'').split('-'); return p.length===3 ? +p[2] + ' ' + MES_CORTO[+p[1]-1] : ''; };
+  const fDesde = datosSerie[validos[0].i] && datosSerie[validos[0].i].fecha;
+  const fHasta = datosSerie[validos[validos.length-1].i] && datosSerie[validos[validos.length-1].i].fecha;
+  const rango = (fDesde && fHasta && fDesde !== fHasta)
+    ? '<div class="cond-rango"><span>' + fFmt(fDesde) + '</span><span>' + fFmt(fHasta) + '</span></div>' : '';
+
+  return '<div class="cond-c' + (malo ? ' flag' : '') + '"><div class="cond-h"><span class="cond-t">' + o.titulo + '</span>'
     + '<span class="cond-v" style="color:' + col + '">' + fmt(media)
       + '<small>' + (o.unidad || '') + '</small></span></div>'
     + svg
+    + '<div class="cond-punto" id="mini-punto-' + campo + '"></div>'
+    + rango
     + '<div class="cond-d">Media del periodo · <b style="color:'
       + (bueno ? 'var(--good)' : malo ? 'var(--warn)' : 'var(--faint)') + '">' + tendencia + '</b>'
       + ' · último ' + fmt(ult) + (o.unidad || '') + '</div></div>';
+}
+
+/**
+ * VISTA GENERAL — una sola gráfica interactiva, no siete tarjetas sueltas.
+ *
+ * Antes: readiness, fatiga, recuperación, ritmo, volumen, sueño y calidad
+ * cada una en su propia miniserie de 300x52 sin fecha visible ni forma de
+ * cambiar cómo se agrupan los puntos. El coach tenía que memorizar 7
+ * numeritos pequeños en vez de leer UNA curva a la vez, a su ritmo.
+ *
+ * Ahora: un selector de qué métrica ver (chips de color, igual que antes)
+ * + un selector de agrupado (días/semanas/meses) + una gráfica grande con
+ * eje de fechas real. Todo el dato es real y ya ejecutado — nada proyectado
+ * vive acá (lo proyectado está en su propio panel, "Plan completo hasta la
+ * carrera", con su propia etiqueta).
+ */
+let vgEstado = { metrica: null, gran: 'dia' };
+window._vgSeries = null;
+
+/** Lunes (YYYY-MM-DD) de la semana calendario de esa fecha. */
+function vgClaveSemana(fecha){
+  const d = new Date(fecha + 'T12:00:00Z');
+  const dow = (d.getUTCDay() + 6) % 7;
+  d.setUTCDate(d.getUTCDate() - dow);
+  return d.toISOString().slice(0,10);
+}
+/** Agrupa una serie por día (sin cambios), semana o mes. media o suma según la métrica. */
+function vgAgregar(datos, campo, gran, modo){
+  if(gran === 'dia' || !datos || !datos.length) return datos || [];
+  const clave = gran === 'semana' ? vgClaveSemana : function(f){ return f.slice(0,7) + '-01'; };
+  const grupos = new Map();
+  for(const d of datos){
+    const v = d[campo];
+    if(v == null || typeof v !== 'number' || !isFinite(v)) continue;
+    const k = clave(d.fecha);
+    if(!grupos.has(k)) grupos.set(k, []);
+    grupos.get(k).push(v);
+  }
+  const out = [];
+  grupos.forEach(function(vals, k){
+    const val = modo === 'suma' ? vals.reduce(function(a,b){return a+b;},0)
+      : vals.reduce(function(a,b){return a+b;},0) / vals.length;
+    const punto = { fecha: k }; punto[campo] = val;
+    out.push(punto);
+  });
+  out.sort(function(a,b){ return a.fecha.localeCompare(b.fecha); });
+  return out;
+}
+function vgFmtPace(seg){
+  const s = Math.round(seg);
+  return Math.floor(s/60) + ':' + String(s%60).padStart(2,'0');
+}
+function vgFmtVal(v, def){
+  if(def.tipo === 'pace') return vgFmtPace(v) + '/km';
+  return (def.dec ? v.toFixed(1) : Math.round(v)) + (def.unidad || '');
+}
+window.vgSeleccionar = function(key){ vgEstado.metrica = key; vgRender(); };
+/** Redibuja SOLO la gráfica y los chips activos — no repinta toda la ficha. */
+function vgRender(){
+  const wrap = document.getElementById('vg-chart-wrap');
+  if(!wrap || !window._vgSeries) return;
+  document.querySelectorAll('.vg-chip[data-metrica]').forEach(function(b){
+    b.classList.toggle('on', b.dataset.metrica === vgEstado.metrica);
+  });
+  const def = window._vgSeries.find(function(s){ return s.key === vgEstado.metrica; });
+  window._vgDef = def || null;
+  if(!def){ wrap.innerHTML = ''; return; }
+  window._vgSerieAgg = vgAgregar(def.datos, def.campo, vgEstado.gran, def.agr);
+  wrap.innerHTML = vgDibujar(window._vgSerieAgg, def);
+  const pt = document.getElementById('vg-punto');
+  if(pt) pt.textContent = '';
+}
+/** Toca/pasa el mouse por un punto: muestra su fecha y valor exactos. */
+window.vgPunto = function(i){
+  const serie = window._vgSerieAgg, def = window._vgDef;
+  const pt = document.getElementById('vg-punto');
+  if(!serie || !def || !pt || !serie[i]) return;
+  const v = serie[i][def.campo];
+  if(v == null) return;
+  const p = String(serie[i].fecha||'').split('-');
+  const fTxt = p.length === 3 ? (vgEstado.gran === 'mes' ? MES_CORTO[+p[1]-1] + ' ' + p[0]
+    : (vgEstado.gran === 'semana' ? 'semana del ' + (+p[2]) + ' ' + MES_CORTO[+p[1]-1] : (+p[2]) + ' ' + MES_CORTO[+p[1]-1] + ' ' + p[0]))
+    : serie[i].fecha;
+  pt.innerHTML = '<b style="color:'+def.col+'">'+fTxt+'</b> · '+vgFmtVal(v, def);
+};
+/** Dibuja la gráfica grande: gradiente, línea, cuadrícula, eje de fechas real. */
+function vgDibujar(serie, def){
+  const esValido = function(v){ return v != null && typeof v === 'number' && isFinite(v); };
+  const pts = serie.map(function(d){ return d[def.campo]; }).filter(esValido);
+  if(pts.length < 2) return '<div class="empty">No hay suficientes puntos agrupados así. Probá con "Días".</div>';
+
+  const W = 880, H = 220, PAD_L = 4, PAD_R = 4, PAD_T = 14, PAD_B = 26;
+  const min = Math.min.apply(null, pts), max = Math.max.apply(null, pts);
+  const span = Math.max(0.001, max - min);
+  const n = serie.length;
+  const validos = serie.map(function(d, i){ return { v: d[def.campo], i: i }; }).filter(function(x){ return esValido(x.v); });
+  const px = function(i){ return PAD_L + (n <= 1 ? 0 : (i / (n - 1)) * (W - PAD_L - PAD_R)); };
+  const py = function(v){ return PAD_T + (H - PAD_T - PAD_B) - ((v - min) / span) * (H - PAD_T - PAD_B); };
+
+  const linea = validos.map(function(x, k){ return (k ? 'L' : 'M') + px(x.i).toFixed(1) + ' ' + py(x.v).toFixed(1); }).join(' ');
+  const area = linea + ' L' + px(validos[validos.length-1].i).toFixed(1) + ' ' + (H-PAD_B) + ' L' + px(validos[0].i).toFixed(1) + ' ' + (H-PAD_B) + ' Z';
+
+  const media = pts.reduce(function(a,b){return a+b;},0) / pts.length;
+  const ult = validos[validos.length-1].v;
+  const previos = pts.slice(0, Math.max(1, pts.length - Math.min(7, Math.ceil(pts.length/2))));
+  const mediaPrev = previos.reduce(function(a,b){return a+b;},0) / previos.length;
+  const delta = (previos.length && Math.abs(mediaPrev) > 0.01 && Math.sign(mediaPrev) === Math.sign(media || mediaPrev))
+    ? ((media - mediaPrev) / mediaPrev) * 100 : 0;
+  const tendencia = Math.abs(delta) < 3 ? 'estable' : (delta > 0 ? 'sube ' : 'baja ') + Math.abs(Math.round(delta)) + '%';
+  const bueno = def.invertido ? delta < -3 : delta > 3;
+  const malo = def.invertido ? delta > 3 : delta < -3;
+
+  const grid = [min, (min+max)/2, max].map(function(v){
+    return '<line x1="'+PAD_L+'" y1="'+py(v).toFixed(1)+'" x2="'+(W-PAD_R)+'" y2="'+py(v).toFixed(1)+'" stroke="var(--line)" stroke-width="1"/>'
+      + '<text x="'+(PAD_L+6)+'" y="'+(py(v)-5).toFixed(1)+'" font-size="12" fill="var(--faint)" font-family="Space Mono,monospace">'+vgFmtVal(v, def)+'</text>';
+  }).join('');
+
+  const fFmt = function(iso){
+    const p = String(iso||'').split('-');
+    return p.length === 3 ? +p[2] + ' ' + MES_CORTO[+p[1]-1] : iso;
+  };
+  const idxLbl = n <= 1 ? [0] : n === 2 ? [0,1] : [0, Math.floor((n-1)/2), n-1];
+  const fechas = idxLbl.map(function(i){
+    const item = serie[i]; if(!item) return '';
+    return '<text x="'+px(i).toFixed(1)+'" y="'+(H-8)+'" font-size="12" fill="var(--faint)" '
+      + 'text-anchor="'+(i===0?'start':i===n-1?'end':'middle')+'" font-family="Space Mono,monospace">'+fFmt(item.fecha)+'</text>';
+  }).join('');
+
+  // Puntos tocables: el círculo visible es chico, el área de toque es más
+  // grande (r=11 invisible) — en un mapa de 880 de ancho un dedo no acierta
+  // un círculo de 3px.
+  const puntos = validos.map(function(x){
+    const cx = px(x.i).toFixed(1), cy = py(x.v).toFixed(1);
+    return '<circle cx="'+cx+'" cy="'+cy+'" r="11" fill="transparent" style="cursor:pointer" '
+      + 'onmouseenter="vgPunto('+x.i+')" onclick="vgPunto('+x.i+')"/>'
+      + '<circle cx="'+cx+'" cy="'+cy+'" r="2.6" fill="'+def.col+'" opacity=".85" style="pointer-events:none"/>';
+  }).join('');
+
+  const id = 'vgg' + def.key;
+  const svg = '<svg viewBox="0 0 '+W+' '+H+'" preserveAspectRatio="none" style="width:100%;height:220px;display:block" '
+    + 'onmouseleave="var p=document.getElementById(\'vg-punto\');if(p)p.textContent=\'\';">'
+    + '<defs><linearGradient id="'+id+'" x1="0" y1="0" x2="0" y2="1">'
+    + '<stop offset="0" style="stop-color:'+def.col+';stop-opacity:.22"/>'
+    + '<stop offset="1" style="stop-color:'+def.col+';stop-opacity:0"/></linearGradient></defs>'
+    + grid
+    + '<path d="'+area+'" fill="url(#'+id+')"/>'
+    + '<path d="'+linea+'" fill="none" stroke="'+def.col+'" stroke-width="2.2" stroke-linejoin="round" stroke-linecap="round"/>'
+    + puntos
+    + '<circle cx="'+px(validos[validos.length-1].i).toFixed(1)+'" cy="'+py(ult).toFixed(1)+'" r="3.6" fill="'+def.col+'" style="pointer-events:none"/>'
+    + fechas + '</svg>';
+
+  return '<div class="vg-head"><span class="vg-val" style="color:'+def.col+'">'+vgFmtVal(media, def)+'</span>'
+    + '<span class="vg-tend" style="color:'+(bueno?'var(--good)':malo?'var(--warn)':'var(--faint)')+'">'+tendencia+'</span>'
+    + '<span class="vg-ult">media del período · último '+vgFmtVal(ult, def)+'</span></div>' + svg;
+}
+/** Días -> agrupado por defecto. Sigue la escala que ya elegiste arriba
+ *  (1 sem…1 año) en vez de ser un control aparte que hay que volver a tocar. */
+function vgGranAuto(dias){ return dias <= 30 ? 'dia' : dias <= 180 ? 'semana' : 'mes'; }
+
+function panelPortada(d, bien){
+  // Nada de esto muestra futuro: si una serie trae fechas por delante de hoy
+  // (semanas ya prescritas pero no corridas todavía, por ejemplo), se recortan
+  // acá. "Volumen semanal" se veía "proyectado" hasta la fecha de la carrera
+  // porque semanas() también cuenta semanas futuras con minutos prescritos.
+  const hoy = new Date().toISOString().slice(0,10);
+  const soloHastaHoy = function(arr){ return (arr||[]).filter(function(x){ return x.fecha <= hoy; }); };
+
+  const conRitmo = soloHastaHoy(d.entrenos)
+    .filter(function(e){ return e.eRitmo != null && e.estado === 'ejecutada'; })
+    .sort(function(a,b){ return a.fecha.localeCompare(b.fecha); })
+    .map(function(e){ return { fecha: e.fecha, ritmo: e.eRitmo }; });
+  const sems = soloHastaHoy(semanas(d.entrenos).map(function(s){ return { fecha: s.ini, min: s.eMin }; }));
+  const sueñoOk = soloHastaHoy(bien);
+  const calidadOk = sueñoOk.filter(function(b){ return b.calidad != null; });
+  const serieOk = soloHastaHoy(d.serie);
+
+  // Ritmo en min/km (antes s/km crudo — nadie lee "392 s/km" de un vistazo).
+  const REG = [
+    { key:'readiness', lbl:'Readiness', col:'var(--accent)', datos:serieOk, campo:'readiness', unidad:'', tipo:'num', dec:false, agr:'media' },
+    { key:'tsb', lbl:'Fatiga (TSB)', col:'var(--c-tsb)', datos:serieOk, campo:'tsb', unidad:'', tipo:'num', dec:false, agr:'media' },
+    { key:'hrv', lbl:'Recuperación (HRV)', col:'var(--c-hrv)', datos:sueñoOk, campo:'hrv', unidad:' ms', tipo:'num', dec:true, agr:'media' },
+    { key:'ritmo', lbl:'Ritmo ejecutado', col:'var(--c-z3)', datos:conRitmo, campo:'ritmo', unidad:'', tipo:'pace', dec:false, invertido:true, agr:'media' },
+    { key:'volumen', lbl:'Volumen semanal', col:'var(--c-ctl)', datos:sems, campo:'min', unidad:' min', tipo:'num', dec:false, agr:'suma' },
+    { key:'sueno', lbl:'Sueño', col:'var(--c-sueno)', datos:sueñoOk, campo:'sueño', unidad:' h', tipo:'num', dec:true, agr:'media' },
+    { key:'calidad', lbl:'Calidad del sueño', col:'var(--c-calidad)', datos:calidadOk, campo:'calidad', unidad:'', tipo:'num', dec:false, agr:'media' },
+  ].filter(function(s){
+    return s.datos.filter(function(x){ const v = x[s.campo]; return v != null && typeof v === 'number' && isFinite(v); }).length >= 2;
+  });
+
+  if(!REG.length) return '<div class="seclbl">Vista general</div>'
+    + '<div class="empty">Aún no hay suficientes días de datos en este rango para dibujar nada. Prueba un rango más amplio.</div>';
+
+  window._vgSeries = REG;
+  vgEstado.gran = vgGranAuto(revDias);
+  if(!vgEstado.metrica || !REG.some(function(s){ return s.key === vgEstado.metrica; })) vgEstado.metrica = REG[0].key;
+
+  const chipsMetrica = REG.map(function(s){
+    return '<button class="vg-chip'+(s.key===vgEstado.metrica?' on':'')+'" style="--vgc:'+s.col+'" data-metrica="'+s.key+'" onclick="vgSeleccionar(\''+s.key+'\')">'+s.lbl+'</button>';
+  }).join('');
+
+  return '<div class="seclbl">Vista general</div><div class="vg-box">'
+    + '<div class="vg-metricas">'+chipsMetrica+'</div>'
+    + '<div id="vg-chart-wrap"></div>'
+    + '<div id="vg-punto" class="vg-punto"></div></div>';
 }
 
 function panelCondicion(bien, prev){
@@ -2315,7 +2724,7 @@ function panelCondicion(bien, prev){
     + 'Suele ser el modelo de reloj: muchos solo miden HRV si se duerme con él puesto.</div>';
 }
 
-let revUid = null, revDias = 60, revDatos = null;
+let revUid = null, revDias = 30, revDatos = null;
 
 const GRADO_COL = {
   'excelente':'ok','completo':'ok','cumplido':'ok','ok':'ok',
@@ -2328,7 +2737,7 @@ const mmss = (s) => s == null ? '—' : Math.floor(s/60) + ':' + String(s%60).pa
 
 window.revisar = function(uid){
   revUid = uid;
-  revDias = 60;
+  revDias = 30;
   revDatos = null;
   cerrarDrawer();
   document.getElementById('rev').classList.add('open');
@@ -2363,7 +2772,7 @@ function cabeceraRev(d){
     + '<div class="rev-id"><div class="rev-nom">' + esc(nom) + '</div>'
     + '<div class="rev-sub">' + sub + '</div></div>'
     + '<div class="rev-per">'
-      + [[30,'30 d'],[60,'60 d'],[90,'90 d'],[180,'6 m']].map(function(p){
+      + [[7,'1 sem'],[15,'15 d'],[30,'1 mes'],[90,'3 m'],[180,'6 m'],[365,'1 año']].map(function(p){
           return '<button class="' + (revDias === p[0] ? 'on' : '') + '"'
             + (d ? '' : ' disabled style="opacity:.45;cursor:default"')
             + ' onclick="revPeriodo(' + p[0] + ')">' + p[1] + '</button>';
@@ -2384,41 +2793,69 @@ window.cerrarRev = function(){
 
 window.revPeriodo = function(d){ revDias = d; cargarRevision(); };
 
+/**
+ * Las cuatro fuentes de la Revisión (entrenos, perfil Fase 0, brechas Fase
+ * 1/2, decisión en sombra V3) se piden INDEPENDIENTES. Antes brechas y sombra
+ * vivían anidadas dentro del `if` de "hay perfil medido": si el atleta no
+ * tenía el perfil Fase 0 medido (la mayoría, porque es una acción manual),
+ * ni siquiera se intentaban pedir. La sección entera desaparecía sin aviso —
+ * no es que fallaran, es que nunca se les preguntaba nada. Ninguna de las dos
+ * depende en realidad del perfil Fase 0: brechasDe() ya sabe responder "sin
+ * perfil" con su propio mensaje, y calcularSombra() no lo usa en absoluto.
+ */
 window.cargarRevision = async function(){
   try{
     const r = await call('adminAtletaDetalle', { uid: revUid, dias: revDias });
     revDatos = r.data;
     pintarRevision();
-    // El perfil ya medido se lee aparte y sin coste: leerPerfilAtleta no toca
-    // Strava. Si falla, la revision se queda como estaba.
-    try{
-      const rp = await call('leerPerfilAtleta', { uid: revUid });
-      if(rp.data && rp.data.perfil){
-        perfilCache[revUid] = { perfil: rp.data.perfil, memoria: rp.data.memoria };
-        pintarRevision();
-        try{
-          const rb = await call('brechasAtleta', { uid: revUid });
-          brechasCache[revUid] = rb.data;
-          pintarRevision();
-        }catch(e){ brechasCache[revUid] = { error: e.message || 'error' }; pintarRevision(); }
-        // La sombra ya calculada se lee sin recomputar: leerSombra no toca nada.
-        try{
-          const rs = await call('leerSombra', { uid: revUid });
-          if(rs.data && rs.data.decision){
-            sombraCache[revUid] = Object.assign({ ok: true }, rs.data.decision);
-            pintarRevision();
-          }
-        }catch(e){ /* sin sombra todavia */ }
-      }
-    }catch(e){ /* sin perfil todavia */ }
   }catch(e){
     document.getElementById('rev-in').innerHTML = cabeceraRev()
       + '<div class="empty" style="margin-top:40px">No se pudo cargar: '
       + esc(e.message || 'error')
       + '<div style="margin-top:14px"><button class="btn" onclick="cargarRevision()">Reintentar</button>'
       + '<button class="btn" style="margin-left:8px" onclick="cerrarRev()">Cerrar</button></div></div>';
+    return;
   }
+
+  try{
+    const rp = await call('leerPerfilAtleta', { uid: revUid });
+    perfilCache[revUid] = { perfil: rp.data.perfil, memoria: rp.data.memoria };
+  }catch(e){ /* sin perfil todavia */ }
+  pintarRevision();
+
+  try{
+    const rb = await call('brechasAtleta', { uid: revUid });
+    brechasCache[revUid] = rb.data;
+  }catch(e){ brechasCache[revUid] = { error: e.message || 'error' }; }
+  pintarRevision();
+
+  try{
+    const rs = await call('leerSombra', { uid: revUid });
+    if(rs.data && rs.data.decision){
+      sombraCache[revUid] = Object.assign({ ok: true }, rs.data.decision);
+    }
+  }catch(e){ /* sin sombra todavia */ }
+  pintarRevision();
 };
+
+const TRIAGE_ICO = {
+  mal:  '<svg width="14" height="14" viewBox="0 0 24 24" fill="none"><path d="M12 9v4M12 16.5h.01M12 3l9.5 16.5H2.5L12 3z" stroke="currentColor" stroke-width="2" stroke-linejoin="round"/></svg>',
+  warn: '<svg width="14" height="14" viewBox="0 0 24 24" fill="none"><path d="M12 9v4M12 16.5h.01M12 3l9.5 16.5H2.5L12 3z" stroke="currentColor" stroke-width="2" stroke-linejoin="round"/></svg>',
+  info: '<svg width="14" height="14" viewBox="0 0 24 24" fill="none"><path d="M5 13l4 4L19 7" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></svg>',
+};
+const TRIAGE_ORDEN = { mal: 0, warn: 1, info: 2 };
+/**
+ * Triage: la misma señal de "Lectura del motor" (g.señales), pero como tira
+ * horizontal arriba de la ficha y ordenada por severidad — lo que necesita
+ * atención primero, sin tener que bajar hasta el final a leerlo.
+ */
+function panelTriage(señales){
+  if(!señales || !señales.length) return '';
+  const orden = señales.slice().sort(function(x, y){ return TRIAGE_ORDEN[x.nivel] - TRIAGE_ORDEN[y.nivel]; });
+  return '<div class="triage">' + orden.map(function(s){
+    return '<div class="chip ' + s.nivel + '">' + TRIAGE_ICO[s.nivel] + '<span>' + esc(s.txt) + '</span></div>';
+  }).join('') + '</div>';
+}
 
 function pintarRevision(){
   // Sin esto, cada recálculo devolvía al coach al principio de la ficha y
@@ -2435,30 +2872,43 @@ function pintarRevision(){
   const hoy = new Date().toISOString().slice(0,10);
 
   const cab = cabeceraRev(d);
+  // "Lectura del motor" vivía acá como lista sin ordenar, más abajo en la
+  // ficha — exactamente la misma señal (g.señales) que ya muestra la tira
+  // de triage de arriba, pero ordenada por severidad y visible de entrada.
+  // Dejar las dos era mostrar lo mismo dos veces; se retiró esta versión.
+  const triage = panelTriage(g.señales);
 
-  /* --- Señales --- */
-  const IC = { mal:'!!', warn:'!', info:'✓' };
-  const señales = g.señales && g.señales.length
-    ? '<div class="seclbl">Lectura del motor</div><div class="sig">'
-      + g.señales.map(function(s){
-          return '<div class="sig-row ' + s.nivel + '"><span class="sig-ic">' + IC[s.nivel] + '</span>'
-            + '<span>' + esc(s.txt) + '</span></div>';
-        }).join('')
-      + '</div>'
-    : '<div class="seclbl">Lectura del motor</div>'
-      + '<div class="empty">Aún no hay entrenos suficientes para juzgar la prescripción.</div>';
-
-  /* --- Resumen --- */
+  /* --- Resumen ---
+   * Antes: 6 numeros sueltos en una grilla, había que sumarlos mentalmente
+   * para ver la proporción real. Ahora: una barra proporcional arriba (de
+   * un vistazo, qué parte del período se ejecutó, se saltó o fue libre) y
+   * los mismos números como leyenda debajo, no como única fuente.
+   *
+   * Denominador: prescritas, salvo que la suma de partes ya la supere (un
+   * atleta muy activo con varias libres/otro-deporte) — ahí se usa la suma,
+   * para que la barra nunca desborde el 100%.
+   */
   const dv = g.medianaDesvio;
+  const dvCol = dv == null ? 'var(--muted)' : Math.abs(dv) <= 12 ? 'var(--good)' : Math.abs(dv) <= 25 ? 'var(--warn)' : 'var(--danger)';
+  const partesCump = [
+    { n: g.ejecutadas || 0, col: 'var(--good)', l: 'Ejecutadas' },
+    { n: g.saltadas || 0, col: 'var(--warn)', l: 'Saltadas' },
+    { n: g.libres || 0, col: 'var(--info)', l: 'Por su cuenta' },
+    { n: g.cruzados || 0, col: '#a99bf0', l: 'Otro deporte' },
+  ];
+  const sumaCump = partesCump.reduce((s, p) => s + p.n, 0);
+  const totalCump = Math.max(g.prescritas || 0, sumaCump, 1);
+  const restanteCump = Math.max(0, totalCump - sumaCump);
+  const barraCump = partesCump.map((p) => p.n > 0
+    ? '<i style="width:' + (p.n / totalCump * 100) + '%;background:' + p.col + '"></i>' : '').join('')
+    + (restanteCump > 0 ? '<i style="width:' + (restanteCump / totalCump * 100) + '%;background:var(--surface3)"></i>' : '');
   const resumen = '<div class="seclbl">Cumplimiento del periodo</div>'
-    + '<div class="dr-grid" style="grid-template-columns:repeat(auto-fit,minmax(120px,1fr))">'
-    + cel(g.prescritas, 'Prescritas')
-    + cel(g.ejecutadas, 'Ejecutadas', 'var(--good)')
-    + cel(g.saltadas, 'Saltadas', g.saltadas > 2 ? 'var(--danger)' : 'var(--muted)')
-    + cel(g.libres, 'Por su cuenta', 'var(--info)')
-    + (g.cruzados ? cel(g.cruzados, 'Otro deporte', '#a99bf0') : '')
-    + cel(dv == null ? '—' : (dv > 0 ? '+' : '') + dv + '%', 'Desvío mediano',
-        dv == null ? 'var(--muted)' : Math.abs(dv) <= 12 ? 'var(--good)' : Math.abs(dv) <= 25 ? 'var(--warn)' : 'var(--danger)')
+    + '<div class="cump-bar">' + barraCump + '</div>'
+    + '<div class="cump-leg">'
+    + '<div class="it"><span class="dot" style="background:var(--surface3)"></span><b>' + (g.prescritas||0) + '</b><span>Prescritas</span></div>'
+    + partesCump.map((p) => '<div class="it"><span class="dot" style="background:' + p.col + '"></span><b>' + p.n + '</b><span>' + p.l + '</span></div>').join('')
+    + '<div class="it"><span class="dot" style="background:' + dvCol + '"></span><b style="color:' + dvCol + '">'
+      + (dv == null ? '—' : (dv > 0 ? '+' : '') + dv + '%') + '</b><span>Desvío mediano</span></div>'
     + '</div>';
 
   /* --- Condición: base, fatiga, recuperación y sueño --- */
@@ -2470,6 +2920,8 @@ function pintarRevision(){
       return { fecha: f, sueño: d.sueño[f].h, calidad: d.sueño[f].score, hrv: null, pulsoReposo: null };
     });
   }
+
+  const portada = panelPortada(d, bien);
 
   const pmc = graficaPMC(d.serie, bien);
   const tray = pmc
@@ -2582,14 +3034,13 @@ function pintarRevision(){
     : '';
 
   document.getElementById('rev-in').innerHTML =
-    cab + señales + resumen + tray + semanal + cond + panelPerfil() + panelBrechas() + panelSombra() + panelProyeccion() + panelZonas() + fam + entrenos + etp;
+    cab + triage + portada + resumen + tray + semanal + cond + panelPerfil() + panelBrechas() + panelSombra() + panelProyeccion() + panelZonas() + fam + entrenos + etp;
   document.getElementById('rev').scrollTop = 0;
+  // El innerHTML no ejecuta <script>: la gráfica de Vista general se dibuja
+  // aparte, después de que el contenedor ya está en el DOM.
+  vgRender();
 }
 
-function cel(v, l, col){
-  return '<div class="dr-cell"><b' + (col ? ' style="color:' + col + '"' : '') + '>' + v + '</b>'
-    + '<span>' + l + '</span></div>';
-}
 
 /**
  * Gráfica de base, fatiga y frescura.

@@ -13,11 +13,13 @@
  */
 
 import { onCall, HttpsError } from "firebase-functions/v2/https";
-import { getAuth } from "firebase-admin/auth";
 import { FieldPath } from "firebase-admin/firestore";
 import { db } from "./lib/firestore";
+import { assertAdmin } from "./lib/adminGate";
+import { assertBeta } from "./betaGate";
 import { Eje } from "./perfil";
 import { brechasDe } from "./perfilEvento";
+import { explicarEnfoque } from "./miEnfoque";
 import { calcularLTHR, zonasDesdeLTHR } from "./lthr";
 import { zonasDesdeFCmax } from "./planner";
 import { elegirSesion, explicar, firmaEstructura, Contexto } from "./catalogo";
@@ -55,7 +57,7 @@ export interface FilaRanking {
  * resistencia a la fatiga— tolera ir por detrás hasta tarde; uno con k bajo
  * —velocidad— tiene que estar hecho pronto o ya no llega.
  */
-function ventanaDe(eje: Eje, diasRestantes: number | null, cicloDias: number | null): number {
+export function ventanaDe(eje: Eje, diasRestantes: number | null, cicloDias: number | null): number {
   if (diasRestantes === null || !cicloDias) return 1;
   const restanteRel = Math.max(0, Math.min(1, diasRestantes / cicloDias));
   // Con k > 1 el eje conserva valor hasta el final; con k < 1 lo pierde antes.
@@ -189,19 +191,6 @@ export function dosisPermitida(
 /* ------------------------------------------------------------------ *
  * Decisión semanal
  * ------------------------------------------------------------------ */
-
-async function assertAdmin(uid: string | undefined): Promise<void> {
-  if (!uid) throw new HttpsError("unauthenticated", "Requiere sesion");
-  const email = ((await getAuth().getUser(uid)).email || "").trim().toLowerCase();
-  let admins: string[] = [];
-  try {
-    admins = (((await db.doc("config/admin").get()).data() as any)?.emails || [])
-      .map((e: string) => String(e).trim().toLowerCase());
-  } catch (e) { /* sin doc */ }
-  if (!email || !admins.includes(email)) {
-    throw new HttpsError("permission-denied", "admin/no-autorizado");
-  }
-}
 
 /**
  * Qué prescribiría el motor v3 esta semana. NO escribe en el plan.
@@ -1118,6 +1107,14 @@ export async function escribirPlanV3(uid: string): Promise<any> {
     // el movido por movidoManual, el natural por estar recién escrito). Solución:
     // contar las movidas de esta semana por eje y saltar una colocación por cada
     // una — el atleta ya tiene esa sesión donde la puso.
+    //
+    // BUG (encontrado con datos reales): la condición excluía las movidas ya
+    // "ejecutada"/"saltada" de esta cuenta -- justo el caso más común, porque
+    // el atleta suele mover la sesión ANTES de correrla. En cuanto la corría,
+    // dejaba de contar como "ya colocada" y el motor volvía a poner una fresca
+    // en el día natural: el duplicado que esta opción decía evitar. Movida es
+    // movida, se haya corrido, saltado o siga pendiente -- su eje ya está
+    // servido esta semana en los tres casos.
     const lunSemana = new Date(lunes);
     lunSemana.setUTCDate(lunes.getUTCDate() + offsetSemanas * 7);
     const ejesMovidosPendientes = new Map<string, number>();
@@ -1126,7 +1123,7 @@ export async function escribirPlanV3(uid: string): Promise<any> {
       fSem.setUTCDate(lunSemana.getUTCDate() + dd);
       const fISO = fSem.toISOString().slice(0, 10);
       const ex = existentes.get(fISO);
-      if (ex && ex.movidoManual === true && ex.estado !== "ejecutada" && ex.estado !== "saltada") {
+      if (ex && ex.movidoManual === true) {
         const ejeMov = String(ex.eje || ex.prescripcion?.eje || "");
         if (ejeMov) ejesMovidosPendientes.set(ejeMov, (ejesMovidosPendientes.get(ejeMov) || 0) + 1);
       }
@@ -1189,30 +1186,69 @@ export async function escribirPlanV3(uid: string): Promise<any> {
           // esta forma exacta: cada bloque tiene sus repeticiones y dentro los
           // pasos con duración y rango de ritmo. La forma plana que escribí
           // antes no la entendía y por eso desapareció el perfil del entreno.
-          bloques: d.sesion.pasos.map((p: any) => ({
-            reps: p.reps || 1,
-            pasos: [
-              {
-                tipo: p.tipo,
-                durMin: p.min,
-                paceMinSegKm: umbralSeg ? Math.round(umbralSeg * RITMO_ZONA[p.zona as 1|2|3|4|5] * 1.03) : null,
-                paceMaxSegKm: umbralSeg ? Math.round(umbralSeg * RITMO_ZONA[p.zona as 1|2|3|4|5] * 0.97) : null,
-                zona: p.zona,
-                nota: p.nota || null,
-                guiaFC: guiaFCdePaso(p.zona, famSesion),
-              },
-              // La recuperación es un paso propio: sin ella la gráfica dibuja
-              // las series pegadas y el total no cuadra con la duración.
-              ...(p.recuperacionMin ? [{
-                tipo: "recuperacion",
-                durMin: p.recuperacionMin,
-                paceMinSegKm: umbralSeg ? Math.round(umbralSeg * RITMO_ZONA[1]) : null,
-                paceMaxSegKm: umbralSeg ? Math.round(umbralSeg * RITMO_ZONA[2]) : null,
-                zona: 1,
-                guiaFC: guiaFCdePaso(1, famSesion),
-              }] : []),
-            ],
-          })),
+          bloques: d.sesion.pasos.map((p: any) => {
+            // Calentamiento: nace en Z1 y sube a Z2, en vez de una banda
+            // plana en Z2 desde el minuto 0 -- entrar ya "caliente" sin
+            // transición. El propio protocolo del test (testPrescrito.ts)
+            // ya pedía "progresivo"; esto lo hace real en el catálogo
+            // general, con el mismo campo de rango que ya usa el resto.
+            const esCalentamiento = p.tipo === "calentamiento";
+            // Cuestas: el pace no lleva el ritmo ajustado a la pendiente --
+            // un rango de seg/km en subida (o trotando cuesta abajo en la
+            // recuperación) no representa un esfuerzo real. El Adaptive
+            // Controller pasa estos pasos a gobernarse por tiempo + FC, el
+            // mismo mecanismo (`controlador:"hr"`) que ya leen la app
+            // (pasosNumeradosHTML) y el export al reloj (intervals/format.ts).
+            const esCuesta = famSesion === "cuestas" && (p.tipo === "principal" || p.recuperacionMin);
+            const paceDe = (zonaMin: number, zonaMax: number, banda: boolean, sesgo?: "lento" | "rapido") => {
+              if (esCuesta || !umbralSeg) return { min: null, max: null };
+              let f = banda ? 1.03 : 1;
+              let g = banda ? 0.97 : 1;
+              // Sesgo DENTRO de la misma zona (coach, ago 2026): "el
+              // direccionamiento fisiológico es que se trabaje en zona 2, lo
+              // que se podría ajustar son los ritmos". En vez de la banda
+              // completa (±3%), toma su mitad lenta o su mitad rápida -- así
+              // dos pasos con la MISMA zona pueden llevar ritmos distintos
+              // sin que ninguno cruce a otra zona. Ver Paso.sesgo en
+              // catalogo.ts (hoy solo lo usa "Carrera negativa").
+              if (banda && sesgo === "lento") g = 1;
+              if (banda && sesgo === "rapido") f = 1;
+              return {
+                min: Math.round(umbralSeg * RITMO_ZONA[zonaMin as 1|2|3|4|5] * f),
+                max: Math.round(umbralSeg * RITMO_ZONA[zonaMax as 1|2|3|4|5] * g),
+              };
+            };
+            const pacePrincipal = paceDe(esCalentamiento ? 1 : p.zona, p.zona, !esCalentamiento, p.sesgo);
+            return {
+              reps: p.reps || 1,
+              pasos: [
+                {
+                  tipo: p.tipo,
+                  durMin: p.min,
+                  paceMinSegKm: pacePrincipal.min,
+                  paceMaxSegKm: pacePrincipal.max,
+                  zona: p.zona,
+                  nota: p.nota || (esCalentamiento ? "progresivo: empieza suave (Z1) y sube a Z2" : null),
+                  guiaFC: guiaFCdePaso(p.zona, famSesion),
+                  ...(esCuesta && p.tipo === "principal" ? { controlador: "hr" as const, zonaHR: ("Z" + p.zona) as any } : {}),
+                },
+                // La recuperación es un paso propio: sin ella la gráfica dibuja
+                // las series pegadas y el total no cuadra con la duración.
+                ...(p.recuperacionMin ? [(() => {
+                  const paceRec = paceDe(1, 2, false);
+                  return {
+                    tipo: "recuperacion",
+                    durMin: p.recuperacionMin,
+                    paceMinSegKm: paceRec.min,
+                    paceMaxSegKm: paceRec.max,
+                    zona: 1,
+                    guiaFC: guiaFCdePaso(1, famSesion),
+                    ...(esCuesta ? { controlador: "hr" as const, zonaHR: "Z1" as const } : {}),
+                  };
+                })()] : []),
+              ],
+            };
+          }),
           // La estructura por pasos alimenta el protocolo escrito.
           estructura: {
             pasos: d.sesion.pasos.map((p: any) => ({
@@ -1243,10 +1279,16 @@ export async function escribirPlanV3(uid: string): Promise<any> {
   // que `volcar` para que la app la lea sin código especial.
   const escribirFija = (fecha: string, nSem: number, familia: string,
                         titulo: string, durMin: number, zona: 1|2|3|4|5,
-                        esCarrera: boolean, nota: string) => {
+                        esCarrera: boolean, nota: string, paceObjetivoSegKm?: number) => {
     if (fecha < hoyISO) return;
-    const pMin = umbralSeg ? Math.round(umbralSeg * RITMO_ZONA[zona] * 1.03) : null;
-    const pMax = umbralSeg ? Math.round(umbralSeg * RITMO_ZONA[zona] * 0.97) : null;
+    // El día de la carrera el ritmo NO sale de la zona de umbral actual: sale
+    // de la meta real (duración/distancia del evento), para que el ritmo que
+    // ve el atleta y la distancia que la app estima a partir de él (duración
+    // ÷ ritmo, en kmEstimados del front) coincidan con el evento de verdad.
+    const pMin = paceObjetivoSegKm ? Math.round(paceObjetivoSegKm * 1.01)
+      : umbralSeg ? Math.round(umbralSeg * RITMO_ZONA[zona] * 1.03) : null;
+    const pMax = paceObjetivoSegKm ? Math.round(paceObjetivoSegKm * 0.99)
+      : umbralSeg ? Math.round(umbralSeg * RITMO_ZONA[zona] * 0.97) : null;
     const paso = { tipo: "principal", durMin, paceMinSegKm: pMin, paceMaxSegKm: pMax, zona, nota, guiaFC: guiaFCdePaso(zona, familia) };
     lote.set(db.doc(`users/${uid}/sessions/${fecha}`), {
       fecha, motor: "v3", semanaIdx: nSem - 1, semanaPlan: nSem,
@@ -1302,16 +1344,27 @@ export async function escribirPlanV3(uid: string): Promise<any> {
         const fShake = new Date(new Date(fCarrera + "T00:00:00Z").getTime() - DIA)
           .toISOString().slice(0, 10);
         const kmEv = KM_EVENTO[String(dec.evento)] || 21;
+        // Prioridad: la META REAL del atleta para ESTA carrera (dec.tiempoObjetivoMin
+        // — firmada si la puso él, o proyectada por Riegel/umbral en perfilEvento.ts).
+        // Antes esto se ignoraba por completo: el día de la carrera salía a la
+        // duración/ritmo de una zona de umbral genérica, sin relación con el
+        // objetivo que el atleta configuró — "tiempo no objetivo".
         let durCarrera = Math.round(kmEv * 6);
         if (confETP > 0.85 && umbralSeg > 0) {
           durCarrera = Math.round(umbralSeg * RITMO_ZONA[3] * kmEv / 60);
         }
+        if (metaMin > 0) durCarrera = metaMin;
+        // Ritmo objetivo: SIEMPRE derivado de duración/distancia reales del
+        // evento, nunca de la zona de umbral. Así kmEstimados() en el front
+        // (duración ÷ ritmo) da la distancia real de la carrera, no una que
+        // se le parece por casualidad.
+        const paceCarreraSegKm = Math.round((durCarrera * 60) / kmEv);
         escribirFija(fShake, s.semana, "facil",
           "Shakeout · suelta las piernas", 28, 1, false,
           "muy suave, solo activar; llega fresco a mañana");
         escribirFija(fCarrera, s.semana, "carrera",
           `Carrera · ${dec.evento || "21K"}`, durCarrera, 3, true,
-          "el día es hoy. confía en el trabajo hecho");
+          "el día es hoy. confía en el trabajo hecho", paceCarreraSegKm);
         continue;
       }
       const dEje = dec.decisiones.filter((x: any) => x.sesion);
@@ -1638,12 +1691,12 @@ const FAMILIA_POR_SESION: Record<string, string> = {
   "vo2-fraccionado": "intervalos", "fartlek": "intervalos",
   "series-cortas": "intervalos", "strides": "intervalos",
   "cuestas-cortas": "cuestas", "cuestas-medias": "cuestas", "cuestas-largas": "cuestas",
-  "fuerza": "fuerza",
+  "tecnica": "facil",
 };
 
 /** Respaldo por eje, por si apareciera una plantilla sin mapear. */
 const FAMILIA: Record<Eje, string> = {
-  base: "facil", economia: "fuerza", velocidad: "intervalos",
+  base: "facil", economia: "facil", velocidad: "intervalos",
   umbral: "tempo", vo2: "intervalos", durabilidad: "largo", resistFatiga: "largo",
 };
 
@@ -1671,6 +1724,27 @@ export const desactivarV3 = onCall(async (req) => {
 });
 
 /** Lo ya calculado, sin recomputar. */
+/**
+ * "Por qué tu plan prioriza esto" — la versión del atleta. Reusa la MISMA
+ * decisión que ya escribe su plan real (calcularSombra -> escribirPlanV3):
+ * no se recalcula nada distinto, solo se traduce a lenguaje llano (ver
+ * miEnfoque.ts). Self-service: siempre sobre el propio uid, nunca uno ajeno.
+ */
+export const miEnfoqueActual = onCall(async (req) => {
+  const uid = req.auth?.uid;
+  if (!uid) throw new HttpsError("unauthenticated", "Requiere sesion");
+  await assertBeta(uid);
+
+  const dec: any = await calcularSombra(uid);
+  if (!dec?.ok) return { ok: false, motivo: dec?.motivo || "sin-datos" };
+
+  const rankingSimple = (dec.ranking || []).map((r: FilaRanking) => ({ eje: r.eje, prioridad: r.prioridad }));
+  const porqueTop = dec.ranking?.[0]?.porque ?? null;
+  const enfoque = explicarEnfoque(rankingSimple, porqueTop);
+
+  return { ok: true, enfoque };
+});
+
 export const leerSombra = onCall(async (req) => {
   await assertAdmin(req.auth?.uid);
   const uid = String(req.data?.uid || "");

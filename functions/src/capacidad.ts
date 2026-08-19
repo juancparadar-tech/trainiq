@@ -1,5 +1,5 @@
 /**
- * TrainIQ — Capacidad Demostrada (Demonstrated Capacity)
+ * Threshold — Capacidad Demostrada (Demonstrated Capacity)
  * ============================================================================
  * EL PROBLEMA QUE RESUELVE
  * ----------------------------------------------------------------------------
@@ -262,7 +262,7 @@ export function calcularCapacidadDemostrada(
  * Tenía razón: predicábamos honestidad sobre la incertidumbre y luego dábamos
  * ritmos exactos. Contradictorio.
  *
- * Pero NO con un corte duro — ya hemos ido eliminando umbrales de todo TrainIQ:
+ * Pero NO con un corte duro — ya hemos ido eliminando umbrales de todo Threshold:
  *
  *   Confidence > 70%   -> ritmo
  *   50-70%             -> ritmo principal + FC como límite superior

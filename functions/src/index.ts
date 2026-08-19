@@ -1,11 +1,12 @@
 /**
- * TrainIQ — Cloud Functions (V1)
+ * Threshold — Cloud Functions (V1)
  * OAuth por usuario + ingesta + estado + generación de plan (motor determinista).
  */
 import { onRequest, onCall, HttpsError } from "firebase-functions/v2/https";
 import { onSchedule } from "firebase-functions/v2/scheduler";
 import { defineSecret } from "firebase-functions/params";
 import { getMessaging } from "firebase-admin/messaging";
+import { getAuth } from "firebase-admin/auth";
 import { db } from "./lib/firestore";
 import { encrypt, decrypt } from "./lib/crypto";
 import { exchangeCode, ensureFresh, listActivities, activityMeanAltitude, activityHrStream, activityHrVelStream, StravaTokens } from "./strava/client";
@@ -19,16 +20,17 @@ import { generarBloque, PlanConfig, EntrenoDia, zonasDesdeFCmax,
 import { calcularLTHR, zonasDesdeLTHR } from "./lthr";
 import { compararEntreno, ActividadEjecutada } from "./comparador";
 import { detectarDesvio } from "./comparador/desvio";
-import { entrenoAIntervals, prefijoTrainIQ } from "./intervals/format";
-import { pushEvent, deleteTrainIQEvents, verifyCredentials, resolveAthleteId } from "./intervals/client";
+import { entrenoAIntervals, prefijoThreshold, prefijoLegacyTrainIQ } from "./intervals/format";
+import { pushEvent, deleteThresholdEvents, verifyCredentials, resolveAthleteId } from "./intervals/client";
 import { sincronizarWellness } from "./intervals/wellness";
 import { assertBeta, puedePasar } from "./betaGate";
+import { assertAdmin } from "./lib/adminGate";
 export { estadoBeta, solicitarAcceso } from "./betaGate";
 export { adminPanel, adminInvitar, adminRevocar, adminRechazar, adminModoBeta } from "./adminApi";
 export { adminCrearInvitacion, adminBorrarInvitacion, canjearInvitacion } from "./invitaciones";
 export { medirPerfilAtleta, leerPerfilAtleta } from "./perfil";
 export { brechasAtleta } from "./perfilEvento";
-export { decisionSombra, leerSombra, juzgarSombra, proyectarPlan, activarV3, desactivarV3, regenerarMiPlan, regenerarTodos } from "./motorV3";
+export { decisionSombra, leerSombra, juzgarSombra, proyectarPlan, activarV3, desactivarV3, regenerarMiPlan, regenerarTodos, miEnfoqueActual } from "./motorV3";
 export { avisarSolicitud, avisarCanje } from "./avisosAdmin";
 export { adminAtletaDetalle } from "./adminAtleta";
 export { estadoConexiones } from "./connections";
@@ -40,6 +42,7 @@ import { calcularReadiness, ReadinessResult } from "./readiness";
 import {
   Sesion, PlanRodante, isoDay as isoDayT, mondayOf as mondayOfT,
   fechaDeSesion, semanasFaltantes, debeRecalcularETP,
+  lunesDeFecha, semanaIdxDeFecha,
 } from "./sesiones";
 import { SemanaGenerada, ActividadStrava, ContextoMotor } from "./motorSesiones";
 import { guardarSesionesLibres } from "./sesionesLibres";
@@ -49,6 +52,7 @@ import {
 } from "./faseT";
 import * as ledger from "./ledger";
 import { enviarPushAAtleta } from "./pushAvisos";
+import { FAM_LABEL } from "./avisoNocturno";
 import { calcularCapacidadDemostrada } from "./capacidad";
 import { HrVelStream } from "./strava/client";
 
@@ -476,6 +480,21 @@ async function computeStateCore(uid: string) {
       const batch = db.batch();
       for (const s of proc.actualizadas) batch.set(db.doc(`users/${uid}/sessions/${s.fecha}`), s, { merge: true });
       await batch.commit();
+
+      // Aviso: se acaba de detectar un entreno del plan como ejecutado.
+      // Solo las que ESTE pase marcó (no las que ya venían "ejecutada"):
+      // procesarEjecuciones es idempotente y solo agrega a `actualizadas` las
+      // que recién cambiaron, así que esto nunca reenvía en corridas futuras.
+      for (const s of proc.actualizadas) {
+        if (s.estado !== "ejecutada") continue;
+        const nombre = String(s.prescripcion?.titulo || FAM_LABEL[s.prescripcion?.familia || ""] || "Entreno");
+        const veredicto = (s.analisis?.explicacion || "").split(".")[0];
+        enviarPushAAtleta(uid,
+          `Registramos tu ${nombre.toLowerCase()}`,
+          veredicto || "Toca para ver el análisis completo.",
+          "entreno-ejecutado", "/",
+        ).catch(() => { /* push opcional */ });
+      }
     }
 
     // 3) Ajuste de ETP:
@@ -900,7 +919,6 @@ export const generatePlan = onCall({ secrets }, async (req) => {
     umbralSegPorKm: etp.etpSegPorKm ?? null,
     criticalSpeed: etp.criticalSpeed ?? null,
     incertidumbre: etp.incertidumbre ?? null,
-    capacityModifier: readiness.capacityModifier,
     generadoEn: Date.now(),
     semanas: plan,   // el frontend viejo aún lo lee; se quitará al migrar la UI
   });
@@ -1052,7 +1070,7 @@ export const guardarObjetivo = onCall({ secrets }, async (req) => {
   }
   const diaLargo = dispIn?.diaLargo;
   if (!diaLargo || !dias.includes(diaLargo)) {
-    throw new HttpsError("invalid-argument", "Tu día de tirada larga debe estar entre los días que entrenas.");
+    throw new HttpsError("invalid-argument", "Tu día de carrera larga debe estar entre los días que entrenas.");
   }
   const min = Number(dispIn?.minPorSesion);
   if (!Number.isFinite(min) || min < 20 || min > 180) {
@@ -1098,22 +1116,21 @@ export const guardarObjetivo = onCall({ secrets }, async (req) => {
   return { ok: true };
   });
 
-/** 6) Enviar el plan restante (desde HOY) a Intervals.icu → Garmin.
- *  Borra los entrenos TrainIQ previos (evita duplicados/huérfanos) y reenvía. */
-export const enviarAReloj = onCall({ secrets }, async (req) => {
-  const uid = req.auth?.uid;
-  if (!uid) throw new HttpsError("unauthenticated", "Requiere sesión");
-  await assertBeta(uid);
-
+/**
+ * Núcleo compartido de "enviar el plan a Intervals.icu → Garmin".
+ *
+ * Extraído de `enviarAReloj` para que la variante admin (`enviarATodosLosRelojes`)
+ * empuje exactamente lo mismo, por el mismo camino, en vez de reimplementar la
+ * llamada a Intervals con otro criterio (el anti-patrón de "dos representaciones
+ * de la misma sesión por caminos distintos" que ya pagamos antes en este motor).
+ * Borra los entrenos de Threshold previos en el rango (evita duplicados/huérfanos)
+ * y reenvía. Lanza si el atleta no tiene Intervals.icu conectado o no hay
+ * sesiones en el rango — el llamador decide si eso es fatal o se salta.
+ */
+async function enviarPlanAIntervalsDe(uid: string, soloFecha: string | null) {
   const cSnap = await db.doc(`users/${uid}/connections/intervals`).get();
   if (!cSnap.exists) throw new HttpsError("failed-precondition", "Conecta Intervals.icu primero");
   const { apiKey, athleteId } = JSON.parse(decrypt(cSnap.data()!.enc as string));
-
-  // Con `fecha` se envia UNA sesion; sin ella, el plan entero. El boton por
-  // entreno necesitaba esto: antes solo existia el envio completo, que borra y
-  // reescribe los 45 dias en Intervals para reenviar un solo dia.
-  const soloFecha: string | null = (req.data && typeof req.data.fecha === "string")
-    ? req.data.fecha : null;
 
   const hoy = new Date(); hoy.setHours(0, 0, 0, 0);
   const hoyStr = soloFecha || hoy.toISOString().slice(0, 10);
@@ -1125,15 +1142,26 @@ export const enviarAReloj = onCall({ secrets }, async (req) => {
     .where("fecha", ">=", hoyStr).where("fecha", "<=", newest).get();
   if (snap.empty) throw new HttpsError("failed-precondition", "No hay sesiones para enviar");
 
-  // borrar los TrainIQ previos en el rango (idempotente)
+  // borrar los entrenos de Threshold previos en el rango (idempotente) — se
+  // incluye el prefijo legacy de TrainIQ para limpiar también los eventos
+  // viejos que quedaron con el external_id de antes del renombre.
   let borrados = 0;
-  try { borrados = await deleteTrainIQEvents(apiKey, athleteId, prefijoTrainIQ(uid), hoyStr, newest); } catch (e) { /* seguir */ }
+  try {
+    borrados = await deleteThresholdEvents(
+      apiKey, athleteId, [prefijoThreshold(uid), prefijoLegacyTrainIQ(uid)], hoyStr, newest);
+  } catch (e) { /* seguir */ }
 
   // empujar solo sesiones PENDIENTES (no reenviar ejecutadas ni saltadas)
   let enviados = 0;
   const sesiones = snap.docs.map((d: FirebaseFirestore.QueryDocumentSnapshot) => d.data() as Sesion).sort((a: Sesion, b: Sesion) => a.fecha.localeCompare(b.fecha));
+  let omitidosNatacion = 0;
   for (const s of sesiones) {
     if (s.prescripcion.familia === "descanso") continue;
+    // Natación todavía no tiene su Workout Compiler (entrenoAIntervals solo
+    // sabe generar sintaxis de running: pace en /km, tipo "Run"). Enviarla
+    // igual produciría un entreno sin sentido en el reloj. Se omite adrede
+    // hasta que exista el mapeo propio para Swim.
+    if ((s.prescripcion as any).deporte === "natacion") { omitidosNatacion++; continue; }
     // Al pedir una fecha concreta el atleta sabe lo que hace (p. ej. la cambio
     // a mano en el reloj), asi que ahi si se permite reenviar.
     if (!soloFecha && (s.estado === "ejecutada" || s.estado === "saltada")) continue;
@@ -1147,7 +1175,52 @@ export const enviarAReloj = onCall({ secrets }, async (req) => {
     await pushEvent(apiKey, athleteId, entrenoAIntervals(d, uid, s.fecha, s.semanaIdx));
     enviados++;
   }
-  return { ok: true, enviados, borrados };
+  return { ok: true, enviados, borrados, omitidosNatacion };
+}
+
+/** 6) Enviar el plan restante (desde HOY) a Intervals.icu → Garmin.
+ *  Borra los entrenos de Threshold previos (evita duplicados/huérfanos) y reenvía. */
+export const enviarAReloj = onCall({ secrets }, async (req) => {
+  const uid = req.auth?.uid;
+  if (!uid) throw new HttpsError("unauthenticated", "Requiere sesión");
+  await assertBeta(uid);
+
+  // Con `fecha` se envia UNA sesion; sin ella, el plan entero. El boton por
+  // entreno necesitaba esto: antes solo existia el envio completo, que borra y
+  // reescribe los 45 dias en Intervals para reenviar un solo dia.
+  const soloFecha: string | null = (req.data && typeof req.data.fecha === "string")
+    ? req.data.fecha : null;
+  return enviarPlanAIntervalsDe(uid, soloFecha);
+});
+
+/**
+ * 6b) ADMIN — reenvía el plan completo de TODOS los atletas con Intervals.icu
+ * conectado. Pensada para el día que un cambio de motor (ej. calentamiento o
+ * ritmo) ya se regeneró en Firestore vía `regenerarTodos` y hace falta que
+ * también llegue a los relojes, sin que cada atleta tenga que entrar a la app
+ * y tocar el botón uno por uno.
+ *
+ * Reusa `enviarPlanAIntervalsDe`: mismo camino que el envío individual, nunca
+ * una segunda implementación de la llamada a Intervals con otro criterio.
+ * Nunca falla en bloque: un atleta sin Intervals conectado, o sin sesiones en
+ * rango, se anota como "sin acción" y se sigue con el resto.
+ */
+export const enviarATodosLosRelojes = onCall({ secrets, timeoutSeconds: 540, memory: "1GiB" }, async (req) => {
+  await assertAdmin(req.auth?.uid);
+  const refs = await db.collection("users").listDocuments();
+  const out: { uid: string; ok: boolean; enviados?: number; borrados?: number; motivo?: string }[] = [];
+  for (const ref of refs) {
+    const uid = ref.id;
+    try {
+      const conn = await ref.collection("connections").doc("intervals").get();
+      if (!conn.exists) { out.push({ uid, ok: false, motivo: "sin Intervals.icu conectado" }); continue; }
+      const r = await enviarPlanAIntervalsDe(uid, null);
+      out.push({ uid, ok: true, enviados: r.enviados, borrados: r.borrados });
+    } catch (e: any) {
+      out.push({ uid, ok: false, motivo: e?.message || "error" });
+    }
+  }
+  return { ok: true, atletas: out };
 });
 
 /** 7) PASO 5 — Revisar desvío: corre el comparador y decide si SUGERIR ajuste. */
@@ -1595,12 +1668,23 @@ export const sesionExtraCallable = onCall({ secrets }, async (req) => {
   await assertBeta(uid);
   const fechaObjetivo = String(req.data?.fechaObjetivo || "");
   const minutosDisponibles = Number(req.data?.minutosDisponibles || 0);
+  const deporte = req.data?.deporte === "natacion" ? "natacion" as const : "running" as const;
   if (!fechaObjetivo) throw new HttpsError("invalid-argument", "Falta la fecha objetivo");
   if (!minutosDisponibles || minutosDisponibles < 1) {
     throw new HttpsError("invalid-argument", "Faltan los minutos disponibles");
   }
   const { sesionExtra } = await import("./sesionExtra");
-  return await sesionExtra({ uid, fechaObjetivo, minutosDisponibles });
+
+  let umbralNatacionSeg100m: number | null = null;
+  if (deporte === "natacion") {
+    const iSnap = await db.doc(`users/${uid}/connections/intervals`).get();
+    if (iSnap.exists) {
+      const iCred = JSON.parse(decrypt(iSnap.data()!.enc as string)) as { apiKey: string; athleteId: string };
+      const { umbralNatacionIntervals } = await import("./intervalsPmc");
+      umbralNatacionSeg100m = await umbralNatacionIntervals(iCred);
+    }
+  }
+  return await sesionExtra({ uid, fechaObjetivo, minutosDisponibles, deporte, umbralNatacionSeg100m });
 });
 
 /** Agenda una sesión extra: la escribe en sessions/{fecha} con el formato del
@@ -1613,6 +1697,7 @@ export const agendarSesionExtra = onCall({ secrets }, async (req) => {
   const fecha = String(req.data?.fecha || "");
   const eje = String(req.data?.eje || "base");
   const eleccion = req.data?.eleccion;
+  const deporte = req.data?.deporte === "natacion" ? "natacion" as const : "running" as const;
   if (!fecha || !eleccion || !eleccion.pasos) {
     throw new HttpsError("invalid-argument", "Faltan datos de la sesión");
   }
@@ -1622,6 +1707,80 @@ export const agendarSesionExtra = onCall({ secrets }, async (req) => {
   if (existe.exists) {
     throw new HttpsError("already-exists", "Ya tienes una sesión ese día. Elige otro día para la extra.");
   }
+
+  // ---- Natación: estructura y unidades propias (metros, pace/100m), no pasa
+  // por la tabla RITMO_ZONA de running (ver natacion.ts). No se envía al
+  // reloj todavía: entrenoAIntervals solo sabe exportar running (Workout
+  // Compiler pendiente de extender a Swim). ----
+  if (deporte === "natacion") {
+    const txtNat = (tipo: string) => {
+      const ps = eleccion.pasos.filter((p: any) => p.tipo === tipo);
+      if (!ps.length) return "";
+      return ps.map((p: any) => {
+        const rep = p.reps && p.reps > 1 ? `${p.reps} × ` : "";
+        const rec = p.recuperacionSeg ? ` (desc. ${p.recuperacionSeg}s)` : "";
+        return `${rep}${p.distM}m${rec}`;
+      }).join(", ");
+    };
+    const lunFechaN = lunesDeFecha(fecha);
+    const domFechaN = new Date(new Date(lunFechaN + "T12:00:00Z").getTime() + 6 * 86400000).toISOString().slice(0, 10);
+    let semanaIdxN: number | null = null;
+    let semanaPlanN: number | null = null;
+    const vecinasN = await db.collection(`users/${uid}/sessions`)
+      .where("fecha", ">=", lunFechaN).where("fecha", "<=", domFechaN).get();
+    for (const d of vecinasN.docs) {
+      const v = d.data() as any;
+      if (v.semanaIdx !== undefined && v.semanaIdx !== null) {
+        semanaIdxN = v.semanaIdx; semanaPlanN = v.semanaPlan ?? null; break;
+      }
+    }
+    const sesionNat = {
+      fecha, motor: "v3", estado: "pendiente" as const, origen: "extra" as const,
+      ...(semanaIdxN !== null ? { semanaIdx: semanaIdxN, semanaPlan: semanaPlanN } : {}),
+      eje: "natacion", esExtra: true,
+      prescripcion: {
+        deporte: "natacion",
+        titulo: eleccion.nombre || "Natación",
+        nombre: eleccion.nombre || "Natación",
+        familia: "natacion",
+        // Sin esto la hoja de detalle mostraba el "undefined" del campo que
+        // faltaba, literal: `zona` nunca se escribía a nivel de prescripción,
+        // solo por paso (eleccion.pasos[].zona, en unidades de natación, no
+        // Z1-Z5 de running). Se deriva del paso "principal" -- es el que
+        // define de qué trata la sesión, calentamiento/enfriamiento siempre
+        // van en recuperación.
+        zona: (() => {
+          const ppal = eleccion.pasos.find((p: any) => p.tipo === "principal");
+          const ZONA_LBL: Record<string, string> = {
+            recuperacion: "Recuperación", base: "Base aeróbica", umbral: "Umbral",
+          };
+          return (ppal && ZONA_LBL[ppal.zona]) || "Base aeróbica";
+        })(),
+        duracionMin: eleccion.minTotales,
+        distTotalM: eleccion.distTotalM,
+        bloques: eleccion.pasos.map((p: any) => ({
+          reps: p.reps || 1,
+          pasos: [{
+            tipo: p.tipo, distM: p.distM,
+            paceMinSeg100m: p.paceMinSeg100m, paceMaxSeg100m: p.paceMaxSeg100m,
+            zona: p.zona, recuperacionSeg: p.recuperacionSeg || 0, nota: p.nota || null,
+          }],
+        })),
+        estructura: {
+          pasos: eleccion.pasos,
+          calentamiento: txtNat("calentamiento"),
+          ejecucion: txtNat("principal"),
+          enfriamiento: txtNat("enfriamiento"),
+        },
+        pasos: eleccion.pasos,
+      },
+      explicacion: `Sesión extra: ${eleccion.intencion || "complementa tu plan"}.`,
+      at: Date.now(),
+    };
+    await ref.set(sesionNat, { merge: true });
+    return { ok: true, fecha, titulo: sesionNat.prescripcion.titulo };
+  }
+
   // Ritmos por zona desde el ETP del atleta (misma tabla que el motor).
   const planCur = (await db.doc(`users/${uid}/plan/current`).get()).data() || {};
   const umbralSeg = Number(planCur.umbralSegPorKm) || 0;
@@ -1663,14 +1822,9 @@ export const agendarSesionExtra = onCall({ secrets }, async (req) => {
 
   // Heredar semanaIdx/semanaPlan de una sesión del plan en la misma semana
   // calendario (lunes-domingo), para que la extra se agrupe en su semana y no
-  // en una aparte. Si no hay vecina, se calcula desde inicioPlan.
-  const lunesDe = (iso: string) => {
-    const d = new Date(iso + "T12:00:00Z");
-    const dow = (d.getUTCDay() + 6) % 7;   // 0 = lunes
-    d.setUTCDate(d.getUTCDate() - dow);
-    return d.toISOString().slice(0, 10);
-  };
-  const lunFecha = lunesDe(fecha);
+  // en una aparte. Si no hay vecina, se calcula desde inicioPlan (misma
+  // función que usa moverSesion.ts — una sola fuente de verdad).
+  const lunFecha = lunesDeFecha(fecha);
   const domFecha = new Date(new Date(lunFecha + "T12:00:00Z").getTime() + 6 * 86400000).toISOString().slice(0, 10);
   let semanaIdx: number | null = null;
   let semanaPlan: number | null = null;
@@ -1686,8 +1840,7 @@ export const agendarSesionExtra = onCall({ secrets }, async (req) => {
     // Sin vecinas: calcular desde inicioPlan.
     const inicio = String(planCur.inicioPlan || "");
     if (inicio) {
-      const diff = (new Date(lunFecha + "T12:00:00Z").getTime() - new Date(lunesDe(inicio) + "T12:00:00Z").getTime()) / (7 * 86400000);
-      semanaIdx = Math.round(diff);
+      semanaIdx = semanaIdxDeFecha(inicio, fecha);
       semanaPlan = semanaIdx + 1;
     }
   }
@@ -1752,4 +1905,46 @@ export const moverSesionCallable = onCall({ secrets }, async (req) => {
   const r = await moverSesion(uid, fechaOrigen, fechaDestino);
   if (!r.ok) throw new HttpsError("failed-precondition", r.motivo || "No se pudo mover");
   return r;
+});
+
+/**
+ * Elimina la cuenta del atleta por completo: revoca el acceso a Strava
+ * (best-effort), borra TODO su árbol en Firestore (users/{uid} y todas sus
+ * subcolecciones: connections, plan, planConfig, sessions, streams,
+ * actividades, crossTraining, state) y borra el usuario de Firebase Auth.
+ *
+ * Es irreversible. La confirmación ("estás seguro") vive en el frontend;
+ * aquí no se pide confirmación adicional porque quien llama YA está
+ * autenticado como ese uid — no se puede borrar la cuenta de otra persona.
+ */
+export const eliminarCuenta = onCall({ secrets }, async (req) => {
+  const uid = req.auth?.uid;
+  if (!uid) throw new HttpsError("unauthenticated", "Requiere sesión");
+
+  // Revocar el acceso en Strava es best-effort: si falla (token vencido,
+  // Strava caído), no debe bloquear el borrado de los datos del atleta.
+  try {
+    const snap = await db.doc(`users/${uid}/connections/strava`).get();
+    if (snap.exists) {
+      const tokens = JSON.parse(decrypt(snap.data()!.enc as string)) as StravaTokens;
+      await fetch("https://www.strava.com/oauth/deauthorize", {
+        method: "POST",
+        headers: { "Content-Type": "application/x-www-form-urlencoded" },
+        body: `access_token=${encodeURIComponent(tokens.access_token)}`,
+      });
+    }
+  } catch (e) { /* best-effort: no bloquea el borrado */ }
+
+  // Borra el documento del usuario y TODAS sus subcolecciones de un solo
+  // golpe. No hace falta enumerar cada subcolección a mano ni mantener esa
+  // lista sincronizada cuando se agregue una nueva.
+  await db.recursiveDelete(db.doc(`users/${uid}`));
+
+  // Por último, la cuenta de Auth. Si esto falla tras borrar Firestore, el
+  // atleta queda sin datos pero con login: se puede reintentar sin duplicar
+  // nada, porque el borrado de Firestore ya es idempotente (recursiveDelete
+  // sobre un doc que ya no existe no falla).
+  await getAuth().deleteUser(uid);
+
+  return { ok: true };
 });

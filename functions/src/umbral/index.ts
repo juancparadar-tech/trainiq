@@ -1,5 +1,5 @@
 /**
- * TrainIQ — Estimación de umbral por BANDA DE FRECUENCIA CARDÍACA (C2).
+ * Threshold — Estimación de umbral por BANDA DE FRECUENCIA CARDÍACA (C2).
  *
  * FILOSOFÍA (validada con el coach):
  *  - El umbral refleja la FORMA ACTUAL del atleta, no un pico histórico aspiracional.

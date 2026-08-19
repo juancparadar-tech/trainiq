@@ -1,5 +1,5 @@
 /**
- * TrainIQ — Detector de Estructura del Entrenamiento
+ * Threshold — Detector de Estructura del Entrenamiento
  * ============================================================================
  * Responde dos preguntas, en orden:
  *   1) ¿El esfuerzo fue CONTINUO o INTERMITENTE?
@@ -23,7 +23,7 @@
  * (Caso real: el plan prescribió 2 reps; el atleta ejecutó 3. Gana el stream.)
  *
  * NOTA DE FASE: esta es la rama CON prescripción (cubre el 100% de los entrenos
- * que TrainIQ manda). El fallback sin-prescripción (detección ciega para
+ * que Threshold manda). El fallback sin-prescripción (detección ciega para
  * actividades libres) es una capa posterior.
  */
 

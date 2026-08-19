@@ -1,13 +1,14 @@
 {
-  "name": "trainiq-functions",
+  "name": "threshold-functions",
   "version": "0.1.0",
   "engines": {
     "node": "22"
   },
   "main": "lib/index.js",
   "scripts": {
-    "build": "tsc",
-    "typecheck": "tsc --noEmit"
+    "build": "tsc -p tsconfig.build.json",
+    "typecheck": "tsc --noEmit",
+    "test": "vitest run"
   },
   "dependencies": {
     "firebase-admin": "^12.7.0",
@@ -15,7 +16,8 @@
   },
   "devDependencies": {
     "@types/node": "^20.0.0",
-    "typescript": "^5.4.0"
+    "typescript": "^5.4.0",
+    "vitest": "^4.1.10"
   },
   "private": true
 }

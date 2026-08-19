@@ -1,5 +1,5 @@
 /**
- * TrainIQ — Motor de Sesiones (Fase T)
+ * Threshold — Motor de Sesiones (Fase T)
  * ============================================================================
  * Las tres operaciones que dan vida a la línea de tiempo:
  *
@@ -179,7 +179,20 @@ function duracionPlausible(sesion: Sesion, a: ActividadStrava, mismoDia: boolean
  * Empareja una sesión con la actividad de Strava que la ejecutó.
  *
  * REGLAS (decididas con el atleta):
- *   - Tolerancia de ±1 día: el tempo del martes cuenta si se corrió el miércoles.
+ *   - Tolerancia de +1 día, SOLO HACIA ADELANTE: el tempo del martes cuenta
+ *     si se corrió el miércoles (llegaste tarde, pero lo hiciste). Una
+ *     actividad de un día ANTES de lo prescrito no reclama la sesión.
+ *
+ *     BUG QUE ESTO ARREGLA: una tirada larga prescrita para el lunes (78 min)
+ *     se movió manualmente al lunes (antes estaba el domingo). El domingo el
+ *     atleta salió a correr 42 min, una carrera corta sin relación con el
+ *     plan — y el motor la tomó como "cumplimiento parcial" de la tirada
+ *     larga del lunes, solo porque cayó un día antes y su duración (42 de
+ *     78 min = 54%) pasaba el piso de plausibilidad. El atleta terminó
+ *     viendo su tirada larga marcada "hecha" con una carrera que ni siquiera
+ *     pretendía serlo, y encima el domingo movido apuntaba a otra semana.
+ *     Hacia atrás nunca hay gracia: si corriste antes de que tocara, esa
+ *     carrera se cuenta como sesión libre, no como la sesión de mañana.
  *   - Si hay varias candidatas, gana la de MAYOR DURACIÓN.
  *   - Una actividad ya usada por otra sesión no se reutiliza.
  *   - Las actividades sin sesión cuentan para el CTL, pero no marcan nada.
@@ -197,8 +210,8 @@ export function buscarEjecucion(
     if (yaUsadas.has(a.id)) return false;
     if (!a.sport.toLowerCase().includes("run")) return false;
     if (a.movingTimeS < 300) return false;   // menos de 5 min: ruido
-    const dd = Math.abs(diasEntre(sesion.fecha, a.fecha));
-    if (dd > TOLERANCIA_MATCH_DIAS) return false;
+    const dd = diasEntre(sesion.fecha, a.fecha);   // a.fecha - sesion.fecha
+    if (dd < 0 || dd > TOLERANCIA_MATCH_DIAS) return false;
     return duracionPlausible(sesion, a, dd === 0);
   });
 
@@ -206,8 +219,8 @@ export function buscarEjecucion(
 
   // Prioridad: mismo día primero; luego, la de mayor duración.
   candidatas.sort((a, b) => {
-    const da = Math.abs(diasEntre(sesion.fecha, a.fecha));
-    const db = Math.abs(diasEntre(sesion.fecha, b.fecha));
+    const da = diasEntre(sesion.fecha, a.fecha);
+    const db = diasEntre(sesion.fecha, b.fecha);
     if (da !== db) return da - db;
     return b.movingTimeS - a.movingTimeS;
   });

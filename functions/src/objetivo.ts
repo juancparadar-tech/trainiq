@@ -1,5 +1,5 @@
 /**
- * TrainIQ — Modelo de Objetivo (Fase 1)
+ * Threshold — Modelo de Objetivo (Fase 1)
  * ============================================================================
  * PRINCIPIO DE PRODUCTO: la app SIEMPRE opera con un objetivo. Nunca "mantener
  * por mantener". El objetivo da DIRECCION; sin el, el plan solo sostiene y no

@@ -1,5 +1,5 @@
 /**
- * TrainIQ — Histórico de umbral y estado (B2).
+ * Threshold — Histórico de umbral y estado (B2).
  * ------------------------------------------------------------------
  * PROPÓSITO
  * El motor calcula el umbral con la forma reciente del atleta. Ese valor cambia

@@ -1,5 +1,5 @@
 /**
- * TrainIQ — Orquestador de la Fase T (para index.ts)
+ * Threshold — Orquestador de la Fase T (para index.ts)
  * ============================================================================
  * Reúne el motor de sesiones y lo conecta con Firestore y Strava. Expone dos
  * operaciones que index.ts invoca desde las Cloud Functions:
@@ -74,9 +74,11 @@ export interface DepsStrava {
   traerStream: (activityId: string) => Promise<HrVelStream | null>;
 }
 
-/** ¿Vale la pena guardar los streams de esta sesión? Solo calidad y fondos. */
+/** ¿Vale la pena guardar los streams de esta sesión? Antes solo calidad y
+ *  fondos; se agrega "facil" para que cualquier sesión del plan tenga
+ *  gráfica/parciales/desnivel al ejecutarse, no solo las duras. */
 function guardarStreamDe(familia: string): boolean {
-  return ["tempo", "intervalos", "cuestas", "test", "largo"].includes(familia);
+  return ["tempo", "intervalos", "cuestas", "test", "largo", "facil"].includes(familia);
 }
 
 /**
@@ -152,6 +154,7 @@ export async function procesarEjecuciones(
         await db.doc(`users/${uid}/streams/${match.id}`).set({
           stravaId: match.id, fecha: match.fecha,
           hr: stream.hr, velMs: stream.velMs, timeS: stream.timeS, n: stream.n,
+          ...(stream.altM ? { altM: stream.altM } : {}),
           guardadoEn: ahora,
         });
       }

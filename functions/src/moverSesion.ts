@@ -1,4 +1,5 @@
 import { db } from "./lib/firestore";
+import { lunesDeFecha, semanaIdxDeFecha } from "./sesiones";
 
 const FAMILIAS_DURAS = new Set(["umbral","vo2","intervalos","tempo","series","carrera","test"]);
 
@@ -19,14 +20,22 @@ export interface MoverResultado {
   intercambio?: boolean;
   advertencias?: string[];
 }
-async function semanaDeFecha(uid: string, fecha: string): Promise<{ semanaIdx: number | null; semanaPlan: number | null }> {
-  const lunes = (iso: string) => {
-    const d = new Date(iso + "T12:00:00Z");
-    const dow = (d.getUTCDay() + 6) % 7;
-    d.setUTCDate(d.getUTCDate() - dow);
-    return d.toISOString().slice(0, 10);
-  };
-  const lun = lunes(fecha);
+/**
+ * semanaIdx/semanaPlan del destino: primero se busca una sesión vecina en la
+ * misma semana calendario (lunes-domingo) de la que heredarlo. Si la semana
+ * destino no tiene ninguna otra sesión con semanaIdx guardado —p. ej. mover a
+ * una semana donde el resto son descansos, o la primera sesión que se toca
+ * ahí— ANTES esto devolvía null y el llamador conservaba el semanaIdx de
+ * ORIGEN sin darse cuenta, dejando la sesión archivada bajo el encabezado de
+ * una semana distinta a su fecha real. Con el mismo respaldo que ya usa
+ * agendarSesionExtra en index.ts: si no hay vecina, se calcula directo desde
+ * `inicioPlan` (semanaIdxDeFecha, sesiones.ts) — una sola fuente de verdad
+ * para esta cuenta, no una tercera copia de la fórmula.
+ */
+async function semanaDeFecha(
+  uid: string, fecha: string, inicioPlan: string | null,
+): Promise<{ semanaIdx: number | null; semanaPlan: number | null }> {
+  const lun = lunesDeFecha(fecha);
   const dom = isoMasDias(lun, 6);
   const vecinas = await db.collection(`users/${uid}/sessions`)
     .where("fecha", ">=", lun).where("fecha", "<=", dom).get();
@@ -35,6 +44,10 @@ async function semanaDeFecha(uid: string, fecha: string): Promise<{ semanaIdx: n
     if (v.semanaIdx !== undefined && v.semanaIdx !== null) {
       return { semanaIdx: v.semanaIdx, semanaPlan: v.semanaPlan ?? null };
     }
+  }
+  if (inicioPlan) {
+    const semanaIdx = semanaIdxDeFecha(inicioPlan, fecha);
+    return { semanaIdx, semanaPlan: semanaIdx + 1 };
   }
   return { semanaIdx: null, semanaPlan: null };
 }
@@ -73,8 +86,10 @@ export async function moverSesion(uid: string, fechaOrigen: string, fechaDestino
     if (esDura(despues)) advertencias.push("Hay una sesión exigente el día siguiente: dos días duros seguidos.");
   }
 
-  const semDest = await semanaDeFecha(uid, fechaDestino);
-  const semOrig = await semanaDeFecha(uid, fechaOrigen);
+  const planSnap = await db.doc(`users/${uid}/plan/current`).get();
+  const inicioPlan: string | null = (planSnap.data() as any)?.inicioPlan || null;
+  const semDest = await semanaDeFecha(uid, fechaDestino, inicioPlan);
+  const semOrig = await semanaDeFecha(uid, fechaOrigen, inicioPlan);
 
   const batch = db.batch();
   // Origen -> destino

@@ -1,5 +1,5 @@
 /**
- * TrainIQ — Instancia única de Firestore
+ * Threshold — Instancia única de Firestore
  * ============================================================================
  * IMPORTANTE: `ignoreUndefinedProperties`.
  *

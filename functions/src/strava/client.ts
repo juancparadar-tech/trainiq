@@ -117,6 +117,9 @@ export interface HrVelStream {
   hr: number[];       // bpm
   velMs: number[];    // m/s (crudo de Strava)
   timeS: number[];    // segundos desde el inicio
+  /** Altitud en metros, alineada al mismo índice. Ausente si Strava no la trae
+   *  (cinta, actividad manual) — el perfil de desnivel simplemente no se dibuja. */
+  altM?: number[];
   n: number;          // longitud común
 }
 
@@ -125,18 +128,22 @@ export async function activityHrVelStream(
   activityId: string | number,
 ): Promise<HrVelStream | null> {
   try {
+    // altitude va en la misma llamada: Strava acepta varias keys a la vez,
+    // así que el perfil de desnivel no cuesta una petición extra.
     const data = (await api(
-      `/activities/${activityId}/streams?keys=heartrate,velocity_smooth,time&key_by_type=true&resolution=medium`,
+      `/activities/${activityId}/streams?keys=heartrate,velocity_smooth,time,altitude&key_by_type=true&resolution=medium`,
       token,
     )) as {
       heartrate?: { data: number[] };
       velocity_smooth?: { data: number[] };
       time?: { data: number[] };
+      altitude?: { data: number[] };
     };
 
     const hr = data.heartrate?.data;
     const velMs = data.velocity_smooth?.data;
     const timeS = data.time?.data;
+    const altitude = data.altitude?.data;
 
     // Necesitamos FC y velocidad sí o sí. El tiempo es deseable pero no crítico.
     if (!hr || hr.length === 0) return null;
@@ -150,6 +157,7 @@ export async function activityHrVelStream(
       hr: hr.slice(0, n),
       velMs: velMs.slice(0, n),
       timeS: time,
+      ...(altitude && altitude.length >= n ? { altM: altitude.slice(0, n) } : {}),
       n,
     };
   } catch {

@@ -1,5 +1,5 @@
 /**
- * TrainIQ — Cliente Intervals.icu
+ * Threshold — Cliente Intervals.icu
  * ------------------------------------------------------------------
  * Empuja entrenos planeados al calendario de Intervals.icu del atleta.
  * Intervals.icu luego los sincroniza automáticamente al Garmin (y Coros/Wahoo/etc).
@@ -23,7 +23,7 @@ export interface IntervalsEvent {
   start_date_local: string; // ISO local, ej "2026-07-08T06:00:00"
   type: string;             // "Run"
   description: string;      // estructura del entreno
-  external_id: string;      // "trainiq-<uid>-<sem>-<dia>" para upsert/borrado idempotente
+  external_id: string;      // "threshold-<uid>-<sem>-<dia>" para upsert/borrado idempotente
 }
 
 /**
@@ -84,13 +84,18 @@ export async function deleteEvent(apiKey: string, athleteId: string, eventId: st
   }
 }
 
-/** Borra todos los entrenos previos de TrainIQ (external_id que empieza con prefijo). */
-export async function deleteTrainIQEvents(apiKey: string, athleteId: string, prefijo: string, oldest: string, newest: string): Promise<number> {
+/**
+ * Borra todos los entrenos previos de Threshold (external_id que empieza con
+ * alguno de los prefijos dados). Acepta varios prefijos para poder limpiar,
+ * en la misma pasada, tanto los eventos nuevos como los que quedaron con el
+ * external_id antiguo de cuando la app se llamaba TrainIQ.
+ */
+export async function deleteThresholdEvents(apiKey: string, athleteId: string, prefijos: string[], oldest: string, newest: string): Promise<number> {
   const eventos = await listEvents(apiKey, athleteId, oldest, newest);
   let borrados = 0;
   for (const e of eventos) {
     const extId = e.external_id ?? "";
-    if (typeof extId === "string" && extId.startsWith(prefijo)) {
+    if (typeof extId === "string" && prefijos.some((p) => extId.startsWith(p))) {
       await deleteEvent(apiKey, athleteId, e.id);
       borrados++;
     }

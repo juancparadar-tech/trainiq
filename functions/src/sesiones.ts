@@ -1,5 +1,5 @@
 /**
- * TrainIQ — Fase T (Temporalidad)
+ * Threshold — Fase T (Temporalidad)
  * ============================================================================
  * EL PROBLEMA QUE RESUELVE
  * ----------------------------------------------------------------------------
@@ -121,7 +121,7 @@ export interface EjecucionSesion {
 
 /**
  * LO QUE EL MOTOR CONCLUYE. Su lectura de la sesión.
- * Aquí es donde TrainIQ deja de ser un generador y pasa a ser un coach:
+ * Aquí es donde Threshold deja de ser un generador y pasa a ser un coach:
  * no solo compara, sino que explica y decide.
  */
 export interface AnalisisSesion {
@@ -260,6 +260,28 @@ export function diasEntre(desde: string, hasta: string): number {
   const a = new Date(desde + "T12:00:00Z").getTime();
   const b = new Date(hasta + "T12:00:00Z").getTime();
   return Math.round((b - a) / 86400000);
+}
+
+/** Lunes (YYYY-MM-DD) de la semana calendario que contiene esta fecha. */
+export function lunesDeFecha(iso: string): string {
+  const d = new Date(iso + "T12:00:00Z");
+  const dow = (d.getUTCDay() + 6) % 7;   // 0 = lunes
+  d.setUTCDate(d.getUTCDate() - dow);
+  return isoDay(d);
+}
+
+/**
+ * Inversa de `fechaDeSesion`: dado un `inicioPlan` y una fecha cualquiera,
+ * calcula a qué semanaIdx del plan pertenece (contando semanas de lunes a
+ * lunes desde el inicio). Usarla siempre que una sesión cambie de fecha
+ * fuera de la generación normal del plan (mover, agendar una extra): sin
+ * esto, una sesión puede quedar con el semanaIdx de su fecha ORIGINAL y
+ * agruparse bajo el encabezado de una semana que no es la suya.
+ */
+export function semanaIdxDeFecha(inicioPlan: string, fecha: string): number {
+  const diff = (new Date(lunesDeFecha(fecha) + "T12:00:00Z").getTime()
+    - new Date(lunesDeFecha(inicioPlan) + "T12:00:00Z").getTime()) / (7 * 86400000);
+  return Math.round(diff);
 }
 
 /** Horas transcurridas desde la fecha de una sesión (a las 00:00 de ese día). */

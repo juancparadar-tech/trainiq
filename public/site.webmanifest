@@ -1,5 +1,5 @@
 {
-  "name": "TrainThreshold",
+  "name": "Threshold",
   "short_name": "Threshold",
   "description": "Tu copiloto fisiológico: lee tus carreras y te dice qué entrenar hoy.",
   "start_url": "/",

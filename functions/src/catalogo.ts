@@ -36,6 +36,16 @@ export interface Paso {
   /** Minutos de trote suave entre repeticiones. */
   recuperacionMin?: number;
   nota?: string;
+  /**
+   * Sesgo DENTRO de la misma zona (coach, ago 2026): "el direccionamiento
+   * fisiológico es que se trabaje en zona 2, lo que se podría ajustar son
+   * los ritmos". Sin esto, dos pasos con la misma `zona` producen el MISMO
+   * rango de ritmo (ver motorV3.ts, paceDe/banda ±3%) — imposible expresar
+   * "segunda mitad más rápida" de un negative split sin subir de zona.
+   * "lento" toma la mitad lenta de la banda de la zona, "rapido" la mitad
+   * rápida. Sin sesgo, se usa la banda completa de siempre (sin cambios).
+   */
+  sesgo?: "lento" | "rapido";
 }
 
 export interface Plantilla {
@@ -202,7 +212,7 @@ export const CATALOGO: Plantilla[] = [
     id: "tempo-partido",
     eje: "umbral",
     nombre: "Tempo partido",
-    intencion: "acumular tiempo en umbral con menos desgaste que de una tirada",
+    intencion: "acumular tiempo en umbral con menos desgaste que de una carrera larga",
     estimulo: 8, coste: 4, persistencia: 4, observacion: 5,
     dosisMin: 20, dosisMax: 45,
     construir: (d, ctx) => {
@@ -236,7 +246,7 @@ export const CATALOGO: Plantilla[] = [
   {
     id: "progresivo",
     eje: "base",
-    nombre: "Rodaje progresivo",
+    nombre: "Carrera fácil progresiva",
     intencion: "terminar más rápido de lo que empezaste, como el día de la carrera",
     estimulo: 7, coste: 4, persistencia: 4, observacion: 4,
     dosisMin: 12, dosisMax: 30,
@@ -333,7 +343,7 @@ export const CATALOGO: Plantilla[] = [
   {
     id: "rodaje",
     eje: "base",
-    nombre: "Rodaje fácil",
+    nombre: "Carrera fácil",
     intencion: "construir motor sin dejar fatiga",
     estimulo: 3, coste: 2, persistencia: 5, observacion: 2,
     dosisMin: 25, dosisMax: 90,
@@ -342,7 +352,7 @@ export const CATALOGO: Plantilla[] = [
   {
     id: "rodaje-strides",
     eje: "base",
-    nombre: "Rodaje con progresiones",
+    nombre: "Carrera con progresiones",
     intencion: "rodar fácil y recordarle a las piernas cómo se corre rápido",
     estimulo: 4, coste: 2, persistencia: 5, observacion: 3,
     dosisMin: 30, dosisMax: 80,
@@ -355,11 +365,20 @@ export const CATALOGO: Plantilla[] = [
     ],
   },
 
-  /* --- Durabilidad --- */
+  /* --- Durabilidad ---
+   * Objetivo de la familia (coach, ago 2026): construir BASE aeróbica, con
+   * MATICES de ritmo de carrera -- no un tempo largo disfrazado de rodaje.
+   * Por eso el tramo en zona 3 de "progresiva" y "escalonada" se recortó de
+   * 25-30% a 15%: un matiz real es el remate final corto, no un tercio de
+   * la sesión. "negativa" y "larga" no tienen zona 3 en absoluto -- ya
+   * cumplían el principio de por sí. "ondulada" se dejó igual: su zona 3 es
+   * intermitente (6′ on/off, no un bloque continuo) y su función es otra
+   * (cambiar de ritmo sin parar, no acumular tiempo en umbral).
+   */
   {
     id: "larga",
     eje: "durabilidad",
-    nombre: "Tirada larga",
+    nombre: "Carrera larga",
     intencion: "enseñarle al cuerpo a sostener el tiempo que dura tu carrera",
     estimulo: 9, coste: 8, persistencia: 8, observacion: 8,
     dosisMin: 60, dosisMax: 165,
@@ -369,16 +388,16 @@ export const CATALOGO: Plantilla[] = [
   {
     id: "larga-progresiva",
     eje: "durabilidad",
-    nombre: "Tirada progresiva",
-    intencion: "acabar la tirada más rápido de lo que la empezaste",
+    nombre: "Carrera larga progresiva",
+    intencion: "acabar la carrera más rápido de lo que la empezaste",
     estimulo: 9, coste: 7, persistencia: 8, observacion: 8,
     dosisMin: 70, dosisMax: 150,
     desdeProgreso: 0.3,
     construir: (d) => [
       cal(8),
-      { tipo: "principal", min: Math.round(d * 0.3), zona: 2, nota: "muy suave, sin prisa" },
-      { tipo: "principal", min: Math.round(d * 0.4), zona: 2, nota: "un punto por encima" },
-      { tipo: "principal", min: Math.round(d * 0.3), zona: 3, nota: "cómodo pero exigente" },
+      { tipo: "principal", min: Math.round(d * 0.4), zona: 2, sesgo: "lento", nota: "muy suave, sin prisa" },
+      { tipo: "principal", min: Math.round(d * 0.45), zona: 2, sesgo: "rapido", nota: "un punto por encima" },
+      { tipo: "principal", min: Math.round(d * 0.15), zona: 3, nota: "cómodo pero exigente" },
       enf(8),
     ],
   },
@@ -387,7 +406,7 @@ export const CATALOGO: Plantilla[] = [
   {
     id: "larga-con-ritmo",
     eje: "resistFatiga",
-    nombre: "Larga con bloques a ritmo",
+    nombre: "Carrera con bloques a ritmo",
     intencion: "correr a ritmo objetivo cuando ya llevas piernas cansadas",
     estimulo: 9, coste: 8, persistencia: 5, observacion: 9,
     dosisMin: 15, dosisMax: 45,
@@ -406,8 +425,8 @@ export const CATALOGO: Plantilla[] = [
   {
     id: "larga-final-fuerte",
     eje: "resistFatiga",
-    nombre: "Larga con final fuerte",
-    intencion: "acabar la tirada apretando, que es donde se decide la carrera",
+    nombre: "Carrera con final fuerte",
+    intencion: "acabar fuerte, que es donde se decide la carrera",
     estimulo: 9, coste: 8, persistencia: 5, observacion: 7,
     dosisMin: 12, dosisMax: 30,
     desdeProgreso: 0.5,
@@ -449,18 +468,33 @@ export const CATALOGO: Plantilla[] = [
     },
   },
 
-  /* --- Economía --- */
+  /* --- Economía ---
+   * Solo sesiones de CARRERA aquí (coach, ago 2026): la fuerza de gimnasio
+   * vive fuera del catálogo, en las sesiones libres/cruzadas (CE_LIBRES en
+   * el front), no como plantilla que el motor prescribe para este eje.
+   */
   {
-    id: "fuerza",
+    id: "tecnica",
     eje: "economia",
-    nombre: "Fuerza específica",
-    intencion: "gastar menos energía al mismo ritmo",
-    estimulo: 6, coste: 3, persistencia: 7, observacion: 1,
-    dosisMin: 1, dosisMax: 1,
-    construir: () => [
-      { tipo: "principal", min: 40, zona: 1,
-        nota: "sentadilla, peso muerto, zancada y core — fuera de la carrera" },
-    ],
+    nombre: "Técnica de carrera",
+    intencion: "mejorar la mecánica de zancada para gastar menos energía al mismo ritmo",
+    // Estatus: INFERENCIA RAZONABLE, no evidencia dura -- la literatura sobre
+    // drills de técnica y economía de carrera es mixta/moderada (a diferencia
+    // de la fuerza de gimnasio, que sí tiene respaldo fuerte). Pendiente de
+    // validar con el coach si se quiere tratar como un eje de más peso.
+    estimulo: 5, coste: 2, persistencia: 4, observacion: 1,
+    dosisMin: 12, dosisMax: 28,
+    construir: (d) => {
+      const reps = Math.max(4, Math.min(8, Math.round(d / 2.5)));
+      return [
+        cal(10),
+        { tipo: "principal", min: 0.5, zona: 2, reps, recuperacionMin: 1,
+          nota: "skipping, talón-glúteo y rodillas altas, 30 s cada ejercicio, caminando de vuelta" },
+        { tipo: "principal", min: 0.33, zona: 5, reps: 4, recuperacionMin: 1.5,
+          nota: "4 progresiones de 20 s para cerrar, técnica antes que velocidad" },
+        enf(5),
+      ];
+    },
   },
   /* --- Cuestas: no son una sesión, son una familia --- */
   {
@@ -512,15 +546,15 @@ export const CATALOGO: Plantilla[] = [
   {
     id: "larga-negativa",
     eje: "durabilidad",
-    nombre: "Tirada negativa",
+    nombre: "Carrera negativa",
     intencion: "correr la segunda mitad más rápido que la primera",
     estimulo: 9, coste: 7, persistencia: 8, observacion: 7,
     dosisMin: 70, dosisMax: 150,
     desdeProgreso: 0.25,
     construir: (d) => [
       cal(10),
-      { tipo: "principal", min: Math.round(d * 0.5), zona: 2, nota: "sin mirar el reloj" },
-      { tipo: "principal", min: Math.round(d * 0.5), zona: 2,
+      { tipo: "principal", min: Math.round(d * 0.5), zona: 2, sesgo: "lento", nota: "sin mirar el reloj" },
+      { tipo: "principal", min: Math.round(d * 0.5), zona: 2, sesgo: "rapido",
         nota: "un poco más rápido que la primera mitad, sin forzar" },
       enf(8),
     ],
@@ -528,7 +562,7 @@ export const CATALOGO: Plantilla[] = [
   {
     id: "larga-ondulada",
     eje: "durabilidad",
-    nombre: "Tirada ondulada",
+    nombre: "Carrera ondulada",
     intencion: "cambiar de ritmo sin parar, como en una carrera de verdad",
     estimulo: 9, coste: 8, persistencia: 7, observacion: 6,
     dosisMin: 75, dosisMax: 150,
@@ -550,7 +584,7 @@ export const CATALOGO: Plantilla[] = [
   {
     id: "larga-ritmo-carrera",
     eje: "resistFatiga",
-    nombre: "Tirada a ritmo de carrera",
+    nombre: "Carrera a ritmo objetivo",
     intencion: "pasar tiempo largo exactamente al ritmo con el que vas a competir",
     estimulo: 10, coste: 9, persistencia: 6, observacion: 9,
     dosisMin: 20, dosisMax: 60,
@@ -566,16 +600,16 @@ export const CATALOGO: Plantilla[] = [
   {
     id: "larga-escalonada",
     eje: "durabilidad",
-    nombre: "Tirada escalonada",
+    nombre: "Carrera escalonada",
     intencion: "subir de ritmo por tramos hasta acabar fuerte",
     estimulo: 9, coste: 8, persistencia: 8, observacion: 7,
     dosisMin: 80, dosisMax: 150,
     desdeProgreso: 0.4,
     construir: (d) => [
       cal(10),
-      { tipo: "principal", min: Math.round(d * 0.4), zona: 2, nota: "muy suave" },
-      { tipo: "principal", min: Math.round(d * 0.35), zona: 2, nota: "un punto arriba" },
-      { tipo: "principal", min: Math.round(d * 0.25), zona: 3, nota: "el último tramo, firme" },
+      { tipo: "principal", min: Math.round(d * 0.45), zona: 2, sesgo: "lento", nota: "muy suave" },
+      { tipo: "principal", min: Math.round(d * 0.4), zona: 2, sesgo: "rapido", nota: "un punto arriba" },
+      { tipo: "principal", min: Math.round(d * 0.15), zona: 3, nota: "el último tramo, firme" },
       enf(8),
     ],
   },
@@ -657,7 +691,7 @@ export const CATALOGO: Plantilla[] = [
   {
     id: "rodaje-suave",
     eje: "base",
-    nombre: "Rodaje suave",
+    nombre: "Carrera suave",
     intencion: "correr sin exigencia, que el cuerpo asimile lo hecho",
     estimulo: 3, coste: 1, persistencia: 5, observacion: 2,
     dosisMin: 20, dosisMax: 70,
@@ -667,7 +701,7 @@ export const CATALOGO: Plantilla[] = [
   {
     id: "rodaje-cadencia",
     eje: "base",
-    nombre: "Rodaje con cadencia",
+    nombre: "Carrera con cadencia",
     intencion: "rodar fácil cuidando la técnica de zancada",
     estimulo: 4, coste: 2, persistencia: 6, observacion: 3,
     dosisMin: 30, dosisMax: 75,

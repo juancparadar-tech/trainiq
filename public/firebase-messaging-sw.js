@@ -1,13 +1,23 @@
 /* Service worker de Threshold.
  *
- * Hace dos cosas:
+ * Hace tres cosas:
  *   1. Recibe las notificaciones push cuando la app está cerrada.
  *   2. Abre la app (o la trae al frente) cuando el usuario toca la notificación.
+ *   3. Cachea el "app shell" (HTML, manifest, iconos, fuentes) para que la PWA
+ *      instalada abra algo en vez de una pantalla en blanco sin señal.
  *
- * NO cachea nada a propósito. Un caché mal invalidado deja a la gente con una
- * versión vieja de la app y es muy difícil de depurar en iOS; el contenido lo
- * sirve Firebase Hosting con sus propias cabeceras.
+ * SIEMPRE RED PRIMERO, NUNCA CACHÉ PRIMERO. Ya nos pasó una vez (ver el bug de
+ * Cache-Control en firebase.json): una versión vieja servida desde caché es
+ * un dolor de cabeza enorme de depurar, sobre todo en iOS. Por eso el caché
+ * de este service worker SOLO se usa como último recurso cuando `fetch`
+ * falla por completo (sin conexión) — con red disponible, siempre se pide lo
+ * último a Firebase Hosting, exactamente igual que sin este service worker.
+ *
+ * El nombre del caché lleva versión: al subir CACHE_VERSION, `activate` borra
+ * el caché viejo entero. Nunca hace falta invalidar entradas individuales.
  */
+
+const CACHE_VERSION = 'threshold-shell-v1';
 
 importScripts('https://www.gstatic.com/firebasejs/10.12.2/firebase-app-compat.js');
 importScripts('https://www.gstatic.com/firebasejs/10.12.2/firebase-messaging-compat.js');
@@ -50,5 +60,70 @@ self.addEventListener('notificationclick', function(e){
   );
 });
 
-self.addEventListener('install', function(){ self.skipWaiting(); });
-self.addEventListener('activate', function(e){ e.waitUntil(clients.claim()); });
+self.addEventListener('install', function(e){
+  self.skipWaiting();
+  // No precacheamos nada a la fuerza: el shell se guarda solo la primera vez
+  // que se pide con red disponible (ver 'fetch'). Así nunca hay un install
+  // que falle por un asset que cambió de nombre.
+});
+
+self.addEventListener('activate', function(e){
+  e.waitUntil(
+    caches.keys()
+      .then(function(keys){
+        return Promise.all(
+          keys
+            .filter(function(k){ return k.startsWith('threshold-shell-') && k !== CACHE_VERSION; })
+            .map(function(k){ return caches.delete(k); })
+        );
+      })
+      .then(function(){ return clients.claim(); })
+  );
+});
+
+// No interceptar NUNCA llamadas a Firebase (Auth/Firestore/Functions),
+// Strava o Intervals.icu: esas siempre van en vivo. Interceptarlas con el
+// service worker es lo que rompería el login o dejaría ver datos viejos.
+const HOSTS_SIN_CACHE = /(^|\.)googleapis\.com$|(^|\.)firebaseio\.com$|(^|\.)cloudfunctions\.net$|(^|\.)run\.app$|(^|\.)strava\.com$|(^|\.)intervals\.icu$/;
+
+self.addEventListener('fetch', function(event){
+  const req = event.request;
+  if(req.method !== 'GET') return;
+
+  let url;
+  try{ url = new URL(req.url); }catch(e){ return; }
+  if(HOSTS_SIN_CACHE.test(url.hostname)) return;
+
+  // Navegación (abrir la app / recargar): red primero. Si responde, se
+  // guarda como el shell más reciente. Si falla (sin señal), se sirve el
+  // último HTML que sí cargó con red.
+  if(req.mode === 'navigate'){
+    event.respondWith(
+      fetch(req)
+        .then(function(res){
+          const copia = res.clone();
+          caches.open(CACHE_VERSION).then(function(cache){ cache.put('/index.html', copia); });
+          return res;
+        })
+        .catch(function(){ return caches.match('/index.html'); })
+    );
+    return;
+  }
+
+  // Solo mismo origen o Google Fonts: iconos, manifest, tipografías. Red
+  // primero también, con el caché como respaldo offline.
+  const esFuenteGoogle = /fonts\.(googleapis|gstatic)\.com$/.test(url.hostname);
+  if(url.origin !== self.location.origin && !esFuenteGoogle) return;
+
+  event.respondWith(
+    fetch(req)
+      .then(function(res){
+        if(res && res.ok){
+          const copia = res.clone();
+          caches.open(CACHE_VERSION).then(function(cache){ cache.put(req, copia); });
+        }
+        return res;
+      })
+      .catch(function(){ return caches.match(req); })
+  );
+});

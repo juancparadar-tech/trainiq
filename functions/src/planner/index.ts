@@ -1,8 +1,19 @@
 /**
- * TrainIQ — Generador de Plan Determinista (Fase B)
+ * Threshold — Generador de Plan Determinista (Fase B)
  * Reglas v2 validadas: momento de entrenamiento (pico vs actual),
  * curva de volumen ondulante (3:1), rotación de estímulos, zonas desde FC real.
  * El motor CALCULA la estructura; la IA (Fase C) solo explicará.
+ *
+ * ============================================================================
+ * ESTADO (auditoría, ago 2026): LEGADO. `generatePlan` (index.ts) escribe con
+ * `escribirPlanV3` (motorV3.ts) para todo atleta salvo que su planConfig
+ * tenga `motorV3: false` explícito — hoy ningún atleta real de la beta lo
+ * tiene. Este módulo (curva de volumen fija 3:1, sin Target Profile por
+ * evento) sigue existiendo como fallback y sigue siendo código real y
+ * mantenido, pero ya NO es el motor que ve ningún atleta activo. No añadir
+ * funcionalidad nueva aquí: todo lo nuevo (periodización por distancia,
+ * dosis por eje) va en motorV3.ts, que sí la tiene.
+ * ============================================================================
  */
 
 import { FormCategory, interpretTSB } from "../engine";
@@ -634,6 +645,11 @@ function construirEntrenoBase(
 ): Omit<EntrenoDia, "dia"> {
   const pace = (z: keyof ZonasRitmo) => zr ? ` a ${zr[z]}/km` : "";
   const { calMin, enfMin, dispTrabajo } = escala(minSesion);
+  // El error más común en corredores recreativos es correr los días fáciles
+  // demasiado rápido. El número que se muestra es un TECHO (Z2 gobernado por
+  // FC, nunca el objetivo a alcanzar) — decirlo así, no solo mostrar el pace,
+  // evita que se lea como una meta a cumplir.
+  const LIMITE_FACIL = "ritmo conversacional — no más rápido; es un límite, no la meta";
 
   // Readiness < 40: la sesión de calidad se convierte en rodaje suave.
   if (escalas.soloRodajeSuave && familia !== "facil" && familia !== "largo") {
@@ -641,7 +657,7 @@ function construirEntrenoBase(
     const bl = bloquesPara(familia, minSesion, durRodaje, umbral, escalas);
     return { familia, titulo: "Threshold - Rodaje de Recuperación", duracionMin: durTotal(bl) ?? durRodaje, zona: "Z2",
       estructura: { calentamiento: "5 min muy suave",
-        ejecucion: `${Math.max(durRodaje-10,12)} min en Z2 (${ppm(zonas.Z2)}) — hoy toca recuperar, no desarrollar`,
+        ejecucion: `${Math.max(durRodaje-10,12)} min en Z2 (${ppm(zonas.Z2)}) — hoy toca recuperar, no desarrollar; ${LIMITE_FACIL}`,
         enfriamiento: "5 min caminando" },
       bloques: bl,
       tssEstimado: Math.round(durRodaje * 0.7) };
@@ -653,7 +669,7 @@ function construirEntrenoBase(
       const bl = bloquesPara("facil", minSesion, minSesion, umbral, escalas);
       return { familia, titulo: "Threshold - Rodaje Fácil", duracionMin: durTotal(bl) ?? (central + 10), zona: "Z2",
         estructura: { calentamiento: "5 min Z1 muy suave",
-          ejecucion: `${central} min en Z2 (${ppm(zonas.Z2)})${pace("Z2")}`,
+          ejecucion: `${central} min en Z2 (${ppm(zonas.Z2)})${pace("Z2")}, ${LIMITE_FACIL}`,
           enfriamiento: "5 min caminando" },
         bloques: bl,
         tssEstimado: Math.round((central + 10) * 0.9) };
@@ -677,7 +693,7 @@ function construirEntrenoBase(
       const bl = bloquesPara("largo", minSesion, dur, umbral, escalas);
       return { familia, titulo: "Threshold - Tirada Larga", duracionMin: durTotal(bl) ?? dur, zona: "Z2",
         estructura: { calentamiento: "10 min Z1-Z2",
-          ejecucion: `${Math.max(dur-15,12)} min en Z2 (${ppm(zonas.Z2)})${pace("Z2")} ritmo conversacional`,
+          ejecucion: `${Math.max(dur-15,12)} min en Z2 (${ppm(zonas.Z2)})${pace("Z2")}, ${LIMITE_FACIL}`,
           enfriamiento: "5 min suave" },
         bloques: bl,
         tssEstimado: Math.round(dur * 1.0) };

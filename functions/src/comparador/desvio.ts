@@ -1,5 +1,5 @@
 /**
- * TrainIQ — Detector de Desvíos (Paso 5)
+ * Threshold — Detector de Desvíos (Paso 5)
  * ------------------------------------------------------------------
  * Toma los resultados del comparador (planeado vs ejecutado) y decide si
  * vale la pena SUGERIR un ajuste del plan. No cambia nada: solo detecta y sugiere.

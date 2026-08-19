@@ -1,7 +1,7 @@
 /**
- * TrainIQ — Adaptaciones fisiológicas (Fase 2 pragmática)
+ * Threshold — Adaptaciones fisiológicas (Fase 2 pragmática)
  * ============================================================================
- * NORTE (visión del coach, jul 2026): que TrainIQ sea un "motor de optimización
+ * NORTE (visión del coach, jul 2026): que Threshold sea un "motor de optimización
  * fisiológica". Cada sesión se describe por las ADAPTACIONES que produce (un
  * vector), y el objetivo selecciona una "adaptación objetivo", no una receta.
  * El motor elige la sesión que mejor desarrolla esa adaptación al menor coste.
@@ -39,7 +39,7 @@ export const VECTORES_SESION: Record<Familia, VectorAdaptacion> = {
   facil:      { base: 0.80, umbral: 0.10, vo2: 0.00, economia: 0.20, neuromuscular: 0.05, fatiga: 0.15 },
   largo:      { base: 0.95, umbral: 0.20, vo2: 0.00, economia: 0.35, neuromuscular: 0.10, fatiga: 0.45 },
   tempo:      { base: 0.35, umbral: 0.85, vo2: 0.20, economia: 0.35, neuromuscular: 0.10, fatiga: 0.55 },
-  // "intervalos" en TrainIQ hoy se prescribe en Z3-Z4 (umbral), no VO2 puro:
+  // "intervalos" en Threshold hoy se prescribe en Z3-Z4 (umbral), no VO2 puro:
   // funciona como los "cruise intervals" que pidió el coach.
   intervalos: { base: 0.30, umbral: 0.75, vo2: 0.45, economia: 0.25, neuromuscular: 0.25, fatiga: 0.60 },
   // "cuestas" cumple el papel de "hill sprints": fuerza/neuromuscular + economía.
