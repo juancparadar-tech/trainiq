@@ -3406,12 +3406,21 @@ function paceLbl(seg){
 /**
  * Color de una zona en la gráfica del entreno.
  *
- * Es el mismo de la tabla de ritmos: un bloque en Z4 tiene que verse igual de
- * intenso en los dos sitios. Antes el color salía del TIPO de paso, así que un
- * calentamiento y un trabajo en la misma zona se pintaban distinto.
+ * Tiene que ser el MISMO de "Tus zonas de ritmo" (ZONAS_RITMO) y de la
+ * distribución de zonas ejecutadas (ZONA_META): un bloque en Z3 tiene que
+ * verse igual de intenso en los tres sitios, si no "no se hablan" entre sí.
+ * Antes esta función tenía su propia paleta hex inventada (Z3 naranja aquí,
+ * Z3 teal en la tabla de abajo) en vez de reusar las mismas --paso-* que ya
+ * usa el resto de la app — mismo patrón de duplicación que RITMO_ZONA.
  */
 function colorZona(z){
-  const Z = { 1:'#6aa6d8', 2:'#3ecf8e', 3:'#c9820a', 4:'#e0a83a', 5:'#c0392b' };
+  const Z = {
+    1:'var(--paso-recuperacion)',
+    2:'var(--paso-enfriamiento)',
+    3:'var(--paso-calentamiento)',
+    4:'var(--paso-trabajo)',
+    5:'var(--danger)',
+  };
   return Z[z] || 'var(--muted)';
 }
 
