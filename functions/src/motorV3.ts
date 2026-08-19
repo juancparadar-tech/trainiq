@@ -1200,16 +1200,25 @@ export async function escribirPlanV3(uid: string): Promise<any> {
             // mismo mecanismo (`controlador:"hr"`) que ya leen la app
             // (pasosNumeradosHTML) y el export al reloj (intervals/format.ts).
             const esCuesta = famSesion === "cuestas" && (p.tipo === "principal" || p.recuperacionMin);
-            const paceDe = (zonaMin: number, zonaMax: number, banda: boolean) => {
+            const paceDe = (zonaMin: number, zonaMax: number, banda: boolean, sesgo?: "lento" | "rapido") => {
               if (esCuesta || !umbralSeg) return { min: null, max: null };
-              const f = banda ? 1.03 : 1;
-              const g = banda ? 0.97 : 1;
+              let f = banda ? 1.03 : 1;
+              let g = banda ? 0.97 : 1;
+              // Sesgo DENTRO de la misma zona (coach, ago 2026): "el
+              // direccionamiento fisiológico es que se trabaje en zona 2, lo
+              // que se podría ajustar son los ritmos". En vez de la banda
+              // completa (±3%), toma su mitad lenta o su mitad rápida -- así
+              // dos pasos con la MISMA zona pueden llevar ritmos distintos
+              // sin que ninguno cruce a otra zona. Ver Paso.sesgo en
+              // catalogo.ts (hoy solo lo usa "Carrera negativa").
+              if (banda && sesgo === "lento") g = 1;
+              if (banda && sesgo === "rapido") f = 1;
               return {
                 min: Math.round(umbralSeg * RITMO_ZONA[zonaMin as 1|2|3|4|5] * f),
                 max: Math.round(umbralSeg * RITMO_ZONA[zonaMax as 1|2|3|4|5] * g),
               };
             };
-            const pacePrincipal = paceDe(esCalentamiento ? 1 : p.zona, p.zona, !esCalentamiento);
+            const pacePrincipal = paceDe(esCalentamiento ? 1 : p.zona, p.zona, !esCalentamiento, p.sesgo);
             return {
               reps: p.reps || 1,
               pasos: [

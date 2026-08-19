@@ -36,6 +36,16 @@ export interface Paso {
   /** Minutos de trote suave entre repeticiones. */
   recuperacionMin?: number;
   nota?: string;
+  /**
+   * Sesgo DENTRO de la misma zona (coach, ago 2026): "el direccionamiento
+   * fisiológico es que se trabaje en zona 2, lo que se podría ajustar son
+   * los ritmos". Sin esto, dos pasos con la misma `zona` producen el MISMO
+   * rango de ritmo (ver motorV3.ts, paceDe/banda ±3%) — imposible expresar
+   * "segunda mitad más rápida" de un negative split sin subir de zona.
+   * "lento" toma la mitad lenta de la banda de la zona, "rapido" la mitad
+   * rápida. Sin sesgo, se usa la banda completa de siempre (sin cambios).
+   */
+  sesgo?: "lento" | "rapido";
 }
 
 export interface Plantilla {
@@ -519,8 +529,8 @@ export const CATALOGO: Plantilla[] = [
     desdeProgreso: 0.25,
     construir: (d) => [
       cal(10),
-      { tipo: "principal", min: Math.round(d * 0.5), zona: 2, nota: "sin mirar el reloj" },
-      { tipo: "principal", min: Math.round(d * 0.5), zona: 2,
+      { tipo: "principal", min: Math.round(d * 0.5), zona: 2, sesgo: "lento", nota: "sin mirar el reloj" },
+      { tipo: "principal", min: Math.round(d * 0.5), zona: 2, sesgo: "rapido",
         nota: "un poco más rápido que la primera mitad, sin forzar" },
       enf(8),
     ],
