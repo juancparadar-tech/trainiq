@@ -386,8 +386,8 @@ export const CATALOGO: Plantilla[] = [
     desdeProgreso: 0.3,
     construir: (d) => [
       cal(8),
-      { tipo: "principal", min: Math.round(d * 0.3), zona: 2, nota: "muy suave, sin prisa" },
-      { tipo: "principal", min: Math.round(d * 0.4), zona: 2, nota: "un punto por encima" },
+      { tipo: "principal", min: Math.round(d * 0.3), zona: 2, sesgo: "lento", nota: "muy suave, sin prisa" },
+      { tipo: "principal", min: Math.round(d * 0.4), zona: 2, sesgo: "rapido", nota: "un punto por encima" },
       { tipo: "principal", min: Math.round(d * 0.3), zona: 3, nota: "cómodo pero exigente" },
       enf(8),
     ],
@@ -583,8 +583,8 @@ export const CATALOGO: Plantilla[] = [
     desdeProgreso: 0.4,
     construir: (d) => [
       cal(10),
-      { tipo: "principal", min: Math.round(d * 0.4), zona: 2, nota: "muy suave" },
-      { tipo: "principal", min: Math.round(d * 0.35), zona: 2, nota: "un punto arriba" },
+      { tipo: "principal", min: Math.round(d * 0.4), zona: 2, sesgo: "lento", nota: "muy suave" },
+      { tipo: "principal", min: Math.round(d * 0.35), zona: 2, sesgo: "rapido", nota: "un punto arriba" },
       { tipo: "principal", min: Math.round(d * 0.25), zona: 3, nota: "el último tramo, firme" },
       enf(8),
     ],

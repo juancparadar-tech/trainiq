@@ -2,40 +2,85 @@ import { describe, it, expect } from "vitest";
 import { CATALOGO, type Paso } from "./catalogo";
 
 /**
- * "Carrera negativa" (negative split): el coach confirmó que el
- * direccionamiento fisiológico es correr TODO en zona 2 -- lo único que se
- * ajusta es el ritmo dentro de esa zona (ago 2026). Antes las dos mitades
- * llevaban exactamente el mismo `zona: 2` sin ningún campo que las
- * distinguiera, así que el motor les asignaba el MISMO rango de ritmo (ver
- * motorV3.ts, paceDe) y la sesión nunca podía expresar un negative split de
- * verdad. Ahora usa `sesgo` para tomar la mitad lenta/rápida de la banda de
- * la zona sin cruzar de zona. Este test fija ese contrato.
+ * Auditoría fisiológica del catálogo (ago 2026): el coach pidió revisar que
+ * los entrenos fueran coherentes con lo que dicen sus notas. Se encontró un
+ * patrón repetido en tres plantillas: dos bloques principales en la MISMA
+ * zona, con una `nota` que promete un ritmo distinto ("muy suave" vs "un
+ * punto por encima"), sin ningún dato que respalde esa diferencia -- el
+ * motor generaba el MISMO rango de ritmo para los dos (paceDe en
+ * motorV3.ts usa solo la zona), así que la gráfica y los pasos mostraban
+ * bloques idénticos para lo que debía sentirse distinto.
+ *
+ * El coach: "el direccionamiento fisiológico es que se trabaje en zona 2,
+ * lo que se podría ajustar son los ritmos" — de ahí `Paso.sesgo`
+ * ("lento"/"rapido": la mitad lenta o rápida de la banda ±3% de la zona,
+ * sin cruzar de zona nunca).
  */
-describe("Carrera negativa — sesgo dentro de zona 2 (ago 2026)", () => {
-  const plantilla = CATALOGO.find((p) => p.id === "larga-negativa");
-  if (!plantilla) throw new Error("no existe la plantilla larga-negativa");
+describe("Sesiones de dos bloques en la misma zona con progresión de ritmo", () => {
+  const CASOS: Array<{ id: string; lento: number; rapido: number }> = [
+    // índice (0-based) de cada bloque PRINCIPAL dentro de construir()
+    { id: "larga-negativa", lento: 0, rapido: 1 },
+    { id: "larga-progresiva", lento: 0, rapido: 1 },
+    { id: "larga-escalonada", lento: 0, rapido: 1 },
+  ];
 
-  const pasos = plantilla.construir(90, {} as any) as Paso[];
-  const principales = pasos.filter((p) => p.tipo === "principal");
+  for (const caso of CASOS) {
+    describe(caso.id, () => {
+      const plantilla = CATALOGO.find((p) => p.id === caso.id);
+      if (!plantilla) throw new Error(`no existe la plantilla ${caso.id}`);
+      const principales = (plantilla.construir(120, {} as any) as Paso[])
+        .filter((p) => p.tipo === "principal");
 
-  it("tiene exactamente dos bloques principales", () => {
-    expect(principales.length).toBe(2);
-  });
+      it(`el bloque ${caso.lento} lleva sesgo 'lento' y el ${caso.rapido} 'rapido'`, () => {
+        expect(principales[caso.lento].sesgo).toBe("lento");
+        expect(principales[caso.rapido].sesgo).toBe("rapido");
+      });
 
-  it("las dos mitades se quedan en zona 2 (el coach: 'trabajar en zona 2')", () => {
-    for (const p of principales) expect(p.zona).toBe(2);
-  });
+      it("los dos bloques con sesgo comparten zona (nunca cruzan de zona)", () => {
+        expect(principales[caso.lento].zona).toBe(principales[caso.rapido].zona);
+      });
+    });
+  }
 
-  it("la primera mitad lleva sesgo 'lento' y la segunda 'rapido'", () => {
-    expect(principales[0].sesgo).toBe("lento");
-    expect(principales[1].sesgo).toBe("rapido");
-  });
-
-  it("ninguna otra plantilla usa sesgo por accidente", () => {
+  it("ninguna otra plantilla del catálogo usa sesgo por accidente", () => {
+    const idsConSesgo = new Set(CASOS.map((c) => c.id));
     for (const p of CATALOGO) {
-      if (p.id === "larga-negativa") continue;
-      const suyos = p.construir(60, {} as any) as Paso[];
-      for (const paso of suyos) expect(paso.sesgo).toBeUndefined();
+      if (idsConSesgo.has(p.id)) continue;
+      const pasos = p.construir(60, {} as any) as Paso[];
+      for (const paso of pasos) expect(paso.sesgo).toBeUndefined();
+    }
+  });
+});
+
+/**
+ * Chequeo estructural general: cualquier plantilla con dos o más bloques
+ * PRINCIPALES consecutivos en la MISMA zona debe declarar `sesgo` en al
+ * menos uno de ellos, o no llevar `nota` que sugiera un ritmo distinto
+ * ("más rápido", "un punto por encima/arriba", etc.) -- si no, es la misma
+ * clase de bug que ya se encontró tres veces. Este test evita que se
+ * reintroduzca sin querer al agregar una plantilla nueva.
+ */
+describe("Guardrail: no repetir el bug de 'misma zona, nota de ritmo distinto'", () => {
+  const PISTAS_DE_RITMO_DISTINTO = /más rápido|más lento|un punto (por encima|arriba)|apretando|firme/i;
+  // Notas que MENCIONAN ritmo pero para negarlo explícitamente ("sin correr
+  // más rápido" = a propósito el mismo ritmo, es una sesión de cadencia, no
+  // de progresión). Si una plantilla nueva cae aquí por error, el mensaje de
+  // abajo explica por qué está en la lista en vez de fallar en silencio.
+  const NEGACION_INTENCIONAL = /sin correr más rápido/i;
+
+  it("toda plantilla nueva pasa este chequeo automáticamente", () => {
+    for (const p of CATALOGO) {
+      const pasos = (p.construir(100, {} as any) as Paso[]).filter((x) => x.tipo === "principal");
+      for (let i = 1; i < pasos.length; i++) {
+        const a = pasos[i - 1], b = pasos[i];
+        if (a.zona !== b.zona) continue;
+        if (NEGACION_INTENCIONAL.test(a.nota || "") || NEGACION_INTENCIONAL.test(b.nota || "")) continue;
+        const sospechoso = PISTAS_DE_RITMO_DISTINTO.test(b.nota || "") || PISTAS_DE_RITMO_DISTINTO.test(a.nota || "");
+        if (sospechoso) {
+          expect(a.sesgo || b.sesgo, `${p.id}: bloques ${i - 1}/${i} misma zona con nota de ritmo distinto y sin sesgo`)
+            .toBeTruthy();
+        }
+      }
     }
   });
 });
