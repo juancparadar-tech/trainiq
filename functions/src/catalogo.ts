@@ -365,7 +365,16 @@ export const CATALOGO: Plantilla[] = [
     ],
   },
 
-  /* --- Durabilidad --- */
+  /* --- Durabilidad ---
+   * Objetivo de la familia (coach, ago 2026): construir BASE aeróbica, con
+   * MATICES de ritmo de carrera -- no un tempo largo disfrazado de rodaje.
+   * Por eso el tramo en zona 3 de "progresiva" y "escalonada" se recortó de
+   * 25-30% a 15%: un matiz real es el remate final corto, no un tercio de
+   * la sesión. "negativa" y "larga" no tienen zona 3 en absoluto -- ya
+   * cumplían el principio de por sí. "ondulada" se dejó igual: su zona 3 es
+   * intermitente (6′ on/off, no un bloque continuo) y su función es otra
+   * (cambiar de ritmo sin parar, no acumular tiempo en umbral).
+   */
   {
     id: "larga",
     eje: "durabilidad",
@@ -386,9 +395,9 @@ export const CATALOGO: Plantilla[] = [
     desdeProgreso: 0.3,
     construir: (d) => [
       cal(8),
-      { tipo: "principal", min: Math.round(d * 0.3), zona: 2, sesgo: "lento", nota: "muy suave, sin prisa" },
-      { tipo: "principal", min: Math.round(d * 0.4), zona: 2, sesgo: "rapido", nota: "un punto por encima" },
-      { tipo: "principal", min: Math.round(d * 0.3), zona: 3, nota: "cómodo pero exigente" },
+      { tipo: "principal", min: Math.round(d * 0.4), zona: 2, sesgo: "lento", nota: "muy suave, sin prisa" },
+      { tipo: "principal", min: Math.round(d * 0.45), zona: 2, sesgo: "rapido", nota: "un punto por encima" },
+      { tipo: "principal", min: Math.round(d * 0.15), zona: 3, nota: "cómodo pero exigente" },
       enf(8),
     ],
   },
@@ -583,9 +592,9 @@ export const CATALOGO: Plantilla[] = [
     desdeProgreso: 0.4,
     construir: (d) => [
       cal(10),
-      { tipo: "principal", min: Math.round(d * 0.4), zona: 2, sesgo: "lento", nota: "muy suave" },
-      { tipo: "principal", min: Math.round(d * 0.35), zona: 2, sesgo: "rapido", nota: "un punto arriba" },
-      { tipo: "principal", min: Math.round(d * 0.25), zona: 3, nota: "el último tramo, firme" },
+      { tipo: "principal", min: Math.round(d * 0.45), zona: 2, sesgo: "lento", nota: "muy suave" },
+      { tipo: "principal", min: Math.round(d * 0.4), zona: 2, sesgo: "rapido", nota: "un punto arriba" },
+      { tipo: "principal", min: Math.round(d * 0.15), zona: 3, nota: "el último tramo, firme" },
       enf(8),
     ],
   },

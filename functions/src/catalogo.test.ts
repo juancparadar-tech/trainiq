@@ -60,6 +60,35 @@ describe("Sesiones de dos bloques en la misma zona con progresión de ritmo", ()
  * clase de bug que ya se encontró tres veces. Este test evita que se
  * reintroduzca sin querer al agregar una plantilla nueva.
  */
+/**
+ * "El objetivo de las carreras largas es construir base, con matices de
+ * ritmo de carrera" (coach, ago 2026). Antes "progresiva" y "escalonada"
+ * dedicaban 25-30% de la sesión a zona 3 -- más un tempo largo que un
+ * matiz. Se recortó a 15% (redistribuido a las zonas 2). Este test fija
+ * ese techo para que nadie lo vuelva a subir sin querer.
+ */
+describe("Durabilidad — el tramo en zona 3 es un matiz, no un tercio de la sesión", () => {
+  const TECHO_Z3 = 0.20; // 15% objetivo + margen de redondeo
+
+  it.each(["larga-progresiva", "larga-escalonada"])("%s: la zona 3 no pasa de ~15%% de la dosis", (id) => {
+    const plantilla = CATALOGO.find((p) => p.id === id);
+    if (!plantilla) throw new Error(`no existe la plantilla ${id}`);
+    const dosis = 120;
+    const pasos = (plantilla.construir(dosis, {} as any) as Paso[]).filter((p) => p.tipo === "principal");
+    const minZona3 = pasos.filter((p) => p.zona === 3).reduce((a, p) => a + p.min, 0);
+    expect(minZona3 / dosis).toBeLessThanOrEqual(TECHO_Z3);
+  });
+
+  it("'larga' y 'larga-negativa' no tienen zona 3 en absoluto", () => {
+    for (const id of ["larga", "larga-negativa"]) {
+      const plantilla = CATALOGO.find((p) => p.id === id);
+      if (!plantilla) throw new Error(`no existe la plantilla ${id}`);
+      const pasos = (plantilla.construir(120, {} as any) as Paso[]).filter((p) => p.tipo === "principal");
+      expect(pasos.some((p) => p.zona >= 3)).toBe(false);
+    }
+  });
+});
+
 describe("Guardrail: no repetir el bug de 'misma zona, nota de ritmo distinto'", () => {
   const PISTAS_DE_RITMO_DISTINTO = /más rápido|más lento|un punto (por encima|arriba)|apretando|firme/i;
   // Notas que MENCIONAN ritmo pero para negarlo explícitamente ("sin correr
