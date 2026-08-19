@@ -5601,21 +5601,37 @@ function lunesDe(d){
   return x;
 }
 /** Tipo de actividad libre → etiqueta y color del punto. */
+/**
+ * `icono` referencia una clave de CE_FAM_ICON (definido más arriba, ya usado
+ * en la tarjeta de compartir) -- mismo set de pictogramas originales para
+ * todo el tipo de actividad, en vez de dibujar uno nuevo por pantalla.
+ * Caminata/movilidad comparten el de cardio: ninguna tiene un gesto propio
+ * lo bastante distinto para justificar un dibujo aparte (misma decisión ya
+ * tomada para CE_FAM_ICON, ver su comentario).
+ */
 function tipoActividad(t){
   const s = String(t||'').toLowerCase();
   // El cruzado llega ya clasificado por el backend; sin esto caia en el caso
   // por defecto y una sesion de pesas se rotulaba "Carrera libre".
-  if(s === 'fuerza') return { lbl:'Fuerza', color:'#c98bdb' };
-  if(s === 'bici') return { lbl:'Bici', color:'#3a7ce8' };
-  if(s === 'natacion') return { lbl:'Natación', color:'#3ecf8e' };
-  if(s === 'caminata') return { lbl:'Caminata', color:'#9AA09A' };
-  if(s === 'movilidad') return { lbl:'Movilidad', color:'#c98bdb' };
-  if(s === 'cardio') return { lbl:'Cardio', color:'#e0a83a' };
-  if(s.includes('weight') || s.includes('workout') || s.includes('strength')) return { lbl:'Fuerza', color:'#c98bdb' };
-  if(s.includes('ride') || s.includes('bike') || s.includes('cycl')) return { lbl:'Bici', color:'#3a7ce8' };
-  if(s.includes('swim')) return { lbl:'Natación', color:'#3ecf8e' };
-  if(s.includes('walk') || s.includes('hike')) return { lbl:'Caminata', color:'#9AA09A' };
-  return { lbl:'Carrera libre', color:'#6f56e0' };
+  if(s === 'fuerza') return { lbl:'Fuerza', color:'#c98bdb', icono:'fuerza' };
+  if(s === 'bici') return { lbl:'Bici', color:'#3a7ce8', icono:'ciclismo' };
+  if(s === 'natacion') return { lbl:'Natación', color:'#3ecf8e', icono:'natacion' };
+  if(s === 'caminata') return { lbl:'Caminata', color:'#9AA09A', icono:'cardio' };
+  if(s === 'movilidad') return { lbl:'Movilidad', color:'#c98bdb', icono:'cardio' };
+  if(s === 'cardio') return { lbl:'Cardio', color:'#e0a83a', icono:'cardio' };
+  if(s.includes('weight') || s.includes('workout') || s.includes('strength')) return { lbl:'Fuerza', color:'#c98bdb', icono:'fuerza' };
+  if(s.includes('ride') || s.includes('bike') || s.includes('cycl')) return { lbl:'Bici', color:'#3a7ce8', icono:'ciclismo' };
+  if(s.includes('swim')) return { lbl:'Natación', color:'#3ecf8e', icono:'natacion' };
+  if(s.includes('walk') || s.includes('hike')) return { lbl:'Caminata', color:'#9AA09A', icono:'cardio' };
+  return { lbl:'Carrera libre', color:'#6f56e0', icono:'carrera' };
+}
+/** SVG del pictograma de `tipoActividad()`, listo para inline. */
+function tipoActividadIconoHTML(t, size){
+  const p = CE_FAM_ICON[t.icono];
+  if(!p) return '';
+  const s = size || 14;
+  return '<svg viewBox="0 0 24 24" width="'+s+'" height="'+s+'" fill="none" style="flex-shrink:0;vertical-align:-2px">'
+    + p.replace(/CURR/g, t.color) + '</svg>';
 }
 
 async function renderProgreso(){
@@ -5684,7 +5700,8 @@ async function renderProgreso(){
       const km = a.ej && a.ej.distanciaM ? (a.ej.distanciaM/1000).toFixed(1)+'k'
         : (a.ej && a.ej.movingTimeS ? Math.round(a.ej.movingTimeS/60)+'′' : '');
       const nombre = compacto ? (km || t.lbl.slice(0,4)) : (t.lbl+(km?' '+km:''));
-      tags.push('<span class="cal-tag" style="background:'+t.color+'22;color:'+t.color+'">'+nombre+'</span>');
+      tags.push('<span class="cal-tag" style="background:'+t.color+'22;color:'+t.color+';display:inline-flex;align-items:center;gap:3px">'
+        + tipoActividadIconoHTML(t, 11) + nombre + '</span>');
     });
     return tags.join('');
   };
@@ -5782,7 +5799,7 @@ window.openActividad = function(it){
   const pace = e.movingTimeS && e.distanciaM ? Math.round(e.movingTimeS/(e.distanciaM/1000)) : null;
 
   let html = '<div class="sh-fam" style="color:'+t.color+'">'
-    + '<span style="display:inline-block;width:8px;height:8px;border-radius:50%;background:'+t.color+';margin-right:7px"></span>'
+    + tipoActividadIconoHTML(t, 15)
     + t.lbl.toUpperCase() + ' · FUERA DEL PLAN</div>'
     + '<div class="sh-title">' + ceEsc(limpiaTitulo(it.nombre) || t.lbl) + '</div>'
     + '<div class="sh-estado" style="color:var(--muted)">' + fechaLarga(it.fecha) + '</div>'
