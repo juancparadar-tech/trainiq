@@ -2,6 +2,26 @@ import { describe, it, expect } from "vitest";
 import { CATALOGO, type Paso } from "./catalogo";
 
 /**
+ * "Solo deberíamos tener sesiones de carrera, no fuerza" (coach, ago 2026).
+ * La plantilla "Fuerza específica" (id "fuerza") era una sesión de gimnasio
+ * con `zona` puesta solo de relleno -- se retiró del catálogo (la fuerza de
+ * gimnasio vive en las sesiones libres/cruzadas del front, no aquí) y se
+ * reemplazó por "Técnica de carrera" (id "tecnica"), sí una sesión de
+ * carrera. Este test evita que "fuerza" se reintroduzca sin querer.
+ */
+describe("El catálogo del motor es solo de sesiones de carrera", () => {
+  it("no existe ninguna plantilla de fuerza de gimnasio", () => {
+    expect(CATALOGO.find((p) => p.id === "fuerza")).toBeUndefined();
+  });
+
+  it("el eje economía tiene al menos una plantilla de carrera real", () => {
+    const economia = CATALOGO.filter((p) => p.eje === "economia");
+    expect(economia.length).toBeGreaterThan(0);
+    expect(economia.some((p) => p.id === "tecnica")).toBe(true);
+  });
+});
+
+/**
  * Auditoría fisiológica del catálogo (ago 2026): el coach pidió revisar que
  * los entrenos fueran coherentes con lo que dicen sus notas. Se encontró un
  * patrón repetido en tres plantillas: dos bloques principales en la MISMA

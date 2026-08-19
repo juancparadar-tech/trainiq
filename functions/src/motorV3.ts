@@ -1691,12 +1691,12 @@ const FAMILIA_POR_SESION: Record<string, string> = {
   "vo2-fraccionado": "intervalos", "fartlek": "intervalos",
   "series-cortas": "intervalos", "strides": "intervalos",
   "cuestas-cortas": "cuestas", "cuestas-medias": "cuestas", "cuestas-largas": "cuestas",
-  "fuerza": "fuerza",
+  "tecnica": "facil",
 };
 
 /** Respaldo por eje, por si apareciera una plantilla sin mapear. */
 const FAMILIA: Record<Eje, string> = {
-  base: "facil", economia: "fuerza", velocidad: "intervalos",
+  base: "facil", economia: "facil", velocidad: "intervalos",
   umbral: "tempo", vo2: "intervalos", durabilidad: "largo", resistFatiga: "largo",
 };
 

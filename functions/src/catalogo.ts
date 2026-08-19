@@ -468,18 +468,33 @@ export const CATALOGO: Plantilla[] = [
     },
   },
 
-  /* --- Economía --- */
+  /* --- Economía ---
+   * Solo sesiones de CARRERA aquí (coach, ago 2026): la fuerza de gimnasio
+   * vive fuera del catálogo, en las sesiones libres/cruzadas (CE_LIBRES en
+   * el front), no como plantilla que el motor prescribe para este eje.
+   */
   {
-    id: "fuerza",
+    id: "tecnica",
     eje: "economia",
-    nombre: "Fuerza específica",
-    intencion: "gastar menos energía al mismo ritmo",
-    estimulo: 6, coste: 3, persistencia: 7, observacion: 1,
-    dosisMin: 1, dosisMax: 1,
-    construir: () => [
-      { tipo: "principal", min: 40, zona: 1,
-        nota: "sentadilla, peso muerto, zancada y core — fuera de la carrera" },
-    ],
+    nombre: "Técnica de carrera",
+    intencion: "mejorar la mecánica de zancada para gastar menos energía al mismo ritmo",
+    // Estatus: INFERENCIA RAZONABLE, no evidencia dura -- la literatura sobre
+    // drills de técnica y economía de carrera es mixta/moderada (a diferencia
+    // de la fuerza de gimnasio, que sí tiene respaldo fuerte). Pendiente de
+    // validar con el coach si se quiere tratar como un eje de más peso.
+    estimulo: 5, coste: 2, persistencia: 4, observacion: 1,
+    dosisMin: 12, dosisMax: 28,
+    construir: (d) => {
+      const reps = Math.max(4, Math.min(8, Math.round(d / 2.5)));
+      return [
+        cal(10),
+        { tipo: "principal", min: 0.5, zona: 2, reps, recuperacionMin: 1,
+          nota: "skipping, talón-glúteo y rodillas altas, 30 s cada ejercicio, caminando de vuelta" },
+        { tipo: "principal", min: 0.33, zona: 5, reps: 4, recuperacionMin: 1.5,
+          nota: "4 progresiones de 20 s para cerrar, técnica antes que velocidad" },
+        enf(5),
+      ];
+    },
   },
   /* --- Cuestas: no son una sesión, son una familia --- */
   {
