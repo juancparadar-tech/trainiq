@@ -1070,7 +1070,7 @@ export const guardarObjetivo = onCall({ secrets }, async (req) => {
   }
   const diaLargo = dispIn?.diaLargo;
   if (!diaLargo || !dias.includes(diaLargo)) {
-    throw new HttpsError("invalid-argument", "Tu día de tirada larga debe estar entre los días que entrenas.");
+    throw new HttpsError("invalid-argument", "Tu día de rodaje largo debe estar entre los días que entrenas.");
   }
   const min = Number(dispIn?.minPorSesion);
   if (!Number.isFinite(min) || min < 20 || min > 180) {

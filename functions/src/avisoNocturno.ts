@@ -4,7 +4,7 @@ import { db } from "./lib/firestore";
 
 export const FAM_LABEL: Record<string, string> = {
   facil: "Rodaje fácil",
-  largo: "Tirada larga",
+  largo: "Rodaje largo",
   tempo: "Tempo / Umbral",
   intervalos: "Intervalos",
   cuestas: "Cuestas",
