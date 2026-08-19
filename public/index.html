@@ -50,7 +50,7 @@
   /* Familias de sesión: estaban escritas a mano en el CSS. Ahora son tokens. */
   --fam-facil:#1f9d63;--fam-largo:#4d7c0f;--fam-tempo:#c9820a;
   --fam-intervalos:#c0392b;--fam-cuestas:#8e44ad;--fam-test:#1f9d63;--fam-descanso:#9AA0A6;
-  --fam-fuerza:#2563a8;--fam-natacion:#5271eb;
+  --fam-fuerza:#2563a8;--fam-natacion:#5271eb;--fam-carrera:#a8790f;
   /* Pasos del entreno: escala de intensidad frío -> cálido.
      El calentamiento y el enfriamiento eran el MISMO verde (no se distinguían)
      y la recuperación usaba el volt, robando el color de marca al paso más suave. */
@@ -81,7 +81,7 @@
   --danger:#e05c4c;--danger-dim:rgba(224,92,76,.14);
   --fam-facil:#3ecf8e;--fam-largo:#B8FF2E;--fam-tempo:#e0a83a;
   --fam-intervalos:#e05c4c;--fam-cuestas:#a86ec9;--fam-test:#3ecf8e;--fam-descanso:#6e746c;
-  --fam-fuerza:#5b9bd5;--fam-natacion:#6f8bf5;
+  --fam-fuerza:#5b9bd5;--fam-natacion:#6f8bf5;--fam-carrera:#f0c419;
   --paso-calentamiento:#35c4a8;
   --paso-rampa:#7fd45a;
   --paso-trabajo:#e0a83a;
@@ -300,6 +300,7 @@ p.sub{font-size:14px;color:var(--muted);margin-bottom:24px}
 .day-row[data-fam="fuerza"]{border-left-color:var(--fam-fuerza)}
 .day-row[data-fam="descanso"]{border-left-color:var(--fam-descanso)}
 .day-row[data-fam="natacion"]{border-left-color:var(--fam-natacion)}
+.day-row[data-fam="carrera"]{border-left-color:var(--fam-carrera)}
 .day-tag{font-size:10px;font-weight:800;width:34px;flex-shrink:0;color:var(--muted);padding-top:2px}
 .day-body{flex:1;min-width:0}
 .day-name{font-size:13px;font-weight:700;margin-bottom:2px;display:flex;align-items:center;flex-wrap:wrap;gap:0}
@@ -6397,7 +6398,8 @@ function limpiaTitulo(t){ return String(t||'').replace(/^\s*(TrainIQ|TrainThresh
 
 const FAM_LABEL = {
   test:'Test de calibración', facil:"Rodaje fácil", largo:"Tirada larga", tempo:"Tempo / Umbral",
-  intervalos:"Intervalos VO2", cuestas:"Cuestas", fuerza:"Fuerza", descanso:"Descanso", natacion:"Natación" };
+  intervalos:"Intervalos VO2", cuestas:"Cuestas", fuerza:"Fuerza", descanso:"Descanso", natacion:"Natación",
+  carrera:"Carrera" };
 
 /**
  * Pictograma propio por familia de sesión -- reemplaza el punto de 8px que
@@ -6424,6 +6426,9 @@ const FAM_ICON = {
   // resto de la app para este deporte (CE_FAM_ICON/CRUZ_ICON), reutilizado
   // aquí en vez de dibujarlo una tercera vez con otro trazo distinto.
   natacion: '<path d="M2 7.5c1.5 1.3 3 1.3 4.5 0s3-1.3 4.5 0 3 1.3 4.5 0 3-1.3 4.5 0" stroke="currentColor" stroke-width="2" stroke-linecap="round" fill="none"/><path d="M2 13c1.5 1.3 3 1.3 4.5 0s3-1.3 4.5 0 3 1.3 4.5 0 3-1.3 4.5 0" stroke="currentColor" stroke-width="2" stroke-linecap="round" fill="none"/><path d="M2 18.5c1.5 1.3 3 1.3 4.5 0s3-1.3 4.5 0 3 1.3 4.5 0 3-1.3 4.5 0" stroke="currentColor" stroke-width="2" stroke-linecap="round" fill="none"/>',
+  // La bandera de meta que antes era "tirada larga": el coach la reservó
+  // para el día de la carrera, exactamente esta familia.
+  carrera: '<path d="M6 21V4" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/><path d="M6 4.5h11l-3 3.5 3 3.5H6" stroke="currentColor" stroke-width="2" stroke-linejoin="round"/>',
 };
 /** `size`: clase css que fija el tamaño (fic-sm/fic-md/fic-lg). Sin bg propio
  *  -- el color de fondo/trazo lo da el token --fam-* de cada contexto. */
