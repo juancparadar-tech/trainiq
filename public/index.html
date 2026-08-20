@@ -1144,7 +1144,12 @@ body:has(.sheet-overlay.open) .tabbar{display:none !important}
 .ce-tmpl-item{scroll-snap-align:start;flex:0 0 auto;display:flex;flex-direction:column;align-items:center;gap:5px;border:none;background:none;cursor:pointer;padding:0}
 .ce-tmpl-item.hide{display:none}
 .ce-tmpl-thumb{width:78px;height:139px;border-radius:10px;overflow:hidden;position:relative;background:#0B0C0E;border:2px solid transparent;transition:border-color .16s ease-out,transform .16s ease-out}
-.ce-tmpl-inner{width:1080px;height:1920px;transform-origin:top left;transform:scale(.0722);pointer-events:none}
+/* position:relative es lo que faltaba: sin esto, el contenido de la
+   tarjeta (position:absolute/inset:0 por todos lados) se anclaba contra
+   .ce-tmpl-thumb -- la caja real de 78x139px -- en vez de contra esta caja
+   virtual de 1080x1920 que luego se encoge entera con transform:scale.
+   Resultado: texto gigante desbordado y fotos saliéndose del marco. */
+.ce-tmpl-inner{position:relative;width:1080px;height:1920px;transform-origin:top left;transform:scale(.0722);pointer-events:none}
 .ce-tmpl-item span.ce-tmpl-lbl{font-size:10.5px;font-weight:700;color:rgba(255,255,255,.6);transition:color .16s ease-out}
 .ce-tmpl-item.on .ce-tmpl-thumb{border-color:#B8FF2E;transform:scale(1.04)}
 .ce-tmpl-item.on span.ce-tmpl-lbl{color:#B8FF2E}
