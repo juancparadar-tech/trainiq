@@ -165,8 +165,8 @@ body.has-tabbar .card{padding-bottom:calc(120px + env(safe-area-inset-bottom))}
    botones-icono de 34-36px del resto de la app (compartir, reloj, volver,
    cerrar, mes anterior/siguiente): el botón se ve igual, el área de toque
    real crece a 44px vía un pseudo-elemento invisible. */
-.day-watch,.day-share,.backbtn,.hist-share,.cal-arrow,.ce-x{position:relative}
-.day-watch::after,.day-share::after,.backbtn::after,.hist-share::after,.cal-arrow::after,.ce-x::after{
+.day-watch,.day-share,.backbtn,.hist-share,.cal-arrow{position:relative}
+.day-watch::after,.day-share::after,.backbtn::after,.hist-share::after,.cal-arrow::after{
   content:'';position:absolute;top:50%;left:50%;transform:translate(-50%,-50%);width:44px;height:44px}
 .logo{display:flex;align-items:center;gap:11px;font-size:24px;font-weight:700;letter-spacing:-1.1px}
 .logo .mark{width:34px;height:34px;border-radius:10px;background:var(--ink);color:var(--bg);flex-shrink:0;
@@ -1082,10 +1082,13 @@ body:has(.sheet-overlay.open) .tabbar{display:none !important}
 .ce-overlay.open{display:block}
 .ce-stage{position:absolute;inset:0;display:flex;flex-direction:column;max-width:520px;margin:0 auto}
 .ce-topbar{flex:0 0 auto;display:flex;align-items:center;justify-content:space-between;padding:calc(12px + env(safe-area-inset-top)) 16px 10px}
-.ce-round{width:38px;height:38px;border-radius:50%;border:none;background:rgba(255,255,255,.14);color:#fff;font-size:16px;cursor:pointer;display:flex;align-items:center;justify-content:center;flex-shrink:0;backdrop-filter:blur(8px)}
+/* Botón visualmente 38px, pero el área táctil real es 44px vía ::after
+   invisible -- mismo patrón que .theme-toggle/.day-share: no cambia cómo se
+   ve, evita que el pulgar falle el toque cerca del notch. */
+.ce-round{width:38px;height:38px;border-radius:50%;border:none;background:rgba(255,255,255,.14);color:#fff;font-size:16px;cursor:pointer;display:flex;align-items:center;justify-content:center;flex-shrink:0;backdrop-filter:blur(8px);position:relative}
+.ce-round::after{content:'';position:absolute;top:50%;left:50%;transform:translate(-50%,-50%);width:44px;height:44px}
 .ce-round:hover{background:rgba(255,255,255,.22)}
-.ce-pill{display:flex;align-items:center;gap:6px;border:none;background:rgba(255,255,255,.14);color:#fff;font-family:inherit;font-size:13.5px;font-weight:700;padding:9px 16px;border-radius:99px;cursor:pointer;backdrop-filter:blur(8px)}
-.ce-pill:hover{background:rgba(255,255,255,.22)}
+.ce-toptitle{font-family:'Space Grotesk',sans-serif;font-size:13.5px;font-weight:700;letter-spacing:.01em;color:rgba(255,255,255,.82);background:rgba(255,255,255,.10);backdrop-filter:blur(8px);padding:9px 16px;border-radius:99px;pointer-events:none}
 /* El border-radius/box-shadow van en el WRAP, no en la tarjeta: la tarjeta
    (#ce-card) es exactamente lo que ceComponer() captura para la imagen
    final, y una historia de Instagram siempre es rectangular -- si el
@@ -1102,10 +1105,27 @@ body:has(.sheet-overlay.open) .tabbar{display:none !important}
 .ce-photo-empty{background:radial-gradient(1100px 900px at 78% 12%,rgba(184,255,46,.20),transparent 60%),radial-gradient(900px 800px at 12% 70%,rgba(184,255,46,.09),transparent 62%),linear-gradient(165deg,#1c2018 0%,#12140f 46%,#0B0C0E 100%)}
 .ce-draghint{position:absolute;left:50%;bottom:18px;transform:translateX(-50%);background:rgba(11,12,14,.72);color:#fff;font-size:12px;font-weight:600;padding:7px 14px;border-radius:99px;pointer-events:none;transition:opacity .3s ease-out;display:flex;align-items:center;gap:6px;opacity:0;white-space:nowrap}
 .ce-draghint.on{opacity:1}
-.ce-bottombar{flex:0 0 auto;display:flex;flex-direction:column;gap:12px;padding:10px 16px calc(16px + env(safe-area-inset-bottom));background:linear-gradient(0deg,rgba(0,0,0,.55),transparent)}
-/* Carrusel de filtros: cada miniatura es la foto real del atleta con ese
-   filtro ya aplicado -- el mismo patrón de Instagram/Snapchat (ves el
-   resultado antes de tocarlo, no adivinas qué hace un botón de texto). */
+.ce-bottombar{flex:0 0 auto;display:flex;flex-direction:column;gap:12px;padding:10px 16px calc(16px + env(safe-area-inset-bottom));background:linear-gradient(0deg,rgba(0,0,0,.55) 0%,rgba(0,0,0,.4) 60%,transparent 100%)}
+/* Selector de modo (Foto/Plantilla/Texto): sustituye la hoja "Estilo" que
+   obligaba a abrir/cerrar un modal aparte para cambiar de plantilla. Todo el
+   control vive en esta única superficie, siempre visible junto a la tarjeta. */
+.ce-seg{display:flex;background:rgba(255,255,255,.08);border:1px solid rgba(255,255,255,.08);border-radius:999px;padding:4px;gap:2px}
+.ce-seg button{flex:1;border:none;background:transparent;color:rgba(255,255,255,.64);font-family:'Space Grotesk',sans-serif;font-size:13px;font-weight:700;padding:9px 0;border-radius:999px;cursor:pointer;display:flex;align-items:center;justify-content:center;gap:6px;transition:background .16s ease-out,color .16s ease-out}
+.ce-seg button svg{width:15px;height:15px;flex-shrink:0}
+.ce-seg button.on{background:#B8FF2E;color:#0B0C0E}
+.ce-panes{position:relative}
+.ce-pane{display:none;flex-direction:column;gap:10px;max-height:140px;overflow-y:auto}
+.ce-pane.on{display:flex}
+.ce-pane.ce-pane-plantilla{max-height:198px}
+/* Fila de foto: el botón de agregar/cambiar es fijo a la izquierda (mismo
+   tamaño que un ce-filmini, mismo patrón visual), el carrusel de filtros
+   -- foto real con cada filtro ya aplicado, se ve antes de tocarlo -- se
+   desplaza a su lado, independiente. */
+.ce-foto-row{display:flex;gap:10px;padding:2px}
+.ce-fchip-add{flex:0 0 auto;display:flex;flex-direction:column;align-items:center;gap:5px;border:none;background:none;cursor:pointer;padding:0}
+.ce-fchip-add .sw{width:58px;height:58px;border-radius:12px;border:1.5px dashed rgba(255,255,255,.32);background:rgba(255,255,255,.05);display:flex;align-items:center;justify-content:center;color:rgba(255,255,255,.7);transition:border-color .16s ease-out,background .16s ease-out}
+.ce-fchip-add:hover .sw{border-color:#B8FF2E;background:rgba(184,255,46,.08)}
+.ce-fchip-add span{font-size:10.5px;font-weight:700;color:rgba(255,255,255,.6);white-space:nowrap}
 .ce-filcarrusel{display:none;gap:10px;padding:2px;overflow-x:auto;scroll-snap-type:x proximity;scrollbar-width:none}
 .ce-filcarrusel.on{display:flex}
 .ce-filcarrusel::-webkit-scrollbar{display:none}
@@ -1115,24 +1135,14 @@ body:has(.sheet-overlay.open) .tabbar{display:none !important}
 .ce-filmini.on img{border-color:#B8FF2E;transform:scale(1.04)}
 .ce-filmini.on span{color:#B8FF2E}
 /* Controles de encuadre: solo aparecen con foto propia (la marca de agua no se mueve). */
-.ce-zoomrow{display:none;align-items:center;gap:10px;padding:0 2px}
+.ce-zoomrow{display:none;align-items:center;gap:10px;padding:2px 2px 0}
 .ce-zoomrow.on{display:flex}
 .ce-zoomrow svg{flex:0 0 auto;color:rgba(255,255,255,.55)}
 .ce-zoomrow input[type=range]{flex:1;accent-color:#B8FF2E;height:20px}
+.ce-texto-empty{display:none;align-items:center;gap:10px;color:rgba(255,255,255,.5);font-size:12.5px;line-height:1.45;padding:6px 2px}
 .ce-actions{display:flex;gap:10px}
-.ce-btn{flex:1;min-height:50px;border:none;border-radius:13px;font-family:inherit;font-size:15px;font-weight:700;cursor:pointer;transition:opacity .16s ease-out,background .16s ease-out}
+.ce-btn{flex:1;min-height:50px;border:none;border-radius:13px;font-family:inherit;font-size:15px;font-weight:700;cursor:pointer;transition:opacity .16s ease-out,background .16s ease-out;display:flex;align-items:center;justify-content:center;gap:8px}
 .ce-btn:disabled{opacity:.55;cursor:default}
-/* Hoja "Estilo": mismo patrón scrim+sheet que la hoja de métricas (.mx-*). */
-.ce-sheet-scrim{position:fixed;inset:0;background:rgba(0,0,0,.55);opacity:0;pointer-events:none;transition:opacity .22s;z-index:210}
-.ce-sheet{position:fixed;left:50%;bottom:0;transform:translateX(-50%) translateY(110%);width:100%;max-width:480px;max-height:82vh;display:flex;flex-direction:column;background:#141614;border:1px solid rgba(255,255,255,.1);border-bottom:none;border-radius:22px 22px 0 0;padding:0 0 calc(20px + env(safe-area-inset-bottom));z-index:211;transition:transform .26s cubic-bezier(.32,.72,0,1);box-shadow:0 -12px 40px rgba(0,0,0,.4)}
-.ce-overlay.estilo-open .ce-sheet-scrim{opacity:1;pointer-events:auto}
-.ce-overlay.estilo-open .ce-sheet{transform:translateX(-50%) translateY(0)}
-.ce-sheet-grab{width:38px;height:4px;border-radius:99px;background:rgba(255,255,255,.2);margin:10px auto 4px;flex:0 0 auto}
-.ce-sheet-bar{flex:0 0 auto;display:flex;align-items:center;justify-content:space-between;gap:12px;color:#fff;padding:8px 20px 12px}
-.ce-sheet-bar h3{font-family:'Space Grotesk',sans-serif;font-size:17px;font-weight:700;letter-spacing:-.3px;margin:0}
-.ce-sheet-body{flex:1 1 auto;min-height:0;overflow-y:auto;padding:0 20px;display:flex;flex-direction:column;gap:14px}
-.ce-x{width:34px;height:34px;border-radius:9px;border:1px solid rgba(255,255,255,.14);background:rgba(255,255,255,.08);color:rgba(255,255,255,.7);font-size:15px;cursor:pointer;display:flex;align-items:center;justify-content:center;flex-shrink:0}
-.ce-x:hover{background:rgba(255,255,255,.16)}
 .ce-namewrap{width:100%}.ce-nombre{width:100%;background:rgba(255,255,255,.08);border:1px solid rgba(212,175,90,.5);border-radius:12px;color:#fff;font-family:'Space Grotesk',sans-serif;font-size:15px;padding:12px 15px;transition:border-color .16s}.ce-nombre:focus{outline:none;border-color:#d4af5a;box-shadow:0 0 0 3px rgba(212,175,90,.18)}.ce-nombre::placeholder{color:rgba(255,255,255,.4)}
 /* Picker de plantilla: cada opción es una miniatura EN VIVO de la tarjeta
    real (la misma que arma ceCardHTML para la vista grande, solo que
@@ -1169,6 +1179,14 @@ body:has(.sheet-overlay.open) .tabbar{display:none !important}
 .ce-btn-primary{background:#B8FF2E;color:#0B0C0E}
 .ce-btn-ghost{background:rgba(255,255,255,.08);color:#fff;border:1px solid rgba(255,255,255,.18)}
 .ce-hint{color:rgba(255,255,255,.6);font-size:12px;text-align:center}
+/* Foco de teclado visible en todo control del overlay -- sin esto el
+   carrusel de filtros/plantillas y el selector de pestañas son invisibles
+   para navegación por teclado. */
+.ce-overlay button:focus-visible,.ce-overlay input:focus-visible{outline:2px solid #B8FF2E;outline-offset:2px;border-radius:6px}
+.ce-overlay .ce-seg button:focus-visible{outline-offset:-2px}
+@media (prefers-reduced-motion: reduce){
+  .ce-overlay *{transition-duration:.001ms!important;animation-duration:.001ms!important}
+}
 .ce-empty{position:absolute;inset:0;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:24px;color:rgba(255,255,255,.42);text-align:center;pointer-events:none}
 .ce-empty svg{width:120px;height:120px;opacity:.45}
 .ce-empty span{font-family:'Space Mono',monospace;font-size:32px;letter-spacing:.04em}
@@ -4298,24 +4316,24 @@ window.abrirCompartir = function(datos){
   ceEstado.libreForm = { duracion:'', distancia:'', nota:'' };
   ceEstado.libreManual = true;
   ceEstado.contexto = 'carrera';
-  // En iOS/Safari no hay descarga directa: se abre la hoja nativa para
-  // "Guardar en Fotos". Ajustamos la etiqueta para que no confunda.
+  // En iOS/Safari no hay descarga directa por blob: "Compartir" abre la hoja
+  // nativa para "Guardar en Fotos". Ajustamos el texto de ayuda para que no
+  // confunda cuando esa vía no existe.
   try{
-    const btn = document.getElementById('ce-download');
     const f = new File([new Blob()], 'x.png', { type:'image/png' });
     const puedeCompartir = !!(navigator.canShare && navigator.canShare({ files:[f] }));
     ceEstado.compartir = puedeCompartir;
-    if(btn){ btn.dataset.label = puedeCompartir ? 'Guardar imagen' : 'Descargar imagen'; btn.textContent = btn.dataset.label; }
-    const hint = document.querySelector('.ce-hint');
-    if(hint) hint.textContent = puedeCompartir ? '1080×1920 · guárdala en Fotos y súbela a tu historia' : '1080×1920 · listo para tu historia';
+    const hint = document.getElementById('ce-hint-txt');
+    if(hint) hint.textContent = puedeCompartir ? '1080×1920 · Compartir abre la hoja nativa para tu historia' : '1080×1920 · listo para tu historia';
   }catch(e){}
-  const _lbl1 = document.getElementById('ce-estilo-lbl'); if(_lbl1) _lbl1.textContent = CE_TODAS_ETIQUETAS[ceEstado.plantilla] || 'Estilo';
+  const _fl = document.getElementById('ce-btn-foto-lbl'); if(_fl) _fl.textContent = 'Foto';
   document.querySelectorAll('.ce-filmini').forEach(function(c){ c.classList.toggle('on', c.dataset.filtro==='ninguno'); });
   var _nw = document.getElementById('ce-namewrap');
   if(_nw) _nw.style.display = (ceEstado.plantilla==='carrera') ? 'block' : 'none';
   ceToggleLibreForm();
   ceAplicarContexto();
-  document.getElementById('ce-overlay').classList.remove('estilo-open'); document.getElementById('ce-overlay').classList.add('open');
+  document.getElementById('ce-overlay').classList.add('open');
+  ceCambiarPane('foto');
   ceRender();
 };
 const CE_GRP_TU = [['editorial','Editorial'],['deportivo','Deportivo'],['minimal','Minimal'],['data','Data']];
@@ -4370,11 +4388,6 @@ window.ceSetNombre = function(v){
   ceRender();
 };
 window.cerrarCompartir = function(){ document.getElementById('ce-overlay').classList.remove('open'); };
-/** Nombre visible de cada plantilla, para el texto del botón "Estilo". */
-const CE_TODAS_ETIQUETAS = Object.assign(
-  {}, CE_LIBRE_LBL,
-  Object.fromEntries(CE_GRP_TU.concat(CE_GRP_CARRERA)),
-);
 window.cePlantilla = function(p){
   ceEstado.plantilla = p;
   var nw = document.getElementById('ce-namewrap');
@@ -4382,8 +4395,6 @@ window.cePlantilla = function(p){
   document.querySelectorAll('.ce-tmpl-item').forEach(function(t){
     t.classList.toggle('on', t.dataset.plantilla===p);
   });
-  const lbl = document.getElementById('ce-estilo-lbl');
-  if(lbl) lbl.textContent = CE_TODAS_ETIQUETAS[p] || 'Estilo';
   ceToggleLibreForm();
   ceRender();
 };
@@ -4408,6 +4419,15 @@ function ceToggleLibreForm(){
     const iX = document.getElementById('ce-libre-distancia'); if(iX) iX.value = L.distancia;
     const iN = document.getElementById('ce-libre-nota'); if(iN) iN.value = L.nota;
   }
+  // Pestaña "Texto" vacía (ni nombre de carrera ni formulario libre): la
+  // plantilla ya trae todos sus datos de la sesión real, así que se explica
+  // en vez de dejar el espacio en blanco como si algo faltara por llenar.
+  const nw = document.getElementById('ce-namewrap');
+  const vacio = document.getElementById('ce-texto-empty');
+  if(vacio){
+    const hayNombre = !!nw && nw.style.display !== 'none';
+    vacio.style.display = (!hayNombre && !esLibre) ? 'flex' : 'none';
+  }
 }
 window.ceSetLibre = function(campo, v){
   if(!ceEstado.libreForm) ceEstado.libreForm = { duracion:'', distancia:'', nota:'' };
@@ -4431,18 +4451,19 @@ function ceAbrirLibre(fam, fecha, form, manual){
   ceEstado.libreManual = manual !== false;
   ceEstado.contexto = ceEstado.libreManual ? 'manual' : 'cruzado';
   try{
-    const btn = document.getElementById('ce-download');
     const f = new File([new Blob()], 'x.png', { type:'image/png' });
     const puedeCompartir = !!(navigator.canShare && navigator.canShare({ files:[f] }));
     ceEstado.compartir = puedeCompartir;
-    if(btn){ btn.dataset.label = puedeCompartir ? 'Guardar imagen' : 'Descargar imagen'; btn.textContent = btn.dataset.label; }
+    const hint = document.getElementById('ce-hint-txt');
+    if(hint) hint.textContent = puedeCompartir ? '1080×1920 · Compartir abre la hoja nativa para tu historia' : '1080×1920 · listo para tu historia';
   }catch(e){}
-  const _lbl2 = document.getElementById('ce-estilo-lbl'); if(_lbl2) _lbl2.textContent = CE_TODAS_ETIQUETAS[fam] || 'Estilo';
+  const _fl2 = document.getElementById('ce-btn-foto-lbl'); if(_fl2) _fl2.textContent = 'Foto';
   document.querySelectorAll('.ce-filmini').forEach(function(c){ c.classList.toggle('on', c.dataset.filtro==='ninguno'); });
   const nw = document.getElementById('ce-namewrap'); if(nw) nw.style.display = 'none';
   ceToggleLibreForm();
   ceAplicarContexto();
-  document.getElementById('ce-overlay').classList.remove('estilo-open'); document.getElementById('ce-overlay').classList.add('open');
+  document.getElementById('ce-overlay').classList.add('open');
+  ceCambiarPane('foto');
   ceRender();
 }
 window.abrirCompartirLibre = function(){
@@ -4591,13 +4612,28 @@ function ceGenerarMiniaturasFiltro(){
   };
   img.src = ceEstado.fotoOriginal;
 }
-/** Abre/cierra la hoja de "Estilo" (plantilla + textos), fuera del paso a
- *  paso principal de foto+filtro. */
-window.ceAbrirEstilo = function(){
-  ceRenderPickerPlantillas();   // refresca las miniaturas con la foto/filtro actuales
-  document.getElementById('ce-overlay').classList.add('estilo-open');
+/**
+ * Cambia de pestaña (Foto/Plantilla/Texto) dentro del selector fijo de abajo
+ * -- sustituye la hoja "Estilo" que había que abrir/cerrar aparte. Al entrar
+ * a "Plantilla" se refrescan las miniaturas con la foto/filtro actuales
+ * (antes eso pasaba al abrir la hoja; ahora al enfocar esa pestaña).
+ */
+window.ceCambiarPane = function(pane){
+  document.querySelectorAll('.ce-seg button').forEach(function(b){
+    const on = b.dataset.pane === pane;
+    b.classList.toggle('on', on);
+    b.setAttribute('aria-selected', on ? 'true' : 'false');
+  });
+  document.querySelectorAll('.ce-pane').forEach(function(p){ p.classList.remove('on'); });
+  const activo = document.getElementById('ce-pane-'+pane);
+  if(activo) activo.classList.add('on');
+  if(pane === 'plantilla') ceRenderPickerPlantillas();
+  // Cada pestaña puede tener una altura distinta (Plantilla necesita más
+  // espacio que Foto/Texto), lo que cambia cuánto le queda al escenario de
+  // arriba -- sin volver a medir aquí, la tarjeta quedaba con el tamaño de
+  // la pestaña anterior hasta el próximo re-render.
+  ceRender();
 };
-window.ceCerrarEstilo = function(){ document.getElementById('ce-overlay').classList.remove('estilo-open'); };
 window.ceSetFoto = function(file){
   if(!file) return;
   const r = new FileReader();
@@ -4627,6 +4663,7 @@ window.ceSetFoto = function(file){
       // que volver a tocarlo). ceAplicarFiltro ya llama a ceRender().
       ceAplicarFiltro();
       ceGenerarMiniaturasFiltro();
+      const flbl = document.getElementById('ce-btn-foto-lbl'); if(flbl) flbl.textContent = 'Cambiar';
       const hint = document.getElementById('ce-draghint');
       if(hint){ hint.classList.add('on'); setTimeout(function(){ hint.classList.remove('on'); }, 2200); }
     };
@@ -4711,78 +4748,87 @@ async function ceComponer(card, img){
   });
 }
 
-window.ceDescargar = async function(){
-  const btn = document.getElementById('ce-download');
-  const card = document.getElementById('ce-card');
-  if(typeof htmlToImage==='undefined'){ btn.textContent='Falta la librería'; setTimeout(function(){btn.textContent=(btn.dataset.label||'Descargar imagen');},2000); return; }
-  const w = btn.offsetWidth; btn.style.width = w+'px';
-  btn.textContent='Generando…'; btn.disabled=true;
+/**
+ * Genera el blob final de la tarjeta (foto + captura del DOM compuestas a
+ * mano, ver ceComponer arriba). Compartido por los dos botones de acción
+ * -- antes había un único botón "Descargar" que decidía sola/silenciosamente
+ * si guardaba o abría la hoja nativa; ahora "Descargar" y "Compartir" son
+ * dos intenciones explícitas del atleta, pero el trabajo pesado (esperar a
+ * que la foto decodifique, componer el PNG) es exactamente el mismo.
+ */
+async function ceProducirBlob(card){
   const prev = card.style.transform;
-  card.style.transform='scale(1)';
+  card.style.transform = 'scale(1)';
   try{
-    // Safari iOS ignora el atributo `download` en data/blob URLs y además el
-    // clic ocurre tras un await (fuera del gesto del usuario). Por eso usamos
-    // la hoja de compartir nativa, que permite "Guardar en Fotos".
-    // OJO con cacheBust: le añade "?t=…" a cada src, lo que CORROMPE las URLs
-    // `data:` — y la foto del usuario es exactamente eso. Con él activado la
-    // imagen no cargaba en la captura y la tarjeta salía negra.
-    // Antes de capturar, esperamos a que la foto esté decodificada.
+    // Antes de capturar, esperamos a que la foto esté decodificada. OJO con
+    // cacheBust: corrompería las URLs `data:` de la foto del atleta.
     const img = card.querySelector('img.ce-photo');
     if(img && !img.complete){
       await new Promise(function(res){ img.onload = res; img.onerror = res; });
     }
     if(img && img.decode){
-      // NUNCA esperar decode() a secas: en Chromium devuelve una promesa que
-      // puede no resolverse jamas si el elemento se re-maqueta o se le cambia
-      // la visibilidad (justo lo que hace ceComponer). Un try/catch no rescata
-      // una promesa que nunca se asienta: el boton quedaba en "Generando..."
-      // para siempre. Con data: URL img.complete ya es true, asi que decode()
-      // no aporta nada; se corre con red de seguridad y se sigue.
+      // NUNCA esperar decode() a secas: en Chromium puede no resolverse
+      // jamás si el elemento se re-maqueta o cambia de visibilidad (justo lo
+      // que hace ceComponer). Se corre con red de seguridad y se sigue.
       await Promise.race([
         img.decode().catch(function(){}),
         new Promise(function(r){ setTimeout(r, 1500); }),
       ]);
     }
-
+    const blob = await Promise.race([
+      ceComponer(card, img),
+      new Promise(function(_, rej){
+        setTimeout(function(){ rej(new Error('tiempo agotado')); }, 20000);
+      }),
+    ]);
+    if(!blob) throw new Error('sin blob');
+    return blob;
+  } finally {
+    card.style.transform = prev;
+  }
+}
+window.ceAccion = async function(tipo){
+  const btn = document.getElementById(tipo==='compartir' ? 'ce-btn-compartir' : 'ce-btn-descargar');
+  const otro = document.getElementById(tipo==='compartir' ? 'ce-btn-descargar' : 'ce-btn-compartir');
+  const lbl = btn.querySelector('.ce-btn-lbl');
+  const card = document.getElementById('ce-card');
+  if(typeof htmlToImage==='undefined'){ lbl.textContent='Falta la librería'; setTimeout(function(){lbl.textContent=btn.dataset.label;},2000); return; }
+  const w = btn.offsetWidth; btn.style.width = w+'px';
+  lbl.textContent='Generando…'; btn.disabled=true; if(otro) otro.disabled=true;
+  try{
     // La librería mete el DOM en un <foreignObject> de SVG y en Safari las
     // <img> salen VACÍAS en esa conversión: por eso la tarjeta llegaba con
     // textos pero sin foto. No es tamaño ni formato, es la librería.
     //
     // Solución: no dejar que ella dibuje la foto. Se captura la tarjeta con la
     // foto oculta (queda transparente) y luego se compone a mano en un canvas:
-    // primero la foto, encima la captura. Deterministra en cualquier navegador.
-    const blob = await Promise.race([
-      ceComponer(card, img),
-      // Si algo se atasca, que salga como error y no como boton muerto.
-      new Promise(function(_, rej){
-        setTimeout(function(){ rej(new Error('tiempo agotado')); }, 20000);
-      }),
-    ]);
-    if(!blob) throw new Error('sin blob');
+    // primero la foto, encima la captura. Determinista en cualquier navegador.
+    const blob = await ceProducirBlob(card);
     const file = new File([blob], 'threshold-entreno.png', { type:'image/png' });
-    card.style.transform=prev;
 
-    if(navigator.canShare && navigator.canShare({ files:[file] })){
+    // "Compartir" prefiere la hoja nativa (permite postear directo a la
+    // historia); "Descargar" siempre fuerza el archivo al dispositivo. En
+    // Safari iOS el atributo `download` en un blob: URL no funciona, así que
+    // si el atleta pide "Descargar" ahí sin hoja nativa disponible, cae al
+    // mismo mecanismo -- es el único camino que existe en esa plataforma.
+    if(tipo==='compartir' && navigator.canShare && navigator.canShare({ files:[file] })){
       await navigator.share({ files:[file] });
-      btn.textContent='✓ Listo';
+      lbl.textContent='✓ Listo';
     } else {
       const url = URL.createObjectURL(blob);
       const a = document.createElement('a');
       a.download='threshold-entreno.png'; a.href=url;
       document.body.appendChild(a); a.click(); a.remove();
       setTimeout(function(){ URL.revokeObjectURL(url); }, 10000);
-      btn.textContent = ceEstado.compartir ? '✓ Guardada' : '✓ Descargada';
+      lbl.textContent = tipo==='compartir' ? '✓ Lista' : '✓ Descargada';
     }
   }catch(err){
-    card.style.transform=prev;
-    btn.textContent = (err && err.name==='AbortError') ? (btn.dataset.label||'Descargar imagen') : 'No se pudo generar';
+    lbl.textContent = (err && err.name==='AbortError') ? btn.dataset.label : 'No se pudo generar';
   }
-  card.style.transform=prev;
   // Reactivar SIEMPRE: sin esto, un fallo dejaba el boton inservible y el
   // atleta no podia reintentar.
-  btn.disabled = false;
-  setTimeout(function(){ btn.textContent = (btn.dataset.label || 'Descargar imagen'); btn.style.width=''; },1800);
-  btn.disabled=false;
+  btn.disabled = false; if(otro) otro.disabled = false;
+  setTimeout(function(){ lbl.textContent = btn.dataset.label; btn.style.width=''; },1800);
 };
 /* Mapea una sesion ejecutada al formato de la card */
 /* cmp-share-delegado: un solo manejador para todos los botones de compartir
@@ -8644,70 +8690,92 @@ async function calRecargarSilencioso(){
   <div class="ce-stage" id="ce-stage">
     <div class="ce-topbar" id="ce-topbar">
       <button class="ce-round" onclick="cerrarCompartir()" aria-label="Cerrar">✕</button>
-      <button class="ce-pill" onclick="ceAbrirEstilo()">
-        <span id="ce-estilo-lbl">Estilo</span>
-        <svg width="14" height="14" viewBox="0 0 24 24" fill="none"><path d="M6 9l6 6 6-6" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"/></svg>
-      </button>
+      <span class="ce-toptitle">Compartir entreno</span>
+      <span style="width:38px"></span>
     </div>
     <div class="ce-stagewrap" id="ce-stagewrap">
       <div class="ce-card" id="ce-card"></div>
       <div class="ce-draghint" id="ce-draghint"><svg width="14" height="14" viewBox="0 0 24 24" fill="none"><path d="M12 3v18M5 8l-3 4 3 4M19 8l3 4-3 4" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></svg>Arrastra para mover</div>
     </div>
     <div class="ce-bottombar" id="ce-bottombar">
-      <div class="ce-filcarrusel" id="ce-filcarrusel"></div>
-      <div class="ce-zoomrow" id="ce-zoomrow">
-        <svg width="16" height="16" viewBox="0 0 24 24" fill="none"><circle cx="10" cy="10" r="6.5" stroke="currentColor" stroke-width="2"/><path d="M15 15l5 5" stroke="currentColor" stroke-width="2" stroke-linecap="round"/></svg>
-        <input type="range" id="ce-zoom" min="1" max="2.5" step="0.02" value="1" oninput="ceSetZoom(this.value)" aria-label="Ampliar foto"/>
-        <svg width="20" height="20" viewBox="0 0 24 24" fill="none"><circle cx="10" cy="10" r="6.5" stroke="currentColor" stroke-width="2"/><path d="M15 15l5 5" stroke="currentColor" stroke-width="2" stroke-linecap="round"/></svg>
+      <!-- Selector Foto/Plantilla/Texto: reemplaza la hoja "Estilo" que había
+           que abrir aparte -- todo el control vive en esta única superficie,
+           la tarjeta nunca se tapa. -->
+      <div class="ce-seg" role="tablist" aria-label="Modo de edición">
+        <button class="on" data-pane="foto" id="ce-seg-foto" role="tab" aria-selected="true" aria-controls="ce-pane-foto" onclick="ceCambiarPane('foto')">
+          <svg viewBox="0 0 24 24" fill="none"><rect x="3" y="5" width="18" height="14" rx="2.5" stroke="currentColor" stroke-width="2"/><circle cx="12" cy="12" r="3.2" stroke="currentColor" stroke-width="2"/></svg>
+          Foto</button>
+        <button data-pane="plantilla" id="ce-seg-plantilla" role="tab" aria-selected="false" aria-controls="ce-pane-plantilla" onclick="ceCambiarPane('plantilla')">
+          <svg viewBox="0 0 24 24" fill="none"><rect x="4" y="3" width="7" height="18" rx="1.6" stroke="currentColor" stroke-width="2"/><rect x="13" y="3" width="7" height="10" rx="1.6" stroke="currentColor" stroke-width="2"/></svg>
+          Plantilla</button>
+        <button data-pane="texto" id="ce-seg-texto" role="tab" aria-selected="false" aria-controls="ce-pane-texto" onclick="ceCambiarPane('texto')">
+          <svg viewBox="0 0 24 24" fill="none"><path d="M4 6h16M4 12h16M4 18h9" stroke="currentColor" stroke-width="2" stroke-linecap="round"/></svg>
+          Texto</button>
       </div>
-      <div class="ce-actions">
-        <button class="ce-btn ce-btn-ghost" onclick="document.getElementById('ce-file').click()">Cambiar foto</button>
-        <button class="ce-btn ce-btn-primary" id="ce-download" onclick="ceDescargar()">Descargar imagen</button>
-      </div>
-      <div class="ce-hint">1080×1920 · listo para tu historia</div>
-    </div>
-  </div>
 
-  <!-- Hoja "Estilo": plantilla + campos de texto, fuera del paso a paso
-       principal -- lo que antes obligaba a bajar por seis controles para
-       llegar a la foto ahora vive detrás de un botón, como el selector de
-       stickers/texto de Instagram. -->
-  <div class="ce-sheet-scrim" id="ce-sheet-scrim" onclick="ceCerrarEstilo()"></div>
-  <div class="ce-sheet" id="ce-sheet">
-    <div class="ce-sheet-grab"></div>
-    <div class="ce-sheet-bar"><h3>Estilo</h3><button class="ce-x" onclick="ceCerrarEstilo()" aria-label="Cerrar">✕</button></div>
-    <div class="ce-sheet-body">
-      <div class="ce-tab-groups">
-        <div id="ce-grp-plan">
-          <div>
-            <div class="ce-grp-lbl">Tu entreno</div>
-            <div class="ce-tmpl-row" id="ce-grp-plan-tu" role="tablist"></div>
+      <div class="ce-panes" id="ce-panes">
+        <div class="ce-pane on" id="ce-pane-foto" role="tabpanel" aria-labelledby="ce-seg-foto">
+          <div class="ce-foto-row">
+            <button class="ce-fchip-add" id="ce-btn-foto" onclick="document.getElementById('ce-file').click()">
+              <span class="sw"><svg width="20" height="20" viewBox="0 0 24 24" fill="none"><path d="M12 5v14M5 12h14" stroke="currentColor" stroke-width="2" stroke-linecap="round"/></svg></span>
+              <span id="ce-btn-foto-lbl">Foto</span>
+            </button>
+            <div class="ce-filcarrusel" id="ce-filcarrusel"></div>
           </div>
-          <div>
-            <div class="ce-grp-lbl">Carrera</div>
-            <div class="ce-tmpl-row" id="ce-grp-plan-carrera" role="tablist"></div>
+          <div class="ce-zoomrow" id="ce-zoomrow">
+            <svg width="16" height="16" viewBox="0 0 24 24" fill="none"><circle cx="10" cy="10" r="6.5" stroke="currentColor" stroke-width="2"/><path d="M15 15l5 5" stroke="currentColor" stroke-width="2" stroke-linecap="round"/></svg>
+            <input type="range" id="ce-zoom" min="1" max="2.5" step="0.02" value="1" oninput="ceSetZoom(this.value)" aria-label="Ampliar foto"/>
+            <svg width="20" height="20" viewBox="0 0 24 24" fill="none"><circle cx="10" cy="10" r="6.5" stroke="currentColor" stroke-width="2"/><path d="M15 15l5 5" stroke="currentColor" stroke-width="2" stroke-linecap="round"/></svg>
           </div>
         </div>
-        <div id="ce-grp-cruzado">
-          <div class="ce-grp-lbl">Fuera del plan <em>· nuevo</em></div>
-          <div class="ce-tmpl-row" id="ce-grp-cruzado-items" role="tablist"></div>
+
+        <div class="ce-pane ce-pane-plantilla" id="ce-pane-plantilla" role="tabpanel" aria-labelledby="ce-seg-plantilla">
+          <div class="ce-tab-groups">
+            <div id="ce-grp-plan">
+              <div>
+                <div class="ce-grp-lbl">Tu entreno</div>
+                <div class="ce-tmpl-row" id="ce-grp-plan-tu" role="tablist"></div>
+              </div>
+              <div>
+                <div class="ce-grp-lbl">Carrera</div>
+                <div class="ce-tmpl-row" id="ce-grp-plan-carrera" role="tablist"></div>
+              </div>
+            </div>
+            <div id="ce-grp-cruzado">
+              <div class="ce-grp-lbl">Fuera del plan <em>· nuevo</em></div>
+              <div class="ce-tmpl-row" id="ce-grp-cruzado-items" role="tablist"></div>
+            </div>
+          </div>
+        </div>
+
+        <div class="ce-pane" id="ce-pane-texto" role="tabpanel" aria-labelledby="ce-seg-texto">
+          <div class="ce-namewrap" id="ce-namewrap" style="display:none">
+            <input type="text" id="ce-nombre" class="ce-nombre" maxlength="42" placeholder="Nombre de la carrera (ej. Media Maratón de Bogotá)" oninput="ceSetNombre(this.value)"/>
+          </div>
+          <div class="ce-libre-form" id="ce-libre-form">
+            <div class="ce-libre-row">
+              <div style="flex:1"><div class="ce-libre-lbl">Duración</div>
+                <input type="text" id="ce-libre-duracion" class="ce-nombre" maxlength="16" placeholder="ej. 40 min" oninput="ceSetLibre('duracion', this.value)"/></div>
+              <div style="flex:1"><div class="ce-libre-lbl" id="ce-libre-dist-lbl">Distancia</div>
+                <input type="text" id="ce-libre-distancia" class="ce-nombre" maxlength="20" placeholder="ej. 2000 m" oninput="ceSetLibre('distancia', this.value)"/></div>
+            </div>
+            <div><div class="ce-libre-lbl">Nota (opcional)</div>
+              <input type="text" id="ce-libre-nota" class="ce-nombre" maxlength="60" placeholder="ej. Tren inferior · 5 ejercicios" oninput="ceSetLibre('nota', this.value)"/></div>
+          </div>
+          <div class="ce-texto-empty" id="ce-texto-empty">Esta plantilla usa los datos de tu entreno automáticamente — no necesitas escribir nada.</div>
         </div>
       </div>
-      <div class="ce-namewrap" id="ce-namewrap" style="display:none">
-        <input type="text" id="ce-nombre" class="ce-nombre" maxlength="42" placeholder="Nombre de la carrera (ej. Media Maratón de Bogotá)" oninput="ceSetNombre(this.value)"/>
+
+      <div class="ce-actions">
+        <button class="ce-btn ce-btn-ghost" id="ce-btn-descargar" data-label="Descargar" onclick="ceAccion('descargar')">
+          <svg width="16" height="16" viewBox="0 0 24 24" fill="none"><path d="M12 4v11m0 0l-4-4m4 4l4-4M5 19h14" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round"/></svg>
+          <span class="ce-btn-lbl">Descargar</span></button>
+        <button class="ce-btn ce-btn-primary" id="ce-btn-compartir" data-label="Compartir" onclick="ceAccion('compartir')">
+          <svg width="16" height="16" viewBox="0 0 24 24" fill="none"><path d="M12 16V4m0 0l-4 4m4-4l4 4" stroke="#0B0C0E" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"/><path d="M5 14v4a2 2 0 002 2h10a2 2 0 002-2v-4" stroke="#0B0C0E" stroke-width="2.2" stroke-linecap="round"/></svg>
+          <span class="ce-btn-lbl">Compartir</span></button>
       </div>
-      <div class="ce-libre-form" id="ce-libre-form">
-        <div class="ce-libre-row">
-          <div style="flex:1"><div class="ce-libre-lbl">Duración</div>
-            <input type="text" id="ce-libre-duracion" class="ce-nombre" maxlength="16" placeholder="ej. 40 min" oninput="ceSetLibre('duracion', this.value)"/></div>
-          <div style="flex:1"><div class="ce-libre-lbl" id="ce-libre-dist-lbl">Distancia</div>
-            <input type="text" id="ce-libre-distancia" class="ce-nombre" maxlength="20" placeholder="ej. 2000 m" oninput="ceSetLibre('distancia', this.value)"/></div>
-        </div>
-        <div><div class="ce-libre-lbl">Nota (opcional)</div>
-          <input type="text" id="ce-libre-nota" class="ce-nombre" maxlength="60" placeholder="ej. Tren inferior · 5 ejercicios" oninput="ceSetLibre('nota', this.value)"/></div>
-      </div>
+      <div class="ce-hint" id="ce-hint-txt">1080×1920 · listo para tu historia</div>
     </div>
-    <button class="ce-btn ce-btn-primary" style="margin:14px 24px 0" onclick="ceCerrarEstilo()">Listo</button>
   </div>
 
   <input type="file" id="ce-file" accept="image/*" style="display:none" onchange="ceSetFoto(this.files[0])"/>
