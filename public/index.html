@@ -2052,6 +2052,30 @@ window.navAtras = ()=>{
   else if(destino==='historial') loadHistorial();
 };
 
+/**
+ * Fecha local en formato YYYY-MM-DD.
+ *
+ * NO usar toISOString().slice(0,10): eso convierte a UTC, y en Bogotá (UTC-5)
+ * a partir de las 7 pm ya devuelve el día siguiente. El atleta veía el entreno
+ * de mañana cuando aún era hoy.
+ *
+ * Vivía declarada DENTRO del `if(tb){...}` de updateChrome() -- un accidente
+ * de edición, no una decisión: quedó como función de bloque en un módulo
+ * (strict mode), así que las decenas de llamadas sueltas `isoLocal(...)` en
+ * el resto del archivo dependían de que los motores JS hicieran "leak" de esa
+ * declaración al scope de la función contenedora (comportamiento del Annex B
+ * del spec, que V8/Chrome aplica pero no todos los motores garantizan igual
+ * -- JavaScriptCore/Safari en particular). Aquí arriba, a nivel de módulo, es
+ * donde tenía que estar desde el principio.
+ */
+function isoLocal(d){
+  const x = d || new Date();
+  return x.getFullYear() + '-'
+    + String(x.getMonth()+1).padStart(2,'0') + '-'
+    + String(x.getDate()).padStart(2,'0');
+}
+window.isoLocal = isoLocal;
+
 // --- Header + progreso + ancho adaptable ---
 const PHASE = { login:-1, strava:0, state:1, config:2, plan:2, connections:2, compare:2 };
 function updateChrome(step){
@@ -2078,23 +2102,7 @@ function updateChrome(step){
   // Barra de navegacion inferior: visible al estar logueado en las vistas principales.
   const tb=document.getElementById('tabbar');
   if(tb){
-    
-/**
- * Fecha local en formato YYYY-MM-DD.
- *
- * NO usar toISOString().slice(0,10): eso convierte a UTC, y en Bogotá (UTC-5)
- * a partir de las 7 pm ya devuelve el día siguiente. El atleta veía el entreno
- * de mañana cuando aún era hoy.
- */
-function isoLocal(d){
-  const x = d || new Date();
-  return x.getFullYear() + '-'
-    + String(x.getMonth()+1).padStart(2,'0') + '-'
-    + String(x.getDate()).padStart(2,'0');
-}
-window.isoLocal = isoLocal;
-
-const NAV={state:'state',plan:'plan',config:'settings',compare:'compare',fitness:'fitness',connections:'settings',settings:'settings',historial:'compare'};
+    const NAV={state:'state',plan:'plan',config:'settings',compare:'compare',fitness:'fitness',connections:'settings',settings:'settings',historial:'compare'};
     const active=NAV[step];
     if(logged && active){ tb.style.display='flex'; tb.querySelectorAll('.tab').forEach(el=>el.classList.toggle('on', el.dataset.tab===active)); document.body.classList.add('has-tabbar'); }
     else { tb.style.display='none'; document.body.classList.remove('has-tabbar'); }
