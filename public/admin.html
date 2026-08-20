@@ -200,6 +200,21 @@ button{font-family:inherit}
 .sh-acc{display:flex;gap:8px;margin-top:12px}
 .sh-acc .btn{flex:1}
 
+/* ---------- Configurar plan (admin) ---------- */
+.cfg-card{max-width:420px;max-height:88vh;overflow-y:auto}
+.cfg-sub{font-size:12px;color:var(--faint);margin:-8px 0 14px;word-break:break-all}
+.cfg-field{margin-bottom:16px}
+.cfg-lbl{font-size:11.5px;font-weight:700;color:var(--muted);margin-bottom:7px}
+.cfg-opt{font-weight:400;color:var(--faint)}
+.cfg-chips{display:flex;gap:6px;flex-wrap:wrap}
+.cfg-chips .chip{cursor:pointer;background:var(--surface2);border:1px solid var(--line);
+  color:var(--text);font-weight:700}
+.cfg-chips .chip.sel{background:var(--accent);color:var(--on-accent);border-color:var(--accent)}
+.cfg-err{font-size:12px;color:var(--danger);margin-top:2px}
+
+/* ---------- Acciones sobre el atleta, en la cabecera de revisión ---------- */
+.rev-acc{display:flex;gap:6px;flex-shrink:0}
+
 /* ---------- Lista de espera ---------- */
 .wl{display:flex;flex-direction:column;gap:8px}
 .wl-row{display:flex;align-items:center;gap:14px;background:var(--surface);
@@ -734,6 +749,78 @@ html[data-tema="claro"] .ent-r.cruz .ent-t{color:var(--info)}
   </div>
 </div>
 
+<!-- Configurar el plan de un atleta desde admin: mismos campos que su propio
+     #step-config, para destrabar a alguien (p. ej. pasa de coach externo al
+     motor) sin esperar a que entre a la app. -->
+<div class="sh" id="cfg-sh" onclick="if(event.target===this)cerrarConfigAtleta()">
+  <div class="sh-card cfg-card">
+    <div class="sh-top">
+      <div class="sh-t">Configurar plan</div>
+      <button class="dr-x" onclick="cerrarConfigAtleta()" aria-label="Cerrar">✕</button>
+    </div>
+    <div class="cfg-sub" id="cfg-atleta-nom"></div>
+
+    <div class="cfg-field">
+      <div class="cfg-lbl">Objetivo</div>
+      <div class="cfg-chips" id="cfg-tipo-chips">
+        <button class="chip" data-tipo="carrera" onclick="cfgSelTipo('carrera')">Carrera</button>
+        <button class="chip" data-tipo="forma" onclick="cfgSelTipo('forma')">Forma</button>
+      </div>
+    </div>
+
+    <div id="cfg-carrera" style="display:none">
+      <div class="cfg-field">
+        <div class="cfg-lbl">Distancia</div>
+        <div class="cfg-chips" id="cfg-dist-chips">
+          <button class="chip" data-preset="5k" onclick="cfgSelDist('5k')">5K</button>
+          <button class="chip" data-preset="10k" onclick="cfgSelDist('10k')">10K</button>
+          <button class="chip" data-preset="21k" onclick="cfgSelDist('21k')">21K</button>
+          <button class="chip" data-preset="42k" onclick="cfgSelDist('42k')">42K</button>
+          <button class="chip" data-preset="custom" onclick="cfgSelDist('custom')">Otra</button>
+        </div>
+        <input class="inp" type="number" id="cfg-custom-km" min="1" max="100" step="0.1"
+          placeholder="Distancia en km" style="display:none;margin-top:8px;width:100%"/>
+      </div>
+      <div class="cfg-field">
+        <div class="cfg-lbl">Fecha de la carrera</div>
+        <input class="inp" type="date" id="cfg-race-date" style="width:100%"/>
+      </div>
+      <div class="cfg-field">
+        <div class="cfg-lbl">Tiempo meta <span class="cfg-opt">(opcional, ej. 1:45:00)</span></div>
+        <input class="inp" type="text" id="cfg-race-target" placeholder="h:mm:ss" style="width:100%"/>
+      </div>
+    </div>
+
+    <div id="cfg-forma" style="display:none">
+      <div class="cfg-field">
+        <div class="cfg-lbl">Qué construir</div>
+        <div class="cfg-chips" id="cfg-meta-chips">
+          <button class="chip" data-meta="base_aerobica" onclick="cfgSelMeta('base_aerobica')">Base aeróbica</button>
+          <button class="chip" data-meta="umbral_velocidad" onclick="cfgSelMeta('umbral_velocidad')">Umbral/velocidad</button>
+          <button class="chip" data-meta="retorno_paron" onclick="cfgSelMeta('retorno_paron')">Retomar</button>
+          <button class="chip" data-meta="subir_volumen" onclick="cfgSelMeta('subir_volumen')">Subir volumen</button>
+        </div>
+      </div>
+    </div>
+
+    <div class="cfg-field">
+      <div class="cfg-lbl">Días de entreno</div>
+      <div class="cfg-chips" id="cfg-days-chips"></div>
+    </div>
+    <div class="cfg-field">
+      <div class="cfg-lbl">Día de carrera larga</div>
+      <div class="cfg-chips" id="cfg-long-chips"></div>
+    </div>
+    <div class="cfg-field">
+      <div class="cfg-lbl">Minutos por sesión</div>
+      <input class="inp" type="number" id="cfg-min-session" min="20" max="180" value="60" style="width:100%"/>
+    </div>
+
+    <div class="cfg-err" id="cfg-err" style="display:none"></div>
+    <button class="btn btn-primary" id="cfg-btn-guardar" style="width:100%;margin-top:10px" onclick="guardarConfigAtleta()">Guardar y generar plan</button>
+  </div>
+</div>
+
 <canvas id="lienzo" width="1080" height="1350" style="display:none"></canvas>
 <div class="toast" id="toast"></div>
 
@@ -1161,6 +1248,146 @@ window.abrirWhatsApp = function(){
   // WhatsApp Web no acepta imagenes por URL: se manda el texto y la imagen se
   // adjunta a mano desde la descarga.
   window.open('https://wa.me/?text=' + encodeURIComponent(MENSAJE()), '_blank');
+};
+
+/* ---------- Acciones sobre el atleta: configurar, vaciar plan, eliminar ----------
+ * Viven aquí y no en un archivo aparte porque dependen todas de `revUid` — el
+ * atleta que está abierto en el panel de Revisión — igual que el resto de
+ * acciones de esta pantalla. */
+
+const DOW = [['MO','L'],['TU','M'],['WE','X'],['TH','J'],['FR','V'],['SA','S'],['SU','D']];
+let cfgTipo = null, cfgPreset = null, cfgMeta = null, cfgDiasSel = new Set(), cfgLongDay = null;
+
+window.abrirConfigAtleta = function(){
+  if(!revUid) return;
+  cfgTipo = null; cfgPreset = null; cfgMeta = null; cfgDiasSel = new Set(); cfgLongDay = null;
+  document.querySelectorAll('#cfg-tipo-chips .chip, #cfg-dist-chips .chip, #cfg-meta-chips .chip')
+    .forEach(c => c.classList.remove('sel'));
+  document.getElementById('cfg-carrera').style.display = 'none';
+  document.getElementById('cfg-forma').style.display = 'none';
+  document.getElementById('cfg-custom-km').style.display = 'none';
+  document.getElementById('cfg-custom-km').value = '';
+  document.getElementById('cfg-race-date').value = '';
+  document.getElementById('cfg-race-target').value = '';
+  document.getElementById('cfg-min-session').value = '60';
+  document.getElementById('cfg-err').style.display = 'none';
+
+  const prev = (datos && datos.atletas || []).find(x => x.uid === revUid) || {};
+  document.getElementById('cfg-atleta-nom').textContent = prev.nombre || prev.email || revUid;
+
+  const dc = document.getElementById('cfg-days-chips');
+  dc.innerHTML = '';
+  DOW.forEach(([code, label]) => {
+    const b = document.createElement('button');
+    b.className = 'chip'; b.textContent = label; b.dataset.code = code;
+    b.onclick = () => cfgToggleDia(code, b);
+    dc.appendChild(b);
+  });
+  cfgRenderLongChips();
+
+  document.getElementById('cfg-sh').classList.add('open');
+};
+window.cerrarConfigAtleta = function(){ document.getElementById('cfg-sh').classList.remove('open'); };
+
+window.cfgSelTipo = function(tipo){
+  cfgTipo = tipo;
+  document.querySelectorAll('#cfg-tipo-chips .chip').forEach(c => c.classList.toggle('sel', c.dataset.tipo === tipo));
+  document.getElementById('cfg-carrera').style.display = tipo === 'carrera' ? '' : 'none';
+  document.getElementById('cfg-forma').style.display = tipo === 'forma' ? '' : 'none';
+};
+window.cfgSelDist = function(preset){
+  cfgPreset = preset;
+  document.querySelectorAll('#cfg-dist-chips .chip').forEach(c => c.classList.toggle('sel', c.dataset.preset === preset));
+  document.getElementById('cfg-custom-km').style.display = preset === 'custom' ? '' : 'none';
+};
+window.cfgSelMeta = function(meta){
+  cfgMeta = meta;
+  document.querySelectorAll('#cfg-meta-chips .chip').forEach(c => c.classList.toggle('sel', c.dataset.meta === meta));
+};
+function cfgToggleDia(code, btn){
+  if(cfgDiasSel.has(code)){ cfgDiasSel.delete(code); btn.classList.remove('sel'); if(cfgLongDay === code) cfgLongDay = null; }
+  else { cfgDiasSel.add(code); btn.classList.add('sel'); }
+  cfgRenderLongChips();
+}
+function cfgRenderLongChips(){
+  const lc = document.getElementById('cfg-long-chips');
+  lc.innerHTML = '';
+  const dias = DOW.filter(([c]) => cfgDiasSel.has(c));
+  if(!dias.length){ lc.innerHTML = '<span style="font-size:12px;color:var(--faint)">Primero elige los días de entreno.</span>'; return; }
+  dias.forEach(([code, label]) => {
+    const b = document.createElement('button');
+    b.className = 'chip' + (cfgLongDay === code ? ' sel' : ''); b.textContent = label;
+    b.onclick = () => { cfgLongDay = code; cfgRenderLongChips(); };
+    lc.appendChild(b);
+  });
+}
+function cfgParseTiempo(str){
+  const p = String(str || '').split(':').map(Number);
+  if(p.some(isNaN) || p.length < 2) return null;
+  if(p.length === 3) return p[0]*3600 + p[1]*60 + p[2];
+  return p[0]*60 + p[1];
+}
+
+window.guardarConfigAtleta = async function(){
+  const err = document.getElementById('cfg-err');
+  err.style.display = 'none';
+
+  let objetivo;
+  if(cfgTipo === 'carrera'){
+    const fecha = document.getElementById('cfg-race-date').value;
+    if(!cfgPreset){ err.textContent = 'Elige la distancia de la carrera.'; err.style.display=''; return; }
+    let distanciaKm = null;
+    if(cfgPreset === 'custom'){
+      distanciaKm = parseFloat(document.getElementById('cfg-custom-km').value);
+      if(isNaN(distanciaKm) || distanciaKm <= 0){ err.textContent = 'Pon la distancia en km.'; err.style.display=''; return; }
+    }
+    if(!fecha){ err.textContent = 'La carrera necesita una fecha.'; err.style.display=''; return; }
+    const t = document.getElementById('cfg-race-target').value.trim();
+    objetivo = { tipo: 'carrera', distanciaPreset: cfgPreset, distanciaKm, fechaCarrera: fecha, tiempoMetaSeg: t ? cfgParseTiempo(t) : null };
+  } else if(cfgTipo === 'forma'){
+    if(!cfgMeta){ err.textContent = 'Elige qué quiere construir.'; err.style.display=''; return; }
+    objetivo = { tipo: 'forma', metaForma: cfgMeta, horizonteSemanas: 12 };
+  } else {
+    err.textContent = 'Elige un objetivo.'; err.style.display=''; return;
+  }
+  if(cfgDiasSel.size < 2){ err.textContent = 'Elige al menos 2 días de entreno.'; err.style.display=''; return; }
+  if(!cfgLongDay || !cfgDiasSel.has(cfgLongDay)){ err.textContent = 'Marca el día de carrera larga.'; err.style.display=''; return; }
+  const min = parseFloat(document.getElementById('cfg-min-session').value);
+  if(isNaN(min) || min < 20 || min > 180){ err.textContent = 'Los minutos por sesión van de 20 a 180.'; err.style.display=''; return; }
+
+  const disponibilidad = { diasEntreno: Array.from(cfgDiasSel), diaLargo: cfgLongDay, minPorSesion: min };
+  const btn = document.getElementById('cfg-btn-guardar');
+  try{
+    const r = await conCarga(btn, 'Guardando…', () => call('adminConfigurarPlan', { uid: revUid, objetivo, disponibilidad }));
+    toast(r.data.planGenerado ? 'Plan configurado y generado.' : 'Objetivo guardado. El plan se generará en cuanto pueda calcularse.');
+    cerrarConfigAtleta();
+    cargarRevision();
+  }catch(e){ err.textContent = e.message || 'No se pudo guardar.'; err.style.display=''; }
+};
+
+window.vaciarPlanAtleta = async function(){
+  if(!revUid) return;
+  if(!confirm('Esto borra la configuración y las sesiones futuras no ejecutadas de este atleta, y limpia su reloj si tiene Intervals.icu conectado. Su historial ejecutado NO se toca. ¿Seguro?')) return;
+  try{
+    const r = await call('adminEliminarPlan', { uid: revUid });
+    toast(`Plan vaciado: ${r.data.borradas} sesión(es) borrada(s), ${r.data.relojLimpiado} evento(s) limpiados del reloj.`);
+    cargarRevision();
+  }catch(e){ toast('No se pudo vaciar el plan.', true); }
+};
+
+window.eliminarAtletaCompleto = async function(){
+  if(!revUid) return;
+  const prev = (datos && datos.atletas || []).find(x => x.uid === revUid) || {};
+  const emailReal = prev.email || '';
+  const escrito = prompt('Esto BORRA la cuenta completa: Strava, historial, plan, todo. Es irreversible.\n\nEscribe el correo del atleta para confirmar (' + emailReal + '):');
+  if(escrito === null) return;
+  if(escrito.trim().toLowerCase() !== emailReal.toLowerCase()){ toast('El correo no coincide. Nada se borró.', true); return; }
+  try{
+    await call('adminEliminarAtleta', { uid: revUid, emailConfirm: escrito.trim().toLowerCase() });
+    toast('Atleta eliminado.');
+    cerrarRev();
+    await cargar(true);
+  }catch(e){ toast('No se pudo eliminar: ' + (e.message || 'error'), true); }
 };
 
 /* ---------- Lista de espera ---------- */
@@ -2778,6 +3005,11 @@ function cabeceraRev(d){
             + ' onclick="revPeriodo(' + p[0] + ')">' + p[1] + '</button>';
         }).join('')
     + '</div>'
+    + (d ? '<div class="rev-acc">'
+      + '<button class="btn btn-sm" onclick="abrirConfigAtleta()">Configurar plan</button>'
+      + '<button class="btn btn-sm btn-danger" onclick="vaciarPlanAtleta()">Vaciar plan</button>'
+      + '<button class="btn btn-sm btn-danger" onclick="eliminarAtletaCompleto()">Eliminar atleta</button>'
+      + '</div>' : '')
     + '<button class="dr-x" onclick="cerrarRev()" aria-label="Cerrar revisión">✕</button>'
     + '</div>';
 }

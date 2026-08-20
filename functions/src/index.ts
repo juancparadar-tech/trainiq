@@ -34,6 +34,7 @@ export { brechasAtleta } from "./perfilEvento";
 export { decisionSombra, leerSombra, juzgarSombra, proyectarPlan, activarV3, desactivarV3, regenerarMiPlan, regenerarTodos, miEnfoqueActual } from "./motorV3";
 export { avisarSolicitud, avisarCanje } from "./avisosAdmin";
 export { adminAtletaDetalle } from "./adminAtleta";
+export { adminEliminarAtleta, adminEliminarPlan, adminConfigurarPlan } from "./adminAcciones";
 export { estadoConexiones } from "./connections";
 export { historicoUmbral } from "./historico";
 import { guardarSnapshotUmbral } from "./historico";
@@ -1049,17 +1050,12 @@ export const conectarIntervals = onCall({ secrets }, async (req) => {
   return { ok: true, athleteId };
 });
 
-/** Guarda el objetivo + disponibilidad del atleta con validacion en el backend.
- *  El front YA NO escribe directo a Firestore: llama a esta funcion, que valida
- *  con validarObjetivo (la misma que usa el motor) para que nunca entre basura. */
-export const guardarObjetivo = onCall({ secrets }, async (req) => {
-  const uid = req.auth?.uid;
-  if (!uid) throw new HttpsError("unauthenticated", "Requiere sesión");
-  await assertBeta(uid);
-
-  const objetivoIn = req.data?.objetivo;
-  const dispIn = req.data?.disponibilidad;
-
+/**
+ * Núcleo de "guardar objetivo + disponibilidad", con la misma validación que
+ * usa el motor (`validarObjetivo`) para que nunca entre basura — sea el
+ * atleta guardando lo suyo o el coach configurándolo desde admin.
+ */
+export async function guardarObjetivoDe(uid: string, objetivoIn: any, dispIn: any) {
   // 1) Validar el objetivo con la misma logica del motor.
   const errObj = validarObjetivo(objetivoIn);
   if (errObj) throw new HttpsError("invalid-argument", errObj);
@@ -1071,7 +1067,7 @@ export const guardarObjetivo = onCall({ secrets }, async (req) => {
   }
   const diaLargo = dispIn?.diaLargo;
   if (!diaLargo || !dias.includes(diaLargo)) {
-    throw new HttpsError("invalid-argument", "Tu día de carrera larga debe estar entre los días que entrenas.");
+    throw new HttpsError("invalid-argument", "El día de carrera larga debe estar entre los días de entreno.");
   }
   const min = Number(dispIn?.minPorSesion);
   if (!Number.isFinite(min) || min < 20 || min > 180) {
@@ -1114,8 +1110,18 @@ export const guardarObjetivo = onCall({ secrets }, async (req) => {
     actualizadoEn: ahora,
     ...(prev.exists ? {} : { creadoEn: ahora }),
   }, { merge: true });
+}
+
+/** Guarda el objetivo + disponibilidad del atleta con validacion en el backend.
+ *  El front YA NO escribe directo a Firestore: llama a esta funcion, que valida
+ *  con validarObjetivo (la misma que usa el motor) para que nunca entre basura. */
+export const guardarObjetivo = onCall({ secrets }, async (req) => {
+  const uid = req.auth?.uid;
+  if (!uid) throw new HttpsError("unauthenticated", "Requiere sesión");
+  await assertBeta(uid);
+  await guardarObjetivoDe(uid, req.data?.objetivo, req.data?.disponibilidad);
   return { ok: true };
-  });
+});
 
 /**
  * Núcleo compartido de "enviar el plan a Intervals.icu → Garmin".
@@ -1128,6 +1134,24 @@ export const guardarObjetivo = onCall({ secrets }, async (req) => {
  * y reenvía. Lanza si el atleta no tiene Intervals.icu conectado o no hay
  * sesiones en el rango — el llamador decide si eso es fatal o se salta.
  */
+/**
+ * Borra los entrenos de Threshold (y del legacy TrainIQ) que ya están en el
+ * calendario de Intervals.icu del atleta, en el rango dado. No toca nada en
+ * Firestore ni requiere que haya sesiones nuevas para enviar — a diferencia
+ * de `enviarPlanAIntervalsDe`, sirve para el caso "vaciar el reloj" sin
+ * reemplazar por nada (p. ej. al eliminar el plan de un atleta desde admin).
+ * Silenciosa si no tiene Intervals.icu conectado: no hay nada que limpiar.
+ */
+export async function limpiarEventosRelojDe(uid: string, oldest: string, newest: string): Promise<number> {
+  const cSnap = await db.doc(`users/${uid}/connections/intervals`).get();
+  if (!cSnap.exists) return 0;
+  const { apiKey, athleteId } = JSON.parse(decrypt(cSnap.data()!.enc as string));
+  try {
+    return await deleteThresholdEvents(
+      apiKey, athleteId, [prefijoThreshold(uid), prefijoLegacyTrainIQ(uid)], oldest, newest);
+  } catch (e) { return 0; }
+}
+
 async function enviarPlanAIntervalsDe(uid: string, soloFecha: string | null) {
   const cSnap = await db.doc(`users/${uid}/connections/intervals`).get();
   if (!cSnap.exists) throw new HttpsError("failed-precondition", "Conecta Intervals.icu primero");
@@ -1142,14 +1166,8 @@ async function enviarPlanAIntervalsDe(uid: string, soloFecha: string | null) {
   // hay sesiones nuevas. Antes iba después de esa comprobación: si un atleta
   // se quedaba sin sesiones (plan borrado, cambio a coach externo...), la
   // función tiraba error antes de limpiar, y los entrenos viejos se quedaban
-  // huérfanos en el reloj para siempre. Se incluye el prefijo legacy de
-  // TrainIQ para limpiar también los eventos que quedaron con el external_id
-  // de antes del renombre.
-  let borrados = 0;
-  try {
-    borrados = await deleteThresholdEvents(
-      apiKey, athleteId, [prefijoThreshold(uid), prefijoLegacyTrainIQ(uid)], hoyStr, newest);
-  } catch (e) { /* seguir */ }
+  // huérfanos en el reloj para siempre.
+  const borrados = await limpiarEventosRelojDe(uid, hoyStr, newest);
 
   // ===== FASE T: enviar desde las SESIONES, no del blob =====
   const snap = await db.collection(`users/${uid}/sessions`)
@@ -1913,19 +1931,16 @@ export const moverSesionCallable = onCall({ secrets }, async (req) => {
 });
 
 /**
- * Elimina la cuenta del atleta por completo: revoca el acceso a Strava
- * (best-effort), borra TODO su árbol en Firestore (users/{uid} y todas sus
+ * Núcleo de "borrar la cuenta por completo": revoca el acceso a Strava
+ * (best-effort), borra TODO el árbol en Firestore (users/{uid} y todas sus
  * subcolecciones: connections, plan, planConfig, sessions, streams,
  * actividades, crossTraining, state) y borra el usuario de Firebase Auth.
  *
- * Es irreversible. La confirmación ("estás seguro") vive en el frontend;
- * aquí no se pide confirmación adicional porque quien llama YA está
- * autenticado como ese uid — no se puede borrar la cuenta de otra persona.
+ * Compartido entre `eliminarCuenta` (el atleta se borra a sí mismo) y
+ * `adminEliminarAtleta` (el coach borra a otro) — mismo camino, para que un
+ * borrado admin nunca deje algo huérfano que el borrado propio sí limpiaba.
  */
-export const eliminarCuenta = onCall({ secrets }, async (req) => {
-  const uid = req.auth?.uid;
-  if (!uid) throw new HttpsError("unauthenticated", "Requiere sesión");
-
+export async function eliminarCuentaDe(uid: string) {
   // Revocar el acceso en Strava es best-effort: si falla (token vencido,
   // Strava caído), no debe bloquear el borrado de los datos del atleta.
   try {
@@ -1950,6 +1965,17 @@ export const eliminarCuenta = onCall({ secrets }, async (req) => {
   // nada, porque el borrado de Firestore ya es idempotente (recursiveDelete
   // sobre un doc que ya no existe no falla).
   await getAuth().deleteUser(uid);
+}
 
+/**
+ * Elimina la cuenta del atleta por completo. Es irreversible. La
+ * confirmación ("estás seguro") vive en el frontend; aquí no se pide
+ * confirmación adicional porque quien llama YA está autenticado como ese
+ * uid — no se puede borrar la cuenta de otra persona por esta vía.
+ */
+export const eliminarCuenta = onCall({ secrets }, async (req) => {
+  const uid = req.auth?.uid;
+  if (!uid) throw new HttpsError("unauthenticated", "Requiere sesión");
+  await eliminarCuentaDe(uid);
   return { ok: true };
 });
