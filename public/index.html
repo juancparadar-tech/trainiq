@@ -7975,6 +7975,13 @@ onAuthStateChanged(auth, async (user) => {
   document.getElementById('u-avatar').title = nm + (ml?` · ${ml}`:'');
   await loadExistingConfig();
 
+  // Oyente de push con la app abierta: antes solo se registraba al visitar
+  // Conexiones, así que un push llegando mientras el atleta estaba en "Tu
+  // estado hoy" o "Tu plan" (las pantallas por defecto) se perdía en
+  // silencio -- sin toast, sin nada. Se registra aquí, una vez por sesión,
+  // apenas se confirma el login, sin importar a qué pantalla se vaya después.
+  if('Notification' in window && Notification.permission === 'granted') registrarForegroundMsg();
+
   // FIX: no asumir el estado de Strava por la URL. Preguntar al backend si ya
   // esta conectado. Asi la conexion persiste entre sesiones (mientras haya login).
   if(backFromStrava){ show('state'); loadState(); return; }
