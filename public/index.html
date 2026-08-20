@@ -21,7 +21,7 @@
 <link rel="apple-touch-icon" href="/icons/apple-touch-icon.png?v=3"/>
 <link rel="apple-touch-icon" sizes="152x152" href="/icons/apple-touch-icon-152.png?v=3"/>
 <link rel="apple-touch-icon" sizes="167x167" href="/icons/apple-touch-icon-167.png?v=3"/>
-<link rel="manifest" href="/site.webmanifest?v=3"/>
+<link rel="manifest" href="/site.webmanifest?v=4"/>
 <link rel="alternate icon" href="/favicon.ico?v=3" type="image/x-icon"/>
 <meta name="theme-color" content="#0B0C0E"/>
 <!-- iOS: sin esto, "Añadir a inicio" abre con la barra de Safari y no como app -->
@@ -29,6 +29,27 @@
 <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent"/>
 <meta name="apple-mobile-web-app-title" content="Threshold"/>
 <meta name="mobile-web-app-capable" content="yes"/>
+<!-- Splash screens de iOS: sin esto, abrir desde el ícono muestra un flash
+     blanco antes de pintar el HTML (oscuro) -- iOS no genera esto solo a
+     partir del ícono como sí hace Android, hay que dar un PNG exacto por
+     tamaño de pantalla. Cobertura pragmática: dispositivos sin match exacto
+     simplemente no obtienen splash, mismo comportamiento que sin esto. -->
+<link rel="apple-touch-startup-image" href="/icons/splash/splash-se.png?v=1"
+  media="(device-width: 375px) and (device-height: 667px) and (-webkit-device-pixel-ratio: 2) and (orientation: portrait)"/>
+<link rel="apple-touch-startup-image" href="/icons/splash/splash-x-11pro.png?v=1"
+  media="(device-width: 375px) and (device-height: 812px) and (-webkit-device-pixel-ratio: 3) and (orientation: portrait)"/>
+<link rel="apple-touch-startup-image" href="/icons/splash/splash-11.png?v=1"
+  media="(device-width: 414px) and (device-height: 896px) and (-webkit-device-pixel-ratio: 2) and (orientation: portrait)"/>
+<link rel="apple-touch-startup-image" href="/icons/splash/splash-11pro-max.png?v=1"
+  media="(device-width: 414px) and (device-height: 896px) and (-webkit-device-pixel-ratio: 3) and (orientation: portrait)"/>
+<link rel="apple-touch-startup-image" href="/icons/splash/splash-12-13.png?v=1"
+  media="(device-width: 390px) and (device-height: 844px) and (-webkit-device-pixel-ratio: 3) and (orientation: portrait)"/>
+<link rel="apple-touch-startup-image" href="/icons/splash/splash-12-13-max.png?v=1"
+  media="(device-width: 428px) and (device-height: 926px) and (-webkit-device-pixel-ratio: 3) and (orientation: portrait)"/>
+<link rel="apple-touch-startup-image" href="/icons/splash/splash-15.png?v=1"
+  media="(device-width: 393px) and (device-height: 852px) and (-webkit-device-pixel-ratio: 3) and (orientation: portrait)"/>
+<link rel="apple-touch-startup-image" href="/icons/splash/splash-15-max.png?v=1"
+  media="(device-width: 430px) and (device-height: 932px) and (-webkit-device-pixel-ratio: 3) and (orientation: portrait)"/>
 <style>
 *,*::before,*::after{box-sizing:border-box;margin:0;padding:0}
 :root{
@@ -5118,16 +5139,31 @@ function renderTendencia(){
     </div>`;
   box.style.display='block';
 }
+/**
+ * Badge del ícono (App Badging API): un punto rojo con el entreno pendiente
+ * de hoy, como cualquier app nativa con tareas por hacer. Solo tiene efecto
+ * instalada (iOS 16.4+ / Chrome/Edge en standalone); en pestaña de navegador
+ * la llamada existe pero el sistema operativo la ignora sin romper nada.
+ */
+function actualizarBadge(pendiente){
+  if(!('setAppBadge' in navigator)) return;
+  try{
+    if(pendiente) navigator.setAppBadge(1).catch(()=>{});
+    else navigator.clearAppBadge().catch(()=>{});
+  }catch(e){ /* API presente pero bloqueada por el navegador: no pasa nada */ }
+}
+
 function renderHoySesion(){
   const box=document.getElementById('hoy-sesion-card');
   if(!box) return;
   const hoyISO=isoLocal();
   const s=(window._sesiones||[]).find(x=>x.fecha===hoyISO);
-  if(!s || !s.prescripcion){ box.style.display='none'; return; }
+  if(!s || !s.prescripcion){ box.style.display='none'; actualizarBadge(false); return; }
   const d=s.prescripcion;
   const fam=d.familia||'facil';
   const titulo=limpiaTitulo(d.titulo)||FAM_LABEL[fam]||'Sesión';
   const ejecutada=s.estado==='ejecutada';
+  actualizarBadge(!ejecutada && s.estado!=='saltada' && fam !== 'descanso');
   // Ejecutada: mini-resumen con lo REAL (antes seguía mostrando la duración/km
   // planeados aunque la sesión ya estuviera hecha, con su pace real disponible).
   const e = ejecutada ? s.ejecucion : null;
@@ -7954,7 +7990,19 @@ onAuthStateChanged(auth, async (user) => {
       // llevamos a configurar; si ya está todo, directo al estado.
       let hasPlan=false;
       try{ const ps=await getDoc(doc(dbf,`users/${currentUser.uid}/plan/current`)); hasPlan=ps.exists(); }catch(e){}
-      if(hasPlan){ show('state'); loadState(); }
+      if(hasPlan){
+        // Atajos del ícono (long-press, ver "shortcuts" en site.webmanifest):
+        // /?ir=plan y /?ir=extra saltan directo a la pantalla que pidieron,
+        // en vez de aterrizar siempre en "Tu estado hoy".
+        const ir = params.get('ir');
+        if(ir === 'plan' || ir === 'extra'){
+          show('plan');
+          if(typeof loadPlan === 'function') loadPlan();
+          if(ir === 'extra') setTimeout(() => { if(typeof abrirSesionExtra === 'function') abrirSesionExtra(); }, 300);
+        } else {
+          show('state'); loadState();
+        }
+      }
       else { show('config'); }
     }
     else { show('strava'); }
