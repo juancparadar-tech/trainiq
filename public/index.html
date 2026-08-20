@@ -1120,6 +1120,11 @@ body:has(.sheet-overlay.open) .tabbar{display:none !important}
 .ce-zoomrow.on{display:flex}
 .ce-zoomrow svg{flex:0 0 auto;color:rgba(255,255,255,.55)}
 .ce-zoomrow input[type=range]{flex:1;accent-color:#B8FF2E;height:20px}
+.ce-filrow{display:none;gap:8px;padding:0 2px 2px;overflow-x:auto;scrollbar-width:none}
+.ce-filrow.on{display:flex}
+.ce-filrow::-webkit-scrollbar{display:none}
+.ce-filchip{flex:0 0 auto;border:1px solid rgba(255,255,255,.16);background:rgba(255,255,255,.06);color:rgba(255,255,255,.7);font-family:inherit;font-size:12.5px;font-weight:700;padding:8px 14px;border-radius:99px;cursor:pointer;transition:background .16s ease-out,color .16s ease-out,border-color .16s ease-out}
+.ce-filchip.on{background:#B8FF2E;color:#0B0C0E;border-color:#B8FF2E}
 .ce-draghint{position:absolute;left:50%;bottom:18px;transform:translateX(-50%);background:rgba(11,12,14,.72);color:#fff;font-size:12px;font-weight:600;padding:7px 14px;border-radius:99px;pointer-events:none;transition:opacity .3s ease-out;display:flex;align-items:center;gap:6px;opacity:0;white-space:nowrap}
 .ce-draghint.on{opacity:1}
 .ce-photo-empty{background:radial-gradient(1100px 900px at 78% 12%,rgba(184,255,46,.20),transparent 60%),radial-gradient(900px 800px at 12% 70%,rgba(184,255,46,.09),transparent 62%),linear-gradient(165deg,#1c2018 0%,#12140f 46%,#0B0C0E 100%)}
@@ -3904,7 +3909,7 @@ const CE_LIBRES = ['fuerza','natacion','ciclismo','cardio'];
 const CE_LIBRE_LBL = { fuerza:'Fuerza', natacion:'Natación', ciclismo:'Ciclismo', cardio:'Cardio' };
 const CE_LIBRE_DIST = { fuerza:'Series', natacion:'Distancia', ciclismo:'Distancia', cardio:'Distancia' };
 const CE_ACCENT = '#B8FF2E';
-let ceEstado = { plantilla:'a', foto:null, datos:null, ajuste:{ x:50, y:50, zoom:1 }, libreForm:{ duracion:'', distancia:'', nota:'' }, libreManual:true, contexto:'carrera' };
+let ceEstado = { plantilla:'a', foto:null, fotoOriginal:null, filtro:'ninguno', datos:null, ajuste:{ x:50, y:50, zoom:1 }, libreForm:{ duracion:'', distancia:'', nota:'' }, libreManual:true, contexto:'carrera' };
 // El arco volt estaba dibujado a mano como un trozo de arco que EMPIEZA en
 // y=45 mientras la pista empieza en y=48: los dos trazos no se solapaban y en
 // la tarjeta de compartir el logo salía partido. Ahora es el mismo arco
@@ -4157,6 +4162,8 @@ function ceRender(){
   wrap.classList.toggle('ce-draggable', conFoto);
   const zr = document.getElementById('ce-zoomrow');
   if(zr) zr.classList.toggle('on', conFoto);
+  const fr = document.getElementById('ce-filrow');
+  if(fr) fr.classList.toggle('on', conFoto);
   ceAplicarAjuste();
 }
 /** Aplica x/y/zoom de ceEstado.ajuste a la <img> real dentro de la tarjeta. */
@@ -4231,7 +4238,8 @@ window.abrirCompartir = function(datos){
   if(datos.pace) datos.pace = String(datos.pace).replace(/\s*\/\s*km\s*$/i,'').trim();
   const norm = function(s){ return String(s||'').trim().toLowerCase(); };
   if(norm(datos.titulo) === norm(datos.tipo)) datos.titulo = '';
-  ceEstado.datos = datos; ceEstado.foto = null; ceEstado.plantilla = ceSugerida(datos);
+  ceEstado.datos = datos; ceEstado.foto = null; ceEstado.fotoOriginal = null; ceEstado.filtro = 'ninguno';
+  ceEstado.plantilla = ceSugerida(datos);
   ceEstado.ajuste = { x:50, y:50, zoom:1 };
   ceEstado.libreForm = { duracion:'', distancia:'', nota:'' };
   ceEstado.libreManual = true;
@@ -4248,6 +4256,7 @@ window.abrirCompartir = function(datos){
     if(hint) hint.textContent = puedeCompartir ? '1080×1920 · guárdala en Fotos y súbela a tu historia' : '1080×1920 · listo para tu historia';
   }catch(e){}
   document.querySelectorAll('.ce-tab').forEach(function(t){ t.classList.toggle('on', t.dataset.plantilla===ceEstado.plantilla); });
+  document.querySelectorAll('.ce-filchip').forEach(function(c){ c.classList.toggle('on', c.dataset.filtro==='ninguno'); });
   var _nw = document.getElementById('ce-namewrap');
   if(_nw) _nw.style.display = (ceEstado.plantilla==='carrera') ? 'block' : 'none';
   ceToggleLibreForm();
@@ -4327,7 +4336,8 @@ window.ceSetLibre = function(campo, v){
  * que el formulario ni se muestra (ver ceToggleLibreForm).
  */
 function ceAbrirLibre(fam, fecha, form, manual){
-  ceEstado.datos = null; ceEstado.foto = null; ceEstado.plantilla = fam;
+  ceEstado.datos = null; ceEstado.foto = null; ceEstado.fotoOriginal = null; ceEstado.filtro = 'ninguno';
+  ceEstado.plantilla = fam;
   ceEstado.ajuste = { x:50, y:50, zoom:1 };
   ceEstado.libreFecha = fecha || isoLocal();
   ceEstado.libreForm = form || { duracion:'', distancia:'', nota:'' };
@@ -4341,6 +4351,7 @@ function ceAbrirLibre(fam, fecha, form, manual){
     if(btn){ btn.dataset.label = puedeCompartir ? 'Guardar imagen' : 'Descargar imagen'; btn.textContent = btn.dataset.label; }
   }catch(e){}
   document.querySelectorAll('.ce-tab').forEach(function(t){ t.classList.toggle('on', t.dataset.plantilla===fam); });
+  document.querySelectorAll('.ce-filchip').forEach(function(c){ c.classList.toggle('on', c.dataset.filtro==='ninguno'); });
   const nw = document.getElementById('ce-namewrap'); if(nw) nw.style.display = 'none';
   ceToggleLibreForm();
   ceAplicarContexto();
@@ -4373,6 +4384,80 @@ window.compartirCruzado = function(it){
     distancia, nota,
   }, false);
 };
+/**
+ * Filtro "color selectivo": pasa la foto a blanco y negro salvo la franja de
+ * matiz que pida el filtro (verde de marca para "contraste", ámbar para
+ * "ámbar"), que conserva su color y sube un poco de saturación -- el efecto
+ * de la referencia (pista de atletismo o pintura de la calle en volt, el
+ * resto en gris). Puro canvas, sin librería: un paso de RGB->HSL por pixel.
+ */
+const CE_FILTROS = {
+  contraste: { centro:100, ancho:60 },  // verde-amarillo: el volt de marca
+  ambar:     { centro:35,  ancho:34 },  // naranja-ámbar
+};
+function ceTransformarPixeles(imageData, filtro){
+  const r = CE_FILTROS[filtro];
+  if(!r) return;
+  const d = imageData.data;
+  const boost = 1.35;       // cuánto se realza la saturación de lo que se conserva a color
+  const contraste = 1.12;   // curva suave sobre la base en gris, para el look "moody"
+  for(let i=0;i<d.length;i+=4){
+    const R=d[i], G=d[i+1], B=d[i+2];
+    const max=Math.max(R,G,B), min=Math.min(R,G,B), delta=max-min;
+    const l = (max+min)/2/255;
+    let h=0, s=0;
+    if(delta>0){
+      s = delta/255 / (1-Math.abs(2*l-1) || 1);
+      if(max===R) h = ((G-B)/delta) % 6;
+      else if(max===G) h = (B-R)/delta + 2;
+      else h = (R-G)/delta + 4;
+      h *= 60; if(h<0) h += 360;
+    }
+    let dist = Math.abs(h - r.centro);
+    if(dist > 180) dist = 360 - dist;
+    // Rampa suave entre "a color" y "gris" (mitad interior del rango llena,
+    // la otra mitad de transición) -- un corte duro se ve como un sticker.
+    let peso = 1 - Math.min(1, Math.max(0, (dist - r.ancho*0.5) / (r.ancho*0.5)));
+    if(s < 0.12) peso = 0;   // gris/asfalto real no se "activa" por azar de redondeo
+    let gris = 0.299*R + 0.587*G + 0.114*B;
+    gris = Math.max(0, Math.min(255, (gris-128)*contraste+128));
+    const satR = gris + (R-gris)*boost;
+    const satG = gris + (G-gris)*boost;
+    const satB = gris + (B-gris)*boost;
+    d[i]   = Math.max(0, Math.min(255, gris + (satR-gris)*peso));
+    d[i+1] = Math.max(0, Math.min(255, gris + (satG-gris)*peso));
+    d[i+2] = Math.max(0, Math.min(255, gris + (satB-gris)*peso));
+  }
+}
+/** Recalcula ceEstado.foto a partir de fotoOriginal + el filtro elegido. */
+function ceAplicarFiltro(){
+  if(!ceEstado.fotoOriginal){ return; }
+  if(ceEstado.filtro === 'ninguno'){ ceEstado.foto = ceEstado.fotoOriginal; ceRender(); return; }
+  const img = new Image();
+  img.onload = function(){
+    try{
+      const cv = document.createElement('canvas');
+      cv.width = img.naturalWidth; cv.height = img.naturalHeight;
+      const ctx = cv.getContext('2d');
+      ctx.drawImage(img, 0, 0);
+      const datos = ctx.getImageData(0, 0, cv.width, cv.height);
+      ceTransformarPixeles(datos, ceEstado.filtro);
+      ctx.putImageData(datos, 0, 0);
+      ceEstado.foto = cv.toDataURL('image/jpeg', 0.85);
+    }catch(e){
+      ceEstado.foto = ceEstado.fotoOriginal;   // si algo falla, se ve la original
+    }
+    ceRender();
+  };
+  img.onerror = function(){ ceEstado.foto = ceEstado.fotoOriginal; ceRender(); };
+  img.src = ceEstado.fotoOriginal;
+}
+window.ceSetFiltro = function(f){
+  if(!CE_FILTROS[f] && f !== 'ninguno') return;
+  ceEstado.filtro = f;
+  document.querySelectorAll('.ce-filchip').forEach(function(c){ c.classList.toggle('on', c.dataset.filtro===f); });
+  ceAplicarFiltro();
+};
 window.ceSetFoto = function(file){
   if(!file) return;
   const r = new FileReader();
@@ -4390,18 +4475,21 @@ window.ceSetFoto = function(file){
         const cv = document.createElement('canvas');
         cv.width = w; cv.height = h;
         cv.getContext('2d').drawImage(img, 0, 0, w, h);
-        ceEstado.foto = cv.toDataURL('image/jpeg', 0.85);
+        ceEstado.fotoOriginal = cv.toDataURL('image/jpeg', 0.85);
       }catch(err){
-        ceEstado.foto = e.target.result;   // si algo falla, la original
+        ceEstado.fotoOriginal = e.target.result;   // si algo falla, la original
       }
       ceEstado.ajuste = { x:50, y:50, zoom:1 };   // foto nueva: encuadre centrado de nuevo
       const zoomIn = document.getElementById('ce-zoom');
       if(zoomIn) zoomIn.value = 1;
-      ceRender();
+      // El filtro elegido se mantiene entre fotos (si ya estabas en
+      // "Contraste" y cambias la foto, se aplica a la nueva sin que tengas
+      // que volver a tocarlo). ceAplicarFiltro ya llama a ceRender().
+      ceAplicarFiltro();
       const hint = document.getElementById('ce-draghint');
       if(hint){ hint.classList.add('on'); setTimeout(function(){ hint.classList.remove('on'); }, 2200); }
     };
-    img.onerror = function(){ ceEstado.foto = e.target.result; ceRender(); };
+    img.onerror = function(){ ceEstado.fotoOriginal = e.target.result; ceAplicarFiltro(); };
     img.src = e.target.result;
   };
   r.readAsDataURL(file);
@@ -8468,6 +8556,11 @@ async function calRecargarSilencioso(){
       <svg width="18" height="18" viewBox="0 0 24 24" fill="none"><circle cx="10" cy="10" r="6.5" stroke="currentColor" stroke-width="2"/><path d="M15 15l5 5" stroke="currentColor" stroke-width="2" stroke-linecap="round"/></svg>
       <input type="range" id="ce-zoom" min="1" max="2.5" step="0.02" value="1" oninput="ceSetZoom(this.value)" aria-label="Ampliar foto"/>
       <svg width="22" height="22" viewBox="0 0 24 24" fill="none"><circle cx="10" cy="10" r="6.5" stroke="currentColor" stroke-width="2"/><path d="M15 15l5 5" stroke="currentColor" stroke-width="2" stroke-linecap="round"/></svg>
+    </div>
+    <div class="ce-filrow" id="ce-filrow" role="tablist" aria-label="Filtro de la foto">
+      <button class="ce-filchip on" data-filtro="ninguno" onclick="ceSetFiltro('ninguno')">Original</button>
+      <button class="ce-filchip" data-filtro="contraste" onclick="ceSetFiltro('contraste')">Contraste</button>
+      <button class="ce-filchip" data-filtro="ambar" onclick="ceSetFiltro('ambar')">Ámbar</button>
     </div>
     <div class="ce-actions">
       <button class="ce-btn ce-btn-ghost" onclick="document.getElementById('ce-file').click()">Cambiar foto</button>
