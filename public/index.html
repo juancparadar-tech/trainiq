@@ -1134,11 +1134,6 @@ body:has(.sheet-overlay.open) .tabbar{display:none !important}
 .ce-filmini span{font-size:10.5px;font-weight:700;color:rgba(255,255,255,.6);transition:color .16s ease-out}
 .ce-filmini.on img{border-color:#B8FF2E;transform:scale(1.04)}
 .ce-filmini.on span{color:#B8FF2E}
-/* Controles de encuadre: solo aparecen con foto propia (la marca de agua no se mueve). */
-.ce-zoomrow{display:none;align-items:center;gap:10px;padding:2px 2px 0}
-.ce-zoomrow.on{display:flex}
-.ce-zoomrow svg{flex:0 0 auto;color:rgba(255,255,255,.55)}
-.ce-zoomrow input[type=range]{flex:1;accent-color:#B8FF2E;height:20px}
 .ce-texto-empty{display:none;align-items:center;gap:10px;color:rgba(255,255,255,.5);font-size:12.5px;line-height:1.45;padding:6px 2px}
 .ce-actions{display:flex;gap:10px}
 .ce-btn{flex:1;min-height:50px;border:none;border-radius:13px;font-family:inherit;font-size:15px;font-weight:700;cursor:pointer;transition:opacity .16s ease-out,background .16s ease-out;display:flex;align-items:center;justify-content:center;gap:8px}
@@ -1154,12 +1149,16 @@ body:has(.sheet-overlay.open) .tabbar{display:none !important}
 .ce-tmpl-item{scroll-snap-align:start;flex:0 0 auto;display:flex;flex-direction:column;align-items:center;gap:5px;border:none;background:none;cursor:pointer;padding:0}
 .ce-tmpl-item.hide{display:none}
 .ce-tmpl-thumb{width:78px;height:139px;border-radius:10px;overflow:hidden;position:relative;background:#0B0C0E;border:2px solid transparent;transition:border-color .16s ease-out,transform .16s ease-out}
-/* position:relative es lo que faltaba: sin esto, el contenido de la
-   tarjeta (position:absolute/inset:0 por todos lados) se anclaba contra
-   .ce-tmpl-thumb -- la caja real de 78x139px -- en vez de contra esta caja
-   virtual de 1080x1920 que luego se encoge entera con transform:scale.
-   Resultado: texto gigante desbordado y fotos saliéndose del marco. */
-.ce-tmpl-inner{position:relative;width:1080px;height:1920px;transform-origin:top left;transform:scale(.0722);pointer-events:none}
+/* .ce-tmpl-inner es un <span> -- inline por defecto -- y CSS IGNORA width/
+   height en elementos inline sin importar qué más lleven puestos (el
+   position:relative de antes no alcanzaba). .ce-tmpl-thumb sí se veía bien
+   porque es hijo directo de un contenedor flex (.ce-tmpl-item), que
+   "blockifica" a sus hijos automáticamente -- pero .ce-tmpl-inner cuelga de
+   .ce-tmpl-thumb, que NO es flex, así que seguía siendo inline de verdad:
+   su caja virtual de 1080x1920 nunca se aplicaba y sus hijos position:
+   absolute colapsaban contra un contenedor sin tamaño. Con display:block
+   la caja de 1080x1920 existe de verdad y el scale(.0722) la encoge entera. */
+.ce-tmpl-inner{display:block;position:relative;width:1080px;height:1920px;transform-origin:top left;transform:scale(.0722);pointer-events:none}
 .ce-tmpl-item span.ce-tmpl-lbl{font-size:10.5px;font-weight:700;color:rgba(255,255,255,.6);transition:color .16s ease-out}
 .ce-tmpl-item.on .ce-tmpl-thumb{border-color:#B8FF2E;transform:scale(1.04)}
 .ce-tmpl-item.on span.ce-tmpl-lbl{color:#B8FF2E}
@@ -4223,8 +4222,6 @@ function ceRender(){
   // su visibilidad cambia cuánto espacio le queda a la foto.
   const conFoto = !!ceEstado.foto;
   wrap.classList.toggle('ce-draggable', conFoto);
-  const zr = document.getElementById('ce-zoomrow');
-  if(zr) zr.classList.toggle('on', conFoto);
   const fc = document.getElementById('ce-filcarrusel');
   if(fc) fc.classList.toggle('on', conFoto);
   // El wrap ahora es una caja flex (llena lo que sobra entre la barra de
@@ -4246,46 +4243,88 @@ function ceAplicarAjuste(){
   img.style.objectPosition = a.x+'% '+a.y+'%';
   img.style.transform = a.zoom > 1 ? 'scale('+a.zoom+')' : '';
 }
-window.ceSetZoom = function(v){
-  ceEstado.ajuste.zoom = Math.max(1, Math.min(2.5, parseFloat(v) || 1));
-  ceAplicarAjuste();
-};
 /**
- * Arrastrar para mover el encuadre (pan). Un solo listener en el contenedor
- * —la tarjeta se re-crea entera en cada ceRender(), así que engancharlo ahí
- * adentro se perdería—. Solo actúa si hay foto propia (conFoto en ceRender).
+ * Encuadre con los dedos: un dedo arrastra (pan), dos dedos pellizcan para
+ * ampliar/reducir (pinch-zoom) -- el mismo gesto de Instagram/Fotos, en vez
+ * de una barra deslizante aparte que había que soltar la foto para tocar.
+ * Un solo listener en el contenedor -- la tarjeta se re-crea entera en cada
+ * ceRender(), así que engancharlo ahí adentro se perdería--. Solo actúa si
+ * hay foto propia (conFoto en ceRender agrega .ce-draggable).
  */
 (function(){
   const wrap = document.getElementById('ce-stagewrap');
   if(!wrap) return;
-  let arrastrando = false, x0 = 0, y0 = 0, ax0 = 50, ay0 = 50;
+  const dedos = new Map();   // pointerId -> {x,y} de cada dedo activo
+  let modo = null;           // 'pan' | 'pinch'
+  let x0 = 0, y0 = 0, ax0 = 50, ay0 = 50;       // referencia para pan
+  let dist0 = 1, zoom0 = 1;                     // referencia para pinch
+
+  function puntos(){ return Array.from(dedos.values()); }
+  function distancia(a, b){ return Math.hypot(a.x - b.x, a.y - b.y); }
+  function medio(a, b){ return { x:(a.x+b.x)/2, y:(a.y+b.y)/2 }; }
+  function iniciarPan(p){
+    modo = 'pan';
+    x0 = p.x; y0 = p.y;
+    ax0 = ceEstado.ajuste.x; ay0 = ceEstado.ajuste.y;
+  }
+
   wrap.addEventListener('pointerdown', function(ev){
     if(!wrap.classList.contains('ce-draggable')) return;
-    arrastrando = true;
-    x0 = ev.clientX; y0 = ev.clientY;
-    ax0 = ceEstado.ajuste.x; ay0 = ceEstado.ajuste.y;
-    wrap.classList.add('ce-dragging');
     wrap.setPointerCapture(ev.pointerId);
+    dedos.set(ev.pointerId, { x: ev.clientX, y: ev.clientY });
+    wrap.classList.add('ce-dragging');
     const hint = document.getElementById('ce-draghint');
     if(hint) hint.classList.remove('on');
+    if(dedos.size === 1){
+      iniciarPan(puntos()[0]);
+    } else if(dedos.size === 2){
+      modo = 'pinch';
+      const [a, b] = puntos();
+      dist0 = distancia(a, b) || 1;
+      zoom0 = ceEstado.ajuste.zoom;
+      ax0 = ceEstado.ajuste.x; ay0 = ceEstado.ajuste.y;
+      x0 = medio(a, b).x; y0 = medio(a, b).y;
+    }
   });
   wrap.addEventListener('pointermove', function(ev){
-    if(!arrastrando) return;
+    if(!dedos.has(ev.pointerId)) return;
+    dedos.set(ev.pointerId, { x: ev.clientX, y: ev.clientY });
     const sc = ceEstado.escala || 1;
-    // Delta en pantalla -> delta en % de la tarjeta (1080x1920 a escala sc).
-    // El dedo "empuja" la foto: arrastrar a la derecha revela su lado
-    // izquierdo, así que el % de encuadre se mueve en sentido contrario.
-    const dxPct = ((ev.clientX - x0) / (1080 * sc)) * 100;
-    const dyPct = ((ev.clientY - y0) / (1920 * sc)) * 100;
-    ceEstado.ajuste.x = Math.max(0, Math.min(100, ax0 - dxPct));
-    ceEstado.ajuste.y = Math.max(0, Math.min(100, ay0 - dyPct));
-    ceAplicarAjuste();
+    if(modo === 'pan' && dedos.size === 1){
+      const p = puntos()[0];
+      // Delta en pantalla -> delta en % de la tarjeta (1080x1920 a escala sc).
+      // El dedo "empuja" la foto: arrastrar a la derecha revela su lado
+      // izquierdo, así que el % de encuadre se mueve en sentido contrario.
+      const dxPct = ((p.x - x0) / (1080 * sc)) * 100;
+      const dyPct = ((p.y - y0) / (1920 * sc)) * 100;
+      ceEstado.ajuste.x = Math.max(0, Math.min(100, ax0 - dxPct));
+      ceEstado.ajuste.y = Math.max(0, Math.min(100, ay0 - dyPct));
+      ceAplicarAjuste();
+    } else if(modo === 'pinch' && dedos.size === 2){
+      const [a, b] = puntos();
+      const dist = distancia(a, b) || 1;
+      ceEstado.ajuste.zoom = Math.max(1, Math.min(2.5, zoom0 * (dist / dist0)));
+      // El punto medio entre los dos dedos también permite mover el
+      // encuadre mientras se pellizca, mismo cálculo que el pan de un dedo.
+      const m = medio(a, b);
+      const dxPct = ((m.x - x0) / (1080 * sc)) * 100;
+      const dyPct = ((m.y - y0) / (1920 * sc)) * 100;
+      ceEstado.ajuste.x = Math.max(0, Math.min(100, ax0 - dxPct));
+      ceEstado.ajuste.y = Math.max(0, Math.min(100, ay0 - dyPct));
+      ceAplicarAjuste();
+    }
   });
   const soltar = function(ev){
-    if(!arrastrando) return;
-    arrastrando = false;
-    wrap.classList.remove('ce-dragging');
+    dedos.delete(ev.pointerId);
     try{ wrap.releasePointerCapture(ev.pointerId); }catch(e){}
+    if(dedos.size === 1){
+      // Queda un dedo sobre la pantalla: se retoma el pan desde ahí, sin
+      // salto, en vez de cortar el gesto a medias.
+      iniciarPan(puntos()[0]);
+    } else if(dedos.size === 0){
+      modo = null;
+      wrap.classList.remove('ce-dragging');
+    }
   };
   wrap.addEventListener('pointerup', soltar);
   wrap.addEventListener('pointercancel', soltar);
@@ -4656,8 +4695,6 @@ window.ceSetFoto = function(file){
         ceEstado.fotoOriginal = e.target.result;   // si algo falla, la original
       }
       ceEstado.ajuste = { x:50, y:50, zoom:1 };   // foto nueva: encuadre centrado de nuevo
-      const zoomIn = document.getElementById('ce-zoom');
-      if(zoomIn) zoomIn.value = 1;
       // El filtro elegido se mantiene entre fotos (si ya estabas en
       // "Contraste" y cambias la foto, se aplica a la nueva sin que tengas
       // que volver a tocarlo). ceAplicarFiltro ya llama a ceRender().
@@ -8695,7 +8732,7 @@ async function calRecargarSilencioso(){
     </div>
     <div class="ce-stagewrap" id="ce-stagewrap">
       <div class="ce-card" id="ce-card"></div>
-      <div class="ce-draghint" id="ce-draghint"><svg width="14" height="14" viewBox="0 0 24 24" fill="none"><path d="M12 3v18M5 8l-3 4 3 4M19 8l3 4-3 4" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></svg>Arrastra para mover</div>
+      <div class="ce-draghint" id="ce-draghint"><svg width="14" height="14" viewBox="0 0 24 24" fill="none"><path d="M12 3v18M5 8l-3 4 3 4M19 8l3 4-3 4" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></svg>Arrastra para mover · pellizca para ampliar</div>
     </div>
     <div class="ce-bottombar" id="ce-bottombar">
       <!-- Selector Foto/Plantilla/Texto: reemplaza la hoja "Estilo" que había
@@ -8721,11 +8758,6 @@ async function calRecargarSilencioso(){
               <span id="ce-btn-foto-lbl">Foto</span>
             </button>
             <div class="ce-filcarrusel" id="ce-filcarrusel"></div>
-          </div>
-          <div class="ce-zoomrow" id="ce-zoomrow">
-            <svg width="16" height="16" viewBox="0 0 24 24" fill="none"><circle cx="10" cy="10" r="6.5" stroke="currentColor" stroke-width="2"/><path d="M15 15l5 5" stroke="currentColor" stroke-width="2" stroke-linecap="round"/></svg>
-            <input type="range" id="ce-zoom" min="1" max="2.5" step="0.02" value="1" oninput="ceSetZoom(this.value)" aria-label="Ampliar foto"/>
-            <svg width="20" height="20" viewBox="0 0 24 24" fill="none"><circle cx="10" cy="10" r="6.5" stroke="currentColor" stroke-width="2"/><path d="M15 15l5 5" stroke="currentColor" stroke-width="2" stroke-linecap="round"/></svg>
           </div>
         </div>
 
