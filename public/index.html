@@ -1134,18 +1134,24 @@ body:has(.sheet-overlay.open) .tabbar{display:none !important}
 .ce-x{width:34px;height:34px;border-radius:9px;border:1px solid rgba(255,255,255,.14);background:rgba(255,255,255,.08);color:rgba(255,255,255,.7);font-size:15px;cursor:pointer;display:flex;align-items:center;justify-content:center;flex-shrink:0}
 .ce-x:hover{background:rgba(255,255,255,.16)}
 .ce-namewrap{width:100%}.ce-nombre{width:100%;background:rgba(255,255,255,.08);border:1px solid rgba(212,175,90,.5);border-radius:12px;color:#fff;font-family:'Space Grotesk',sans-serif;font-size:15px;padding:12px 15px;transition:border-color .16s}.ce-nombre:focus{outline:none;border-color:#d4af5a;box-shadow:0 0 0 3px rgba(212,175,90,.18)}.ce-nombre::placeholder{color:rgba(255,255,255,.4)}
-.ce-tabs{display:flex;gap:6px;background:rgba(255,255,255,.08);border-radius:12px;padding:5px;overflow-x:auto;-webkit-overflow-scrolling:touch;scrollbar-width:none;scroll-snap-type:x proximity}
-.ce-tabs::-webkit-scrollbar{display:none}
-/* Antes esta regla se pisaba con un `flex:1` inmediatamente después: los 7
-   tabs se comprimían a ancho igual en vez de scrollear con su ancho natural
-   — el gesto de scroll-snap quedaba peleado con flex y no fluía bien. */
-.ce-tab{scroll-snap-align:start;white-space:nowrap;flex:0 0 auto;border:none;background:transparent;color:rgba(255,255,255,.65);font-family:inherit;font-size:13px;font-weight:700;padding:9px 16px;border-radius:8px;cursor:pointer;transition:background .16s ease-out,color .16s ease-out}
-.ce-tab.on{background:#B8FF2E;color:#0B0C0E}
+/* Picker de plantilla: cada opción es una miniatura EN VIVO de la tarjeta
+   real (la misma que arma ceCardHTML para la vista grande, solo que
+   encogida con transform:scale) -- mismo principio que el carrusel de
+   filtros: se ve el resultado antes de tocarlo, no un nombre de plantilla
+   sin más contexto. */
+.ce-tmpl-row{display:flex;gap:10px;overflow-x:auto;-webkit-overflow-scrolling:touch;scrollbar-width:none;scroll-snap-type:x proximity;padding:2px}
+.ce-tmpl-row::-webkit-scrollbar{display:none}
+.ce-tmpl-item{scroll-snap-align:start;flex:0 0 auto;display:flex;flex-direction:column;align-items:center;gap:5px;border:none;background:none;cursor:pointer;padding:0}
+.ce-tmpl-item.hide{display:none}
+.ce-tmpl-thumb{width:78px;height:139px;border-radius:10px;overflow:hidden;position:relative;background:#0B0C0E;border:2px solid transparent;transition:border-color .16s ease-out,transform .16s ease-out}
+.ce-tmpl-inner{width:1080px;height:1920px;transform-origin:top left;transform:scale(.0722);pointer-events:none}
+.ce-tmpl-item span.ce-tmpl-lbl{font-size:10.5px;font-weight:700;color:rgba(255,255,255,.6);transition:color .16s ease-out}
+.ce-tmpl-item.on .ce-tmpl-thumb{border-color:#B8FF2E;transform:scale(1.04)}
+.ce-tmpl-item.on span.ce-tmpl-lbl{color:#B8FF2E}
 /* Grupos de plantillas: antes las 7 (ahora 10) vivían en una sola fila sin
    distinguir "esto es para una carrera" de "esto es un entreno cualquiera". */
 .ce-tab-groups{display:flex;flex-direction:column;gap:10px}
 #ce-grp-plan{display:flex;flex-direction:column;gap:10px}
-.ce-tab.hide{display:none}
 .ce-grp-lbl{font-size:10.5px;font-weight:700;letter-spacing:.07em;text-transform:uppercase;color:rgba(255,255,255,.38);padding:0 2px}
 .ce-grp-lbl em{color:#B8FF2E;font-style:normal}
 /* Carga libre (fuerza/natación/ciclismo): el motor no las prescribe, las
@@ -4139,34 +4145,49 @@ function ceCardLibre(d){
  * Qué datos pinta la tarjeta: los de la sesión del plan (lo de siempre), o
  * el formulario de carga libre cuando la plantilla es fuerza/natación/
  * ciclismo — el motor no prescribe esas, las llena el atleta a mano.
+ *
+ * Acepta una plantilla explícita (para las miniaturas del picker, que
+ * previsualizan una plantilla DISTINTA a la activa) — por defecto usa la
+ * activa, igual que siempre.
  */
-function ceDatosActuales(){
-  if(CE_LIBRES.indexOf(ceEstado.plantilla) === -1) return ceEstado.datos || {};
+function ceDatosActuales(p){
+  p = p || ceEstado.plantilla;
+  if(CE_LIBRES.indexOf(p) === -1) return ceEstado.datos || {};
   const L = ceEstado.libreForm || {};
   return {
-    familia: ceEstado.plantilla,
-    tipo: CE_LIBRE_LBL[ceEstado.plantilla],
+    familia: p,
+    tipo: CE_LIBRE_LBL[p],
     fechaCorta: fechaCorta(ceEstado.libreFecha || isoLocal()),
     duracion: (L.duracion || '').trim(),
     distancia: (L.distancia || '').trim(),
-    distLabel: CE_LIBRE_DIST[ceEstado.plantilla],
+    distLabel: CE_LIBRE_DIST[p],
     nota: (L.nota || '').trim(),
-    color: CE_FAM_COLOR[ceEstado.plantilla],
+    color: CE_FAM_COLOR[p],
   };
+}
+/**
+ * El HTML de una tarjeta para la plantilla `p` con los datos `d`. Un solo
+ * despacho, compartido entre el render principal y las miniaturas en vivo
+ * del picker de "Estilo" -- antes esta cadena de if/else solo vivía en
+ * ceRender(), y duplicarla en el picker habría sido la misma trampa de
+ * "dos caminos para lo mismo" que ya se pagó con RITMO_ZONA.
+ */
+function ceCardHTML(p, d){
+  return p==='editorial' ? ceCardEditorial(d)
+    : p==='deportivo' ? ceCardDeportivo(d)
+    : p==='minimal' ? ceCardMinimal(d)
+    : p==='data' ? ceCardData(d)
+    : p==='carrera' ? ceCardCarrera(d)
+    : p==='hito' ? ceCardHito(d)
+    : p==='test' ? ceCardTest(d)
+    : CE_LIBRES.indexOf(p) !== -1 ? ceCardLibre(d)
+    : p==='a' ? ceCardA(d) : ceCardB(d);
 }
 function ceRender(){
   const card = document.getElementById('ce-card');
   if(!card) return;
   const d = ceDatosActuales();
-  card.innerHTML = ceEstado.plantilla==='editorial' ? ceCardEditorial(d)
-    : ceEstado.plantilla==='deportivo' ? ceCardDeportivo(d)
-    : ceEstado.plantilla==='minimal' ? ceCardMinimal(d)
-    : ceEstado.plantilla==='data' ? ceCardData(d)
-    : ceEstado.plantilla==='carrera' ? ceCardCarrera(d)
-    : ceEstado.plantilla==='hito' ? ceCardHito(d)
-    : ceEstado.plantilla==='test' ? ceCardTest(d)
-    : CE_LIBRES.indexOf(ceEstado.plantilla) !== -1 ? ceCardLibre(d)
-    : ceEstado.plantilla==='a' ? ceCardA(d) : ceCardB(d);
+  card.innerHTML = ceCardHTML(ceEstado.plantilla, d);
   const wrap = document.getElementById('ce-stagewrap');
   // Mover/ampliar/filtrar solo tiene sentido con una foto propia: la marca
   // de agua (sin foto) no se toca. Los toggles van ANTES de medir el wrap:
@@ -4278,9 +4299,7 @@ window.abrirCompartir = function(datos){
     const hint = document.querySelector('.ce-hint');
     if(hint) hint.textContent = puedeCompartir ? '1080×1920 · guárdala en Fotos y súbela a tu historia' : '1080×1920 · listo para tu historia';
   }catch(e){}
-  let _etq = 'Estilo';
-  document.querySelectorAll('.ce-tab').forEach(function(t){ const on=t.dataset.plantilla===ceEstado.plantilla; t.classList.toggle('on', on); if(on) _etq=t.textContent; });
-  const _lbl1 = document.getElementById('ce-estilo-lbl'); if(_lbl1) _lbl1.textContent = _etq;
+  const _lbl1 = document.getElementById('ce-estilo-lbl'); if(_lbl1) _lbl1.textContent = CE_TODAS_ETIQUETAS[ceEstado.plantilla] || 'Estilo';
   document.querySelectorAll('.ce-filmini').forEach(function(c){ c.classList.toggle('on', c.dataset.filtro==='ninguno'); });
   var _nw = document.getElementById('ce-namewrap');
   if(_nw) _nw.style.display = (ceEstado.plantilla==='carrera') ? 'block' : 'none';
@@ -4289,6 +4308,29 @@ window.abrirCompartir = function(datos){
   document.getElementById('ce-overlay').classList.remove('estilo-open'); document.getElementById('ce-overlay').classList.add('open');
   ceRender();
 };
+const CE_GRP_TU = [['editorial','Editorial'],['deportivo','Deportivo'],['minimal','Minimal'],['data','Data']];
+const CE_GRP_CARRERA = [['carrera','Carrera'],['hito','Hito'],['test','Test']];
+/** Una miniatura del picker: la tarjeta real de esa plantilla, en vivo, encogida. */
+function ceMiniPlantilla(id, label){
+  const activo = ceEstado.plantilla === id;
+  return '<button class="ce-tmpl-item'+(activo?' on':'')+'" role="tab" aria-selected="'+activo+'" data-plantilla="'+id+'" onclick="cePlantilla(\''+id+'\')">'
+    + '<span class="ce-tmpl-thumb"><span class="ce-tmpl-inner">'+ceCardHTML(id, ceDatosActuales(id))+'</span></span>'
+    + '<span class="ce-tmpl-lbl">'+label+'</span>'
+    + '</button>';
+}
+/**
+ * Genera las miniaturas de los tres grupos del picker. Se llama cada vez
+ * que se abre la hoja de "Estilo" (así siempre reflejan la foto/filtro
+ * actuales) y cada vez que cambia el contexto (carrera vs. cruzado).
+ */
+function ceRenderPickerPlantillas(){
+  const gTu = document.getElementById('ce-grp-plan-tu');
+  const gCarrera = document.getElementById('ce-grp-plan-carrera');
+  const gCruzado = document.getElementById('ce-grp-cruzado-items');
+  if(gTu) gTu.innerHTML = CE_GRP_TU.map(function(par){ return ceMiniPlantilla(par[0], par[1]); }).join('');
+  if(gCarrera) gCarrera.innerHTML = CE_GRP_CARRERA.map(function(par){ return ceMiniPlantilla(par[0], par[1]); }).join('');
+  if(gCruzado) gCruzado.innerHTML = CE_LIBRES.map(function(id){ return ceMiniPlantilla(id, CE_LIBRE_LBL[id]); }).join('');
+}
 /**
  * Filtra qué grupos de plantillas se ven en el selector según qué se está
  * compartiendo: un entreno de running del plan (carrera/hito/test/editorial/
@@ -4299,13 +4341,14 @@ window.abrirCompartir = function(datos){
  * elegido deporte, así que se ven las cuatro para que escoja.
  */
 function ceAplicarContexto(){
+  ceRenderPickerPlantillas();
   const grpPlan = document.getElementById('ce-grp-plan');
   const grpCruzado = document.getElementById('ce-grp-cruzado');
   const ctx = ceEstado.contexto;
   if(grpPlan) grpPlan.style.display = (ctx==='carrera') ? '' : 'none';
   if(grpCruzado) grpCruzado.style.display = (ctx==='carrera') ? 'none' : '';
   if(grpCruzado){
-    grpCruzado.querySelectorAll('.ce-tab').forEach(function(t){
+    grpCruzado.querySelectorAll('.ce-tmpl-item').forEach(function(t){
       const soloUna = ctx==='cruzado';
       t.classList.toggle('hide', soloUna && t.dataset.plantilla !== ceEstado.plantilla);
     });
@@ -4317,18 +4360,20 @@ window.ceSetNombre = function(v){
   ceRender();
 };
 window.cerrarCompartir = function(){ document.getElementById('ce-overlay').classList.remove('open'); };
+/** Nombre visible de cada plantilla, para el texto del botón "Estilo". */
+const CE_TODAS_ETIQUETAS = Object.assign(
+  {}, CE_LIBRE_LBL,
+  Object.fromEntries(CE_GRP_TU.concat(CE_GRP_CARRERA)),
+);
 window.cePlantilla = function(p){
   ceEstado.plantilla = p;
   var nw = document.getElementById('ce-namewrap');
   if(nw) nw.style.display = (p==='carrera') ? 'block' : 'none';
-  let etiqueta = 'Estilo';
-  document.querySelectorAll('.ce-tab').forEach(function(t){
-    const activo = t.dataset.plantilla===p;
-    t.classList.toggle('on', activo);
-    if(activo) etiqueta = t.textContent;
+  document.querySelectorAll('.ce-tmpl-item').forEach(function(t){
+    t.classList.toggle('on', t.dataset.plantilla===p);
   });
   const lbl = document.getElementById('ce-estilo-lbl');
-  if(lbl) lbl.textContent = etiqueta;
+  if(lbl) lbl.textContent = CE_TODAS_ETIQUETAS[p] || 'Estilo';
   ceToggleLibreForm();
   ceRender();
 };
@@ -4382,9 +4427,7 @@ function ceAbrirLibre(fam, fecha, form, manual){
     ceEstado.compartir = puedeCompartir;
     if(btn){ btn.dataset.label = puedeCompartir ? 'Guardar imagen' : 'Descargar imagen'; btn.textContent = btn.dataset.label; }
   }catch(e){}
-  let _etq2 = 'Estilo';
-  document.querySelectorAll('.ce-tab').forEach(function(t){ const on=t.dataset.plantilla===fam; t.classList.toggle('on', on); if(on) _etq2=t.textContent; });
-  const _lbl2 = document.getElementById('ce-estilo-lbl'); if(_lbl2) _lbl2.textContent = _etq2;
+  const _lbl2 = document.getElementById('ce-estilo-lbl'); if(_lbl2) _lbl2.textContent = CE_TODAS_ETIQUETAS[fam] || 'Estilo';
   document.querySelectorAll('.ce-filmini').forEach(function(c){ c.classList.toggle('on', c.dataset.filtro==='ninguno'); });
   const nw = document.getElementById('ce-namewrap'); if(nw) nw.style.display = 'none';
   ceToggleLibreForm();
@@ -4531,7 +4574,10 @@ function ceGenerarMiniaturasFiltro(){
 }
 /** Abre/cierra la hoja de "Estilo" (plantilla + textos), fuera del paso a
  *  paso principal de foto+filtro. */
-window.ceAbrirEstilo = function(){ document.getElementById('ce-overlay').classList.add('estilo-open'); };
+window.ceAbrirEstilo = function(){
+  ceRenderPickerPlantillas();   // refresca las miniaturas con la foto/filtro actuales
+  document.getElementById('ce-overlay').classList.add('estilo-open');
+};
 window.ceCerrarEstilo = function(){ document.getElementById('ce-overlay').classList.remove('estilo-open'); };
 window.ceSetFoto = function(file){
   if(!file) return;
@@ -8616,30 +8662,16 @@ async function calRecargarSilencioso(){
         <div id="ce-grp-plan">
           <div>
             <div class="ce-grp-lbl">Tu entreno</div>
-            <div class="ce-tabs" role="tablist">
-              <button class="ce-tab on" role="tab" aria-selected="true" data-plantilla="editorial" onclick="cePlantilla('editorial')">Editorial</button>
-              <button class="ce-tab" role="tab" aria-selected="false" data-plantilla="deportivo" onclick="cePlantilla('deportivo')">Deportivo</button>
-              <button class="ce-tab" role="tab" aria-selected="false" data-plantilla="minimal" onclick="cePlantilla('minimal')">Minimal</button>
-              <button class="ce-tab" role="tab" aria-selected="false" data-plantilla="data" onclick="cePlantilla('data')">Data</button>
-            </div>
+            <div class="ce-tmpl-row" id="ce-grp-plan-tu" role="tablist"></div>
           </div>
           <div>
             <div class="ce-grp-lbl">Carrera</div>
-            <div class="ce-tabs" role="tablist">
-              <button class="ce-tab" role="tab" aria-selected="false" data-plantilla="carrera" onclick="cePlantilla('carrera')">Carrera</button>
-              <button class="ce-tab" role="tab" aria-selected="false" data-plantilla="hito" onclick="cePlantilla('hito')">Hito</button>
-              <button class="ce-tab" role="tab" aria-selected="false" data-plantilla="test" onclick="cePlantilla('test')">Test</button>
-            </div>
+            <div class="ce-tmpl-row" id="ce-grp-plan-carrera" role="tablist"></div>
           </div>
         </div>
         <div id="ce-grp-cruzado">
           <div class="ce-grp-lbl">Fuera del plan <em>· nuevo</em></div>
-          <div class="ce-tabs" role="tablist">
-            <button class="ce-tab" role="tab" aria-selected="false" data-plantilla="fuerza" onclick="cePlantilla('fuerza')">Fuerza</button>
-            <button class="ce-tab" role="tab" aria-selected="false" data-plantilla="natacion" onclick="cePlantilla('natacion')">Natación</button>
-            <button class="ce-tab" role="tab" aria-selected="false" data-plantilla="ciclismo" onclick="cePlantilla('ciclismo')">Ciclismo</button>
-            <button class="ce-tab" role="tab" aria-selected="false" data-plantilla="cardio" onclick="cePlantilla('cardio')">Cardio</button>
-          </div>
+          <div class="ce-tmpl-row" id="ce-grp-cruzado-items" role="tablist"></div>
         </div>
       </div>
       <div class="ce-namewrap" id="ce-namewrap" style="display:none">
