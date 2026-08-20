@@ -23,6 +23,7 @@ import { onCall, HttpsError } from "firebase-functions/v2/https";
 import { getAuth } from "firebase-admin/auth";
 import { db } from "./lib/firestore";
 import { assertAdmin } from "./lib/adminGate";
+import { enviarPushAAtleta } from "./pushAvisos";
 
 const DIA = 86400000;
 const isoDia = (t: number) => new Date(t).toISOString().slice(0, 10);
@@ -309,4 +310,33 @@ export const adminModoBeta = onCall(async (req) => {
   const modo = req.data?.modo === "abierta" ? "abierta" : "cerrada";
   await db.doc("config/beta").set({ modo, at: Date.now() }, { merge: true });
   return { ok: true, modo };
+});
+
+/**
+ * Aviso push a TODOS los atletas con notificaciones activas — para anuncios
+ * que necesitan llegar a todo el mundo (p. ej. "reinstala la app para ver
+ * las mejoras"), no a uno en particular como `enviarPushAAtleta` normalmente
+ * se usa desde el motor.
+ *
+ * Reusa `enviarPushAAtleta` una vez por atleta en vez de reimplementar el
+ * envío: mismo respeto a `connections/push.activo` y a las preferencias por
+ * tag. El tag es único por envío (timestamp), así un aviso general nunca
+ * queda silenciado por una preferencia vieja de otra categoría.
+ */
+export const adminAvisoBroadcast = onCall(async (req) => {
+  await assertAdmin(req.auth?.uid);
+  const titulo = String(req.data?.titulo || "").trim();
+  const cuerpo = String(req.data?.cuerpo || "").trim();
+  const url = String(req.data?.url || "/").trim() || "/";
+  if (!titulo) throw new HttpsError("invalid-argument", "Falta el título");
+  if (!cuerpo) throw new HttpsError("invalid-argument", "Falta el cuerpo del mensaje");
+
+  const tag = `aviso-${Date.now()}`;
+  const refs = await db.collection("users").listDocuments();
+  let enviados = 0, sinPush = 0;
+  for (const ref of refs) {
+    const ok = await enviarPushAAtleta(ref.id, titulo, cuerpo, tag, url);
+    if (ok) enviados++; else sinPush++;
+  }
+  return { ok: true, enviados, sinPush, total: refs.length };
 });

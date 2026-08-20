@@ -675,6 +675,13 @@ html[data-tema="claro"] .ent-r.cruz .ent-t{color:var(--info)}
             <button class="btn" id="btn-reenviar-relojes" onclick="reenviarTodosLosRelojes()">Reenviar a todos</button>
           </div>
 
+          <div class="inv-row" style="justify-content:space-between">
+            <div class="inv-meta" style="flex:1"><b>Enviar un aviso push a todos</b><br>
+              Notificación a cada atleta con recordatorios activados. Para anuncios que necesitan
+              llegar a todos, no para el flujo normal del motor.</div>
+            <button class="btn" onclick="abrirAvisoGeneral()">Enviar aviso</button>
+          </div>
+
           <div class="seclbl">Enlaces de invitación <span class="cnt" id="inv-cnt">0</span></div>
           <div class="inv-new">
             <div class="fld" style="flex:2;min-width:170px">
@@ -818,6 +825,32 @@ html[data-tema="claro"] .ent-r.cruz .ent-t{color:var(--info)}
 
     <div class="cfg-err" id="cfg-err" style="display:none"></div>
     <button class="btn btn-primary" id="cfg-btn-guardar" style="width:100%;margin-top:10px" onclick="guardarConfigAtleta()">Guardar y generar plan</button>
+  </div>
+</div>
+
+<!-- Aviso push a todos los atletas -->
+<div class="sh" id="aviso-sh" onclick="if(event.target===this)cerrarAvisoGeneral()">
+  <div class="sh-card cfg-card">
+    <div class="sh-top">
+      <div class="sh-t">Aviso a todos</div>
+      <button class="dr-x" onclick="cerrarAvisoGeneral()" aria-label="Cerrar">✕</button>
+    </div>
+    <div class="cfg-field">
+      <div class="cfg-lbl">Título</div>
+      <input class="inp" id="aviso-titulo" maxlength="60" placeholder="Actualiza Threshold 🔄" style="width:100%"/>
+    </div>
+    <div class="cfg-field">
+      <div class="cfg-lbl">Mensaje</div>
+      <textarea class="inp" id="aviso-cuerpo" rows="3" maxlength="180"
+        placeholder="Hay mejoras nuevas — toca aquí para ver cómo actualizar en 30 segundos."
+        style="width:100%;resize:vertical;font-family:inherit"></textarea>
+    </div>
+    <div class="cfg-field">
+      <div class="cfg-lbl">Al tocar la notificación, abre <span class="cfg-opt">(opcional)</span></div>
+      <input class="inp" id="aviso-url" placeholder="/reinstalar.html" style="width:100%"/>
+    </div>
+    <div class="cfg-err" id="aviso-err" style="display:none"></div>
+    <button class="btn btn-primary" id="aviso-btn-enviar" style="width:100%;margin-top:10px" onclick="enviarAvisoGeneral()">Enviar a todos</button>
   </div>
 </div>
 
@@ -1373,6 +1406,34 @@ window.vaciarPlanAtleta = async function(){
     toast(`Plan vaciado: ${r.data.borradas} sesión(es) borrada(s), ${r.data.relojLimpiado} evento(s) limpiados del reloj.`);
     cargarRevision();
   }catch(e){ toast('No se pudo vaciar el plan.', true); }
+};
+
+/* ---------- Aviso push a todos los atletas ---------- */
+window.abrirAvisoGeneral = function(){
+  document.getElementById('aviso-titulo').value = '';
+  document.getElementById('aviso-cuerpo').value = '';
+  document.getElementById('aviso-url').value = '';
+  document.getElementById('aviso-err').style.display = 'none';
+  document.getElementById('aviso-sh').classList.add('open');
+};
+window.cerrarAvisoGeneral = function(){ document.getElementById('aviso-sh').classList.remove('open'); };
+
+window.enviarAvisoGeneral = async function(){
+  const err = document.getElementById('aviso-err');
+  err.style.display = 'none';
+  const titulo = document.getElementById('aviso-titulo').value.trim();
+  const cuerpo = document.getElementById('aviso-cuerpo').value.trim();
+  const url = document.getElementById('aviso-url').value.trim() || '/';
+  if(!titulo){ err.textContent = 'Falta el título.'; err.style.display=''; return; }
+  if(!cuerpo){ err.textContent = 'Falta el mensaje.'; err.style.display=''; return; }
+  if(!confirm('Esto envía la notificación a TODOS los atletas con recordatorios activados, ahora mismo. ¿Seguro?')) return;
+
+  const btn = document.getElementById('aviso-btn-enviar');
+  try{
+    const r = await conCarga(btn, 'Enviando…', () => call('adminAvisoBroadcast', { titulo, cuerpo, url }));
+    toast(`Enviado a ${r.data.enviados} atleta(s) (${r.data.sinPush} sin notificaciones activadas).`);
+    cerrarAvisoGeneral();
+  }catch(e){ err.textContent = e.message || 'No se pudo enviar.'; err.style.display=''; }
 };
 
 window.eliminarAtletaCompleto = async function(){

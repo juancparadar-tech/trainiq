@@ -27,7 +27,7 @@ import { sincronizarWellness } from "./intervals/wellness";
 import { assertBeta, puedePasar } from "./betaGate";
 import { assertAdmin } from "./lib/adminGate";
 export { estadoBeta, solicitarAcceso } from "./betaGate";
-export { adminPanel, adminInvitar, adminRevocar, adminRechazar, adminModoBeta } from "./adminApi";
+export { adminPanel, adminInvitar, adminRevocar, adminRechazar, adminModoBeta, adminAvisoBroadcast } from "./adminApi";
 export { adminCrearInvitacion, adminBorrarInvitacion, canjearInvitacion } from "./invitaciones";
 export { medirPerfilAtleta, leerPerfilAtleta } from "./perfil";
 export { brechasAtleta } from "./perfilEvento";
