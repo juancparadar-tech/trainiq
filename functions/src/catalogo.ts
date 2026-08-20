@@ -211,7 +211,13 @@ export const CATALOGO: Plantilla[] = [
   {
     id: "tempo-partido",
     eje: "umbral",
-    nombre: "Tempo partido",
+    // El id se queda igual (es la clave usada en FAMILIA_POR_SESION en
+    // motorV3.ts y en el histórico de sesiones ya escritas), pero el nombre
+    // visible se corrige: prescribe zona 4, que la propia tabla "Tus zonas
+    // de ritmo" llama "Umbral", no "Tempo" (eso es zona 3). Llamarlo
+    // "Tempo partido" contradecía su propia zona e intención ("acumular
+    // tiempo en umbral").
+    nombre: "Umbral partido",
     intencion: "acumular tiempo en umbral con menos desgaste que de una carrera larga",
     estimulo: 8, coste: 4, persistencia: 4, observacion: 5,
     dosisMin: 20, dosisMax: 45,
