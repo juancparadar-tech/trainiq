@@ -1138,19 +1138,23 @@ async function enviarPlanAIntervalsDe(uid: string, soloFecha: string | null) {
   const finRango = new Date(hoy); finRango.setDate(finRango.getDate() + 45);
   const newest = soloFecha || finRango.toISOString().slice(0, 10);
 
-  // ===== FASE T: enviar desde las SESIONES, no del blob =====
-  const snap = await db.collection(`users/${uid}/sessions`)
-    .where("fecha", ">=", hoyStr).where("fecha", "<=", newest).get();
-  if (snap.empty) throw new HttpsError("failed-precondition", "No hay sesiones para enviar");
-
-  // borrar los entrenos de Threshold previos en el rango (idempotente) — se
-  // incluye el prefijo legacy de TrainIQ para limpiar también los eventos
-  // viejos que quedaron con el external_id de antes del renombre.
+  // Borrar los entrenos de Threshold previos en el rango va ANTES de mirar si
+  // hay sesiones nuevas. Antes iba después de esa comprobación: si un atleta
+  // se quedaba sin sesiones (plan borrado, cambio a coach externo...), la
+  // función tiraba error antes de limpiar, y los entrenos viejos se quedaban
+  // huérfanos en el reloj para siempre. Se incluye el prefijo legacy de
+  // TrainIQ para limpiar también los eventos que quedaron con el external_id
+  // de antes del renombre.
   let borrados = 0;
   try {
     borrados = await deleteThresholdEvents(
       apiKey, athleteId, [prefijoThreshold(uid), prefijoLegacyTrainIQ(uid)], hoyStr, newest);
   } catch (e) { /* seguir */ }
+
+  // ===== FASE T: enviar desde las SESIONES, no del blob =====
+  const snap = await db.collection(`users/${uid}/sessions`)
+    .where("fecha", ">=", hoyStr).where("fecha", "<=", newest).get();
+  if (snap.empty) throw new HttpsError("failed-precondition", "No hay sesiones para enviar");
 
   // empujar solo sesiones PENDIENTES (no reenviar ejecutadas ni saltadas)
   let enviados = 0;
