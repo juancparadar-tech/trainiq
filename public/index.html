@@ -3993,9 +3993,14 @@ function ceCardB(d){
 }
 function ceCardEditorial(d){
   const color = d.color || CE_ACCENT;
+  // El scrim de "mix-blend-mode:saturation" que llevaba esta plantilla se
+  // veía como un recuadro gris plano y desalineado en la imagen exportada:
+  // Safari renderiza mal mix-blend-mode dentro del SVG que arma la librería
+  // de captura (html-to-image), así que en vez de desaturar suave toda la
+  // foto pintaba un rectángulo con borde recto. Se quitó -- el degradado de
+  // abajo ya resuelve la legibilidad del texto sin depender de blend modes.
   return ceFoto()
   + '<div class="ce-scrim" style="background:linear-gradient(180deg,rgba(11,12,14,.20) 0%,rgba(11,12,14,0) 30%,rgba(11,12,14,.55) 62%,rgba(11,12,14,.97) 100%)"></div>'
-  + '<div class="ce-scrim" style="background:rgba(11,12,14,.14);mix-blend-mode:saturation"></div>'
   + '<div style="position:absolute;top:64px;left:64px;right:64px;display:flex;justify-content:space-between;align-items:center">'
   +   '<div class="ce-logo"><i>'+CE_LOGO+'</i><span>Threshold</span></div>'
   +   '<div class="ce-date">'+ceEsc(d.fechaCorta)+'</div>'
@@ -4469,14 +4474,23 @@ window.compartirCruzado = function(it){
  * resto en gris). Puro canvas, sin librería: un paso de RGB->HSL por pixel.
  */
 const CE_FILTROS = {
-  contraste: { centro:100, ancho:60 },  // verde-amarillo: el volt de marca
-  ambar:     { centro:35,  ancho:34 },  // naranja-ámbar
+  // boost: cuánto se realza la saturación de lo que se conserva a color.
+  // satMin: saturación mínima del pixel original para "activarse" a color.
+  //
+  // Ámbar lleva boost y satMin más altos de saturación que Contraste porque
+  // su rango de matiz (naranja-ámbar) es el mismo de la piel humana -- sin
+  // esto, cualquier foto con una persona quedaba con la piel entera en un
+  // naranja de neón en vez de un realce sutil. El verde de marca casi nunca
+  // aparece "sin querer" en una foto normal, así que ahí sí puede llevar
+  // más empuje.
+  contraste: { centro:100, ancho:60, boost:1.35, satMin:0.12 },  // verde-amarillo: el volt de marca
+  ambar:     { centro:33,  ancho:26, boost:1.10, satMin:0.30 },  // naranja-ámbar
 };
 function ceTransformarPixeles(imageData, filtro){
   const r = CE_FILTROS[filtro];
   if(!r) return;
   const d = imageData.data;
-  const boost = 1.35;       // cuánto se realza la saturación de lo que se conserva a color
+  const boost = r.boost;
   const contraste = 1.12;   // curva suave sobre la base en gris, para el look "moody"
   for(let i=0;i<d.length;i+=4){
     const R=d[i], G=d[i+1], B=d[i+2];
@@ -4495,7 +4509,7 @@ function ceTransformarPixeles(imageData, filtro){
     // Rampa suave entre "a color" y "gris" (mitad interior del rango llena,
     // la otra mitad de transición) -- un corte duro se ve como un sticker.
     let peso = 1 - Math.min(1, Math.max(0, (dist - r.ancho*0.5) / (r.ancho*0.5)));
-    if(s < 0.12) peso = 0;   // gris/asfalto real no se "activa" por azar de redondeo
+    if(s < r.satMin) peso = 0;   // gris/asfalto real (o piel poco saturada) no se "activa"
     let gris = 0.299*R + 0.587*G + 0.114*B;
     gris = Math.max(0, Math.min(255, (gris-128)*contraste+128));
     const satR = gris + (R-gris)*boost;
