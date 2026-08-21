@@ -440,7 +440,7 @@ async function votoFCRitmoDeAtleta(uid: string, etpSegKm: number): Promise<any |
   }
 }
 
-async function computeStateCore(uid: string) {
+async function computeStateCore(uid: string, forzarETP = false) {
   const { pmc, acts, ultima, fcmaxObs, tokens, raw, iCred } = await traerYCalcular(uid);
   const today = pmc[pmc.length - 1];
   const interp = interpretTSB(today.tsb);
@@ -504,7 +504,13 @@ async function computeStateCore(uid: string) {
     //    - Clase C (tempo): dispara recálculo semanal.
     let etpNuevo = plan.etpSegPorKm;
     let etpCambio: string | null = null;
-    const tocaSemanal = debeRecalcularETP(plan.etpActualizadoEn, hoy, proc.huboEvidenciaCalidad);
+    // `forzarETP`: salta la compuerta semanal cuando el admin pide un
+    // recálculo explícito (botón "Recalcular ahora") -- sin esto, forzar
+    // computeStateCore no alcanza a re-ejecutar calcularETPDelAtleta si no
+    // ha pasado suficiente tiempo desde el último recálculo, y el
+    // criticalSpeed guardado se queda con lo que sea que tenía antes
+    // (por ejemplo, sin duracionesUsadas si viene de antes de ese campo).
+    const tocaSemanal = forzarETP || debeRecalcularETP(plan.etpActualizadoEn, hoy, proc.huboEvidenciaCalidad);
 
     if (proc.ajusteInmediatoETP !== null) {
       etpNuevo = proc.ajusteInmediatoETP;
@@ -1387,7 +1393,7 @@ export const recalcularEtpTodos = onCall({ secrets, timeoutSeconds: 540 }, async
   const out: { uid: string; ok: boolean; motivo?: string }[] = [];
   for (const uid of uids) {
     try {
-      await computeStateCore(uid);
+      await computeStateCore(uid, true);   // forzarETP: salta la compuerta semanal
       const c = (await db.doc(`users/${uid}/planConfig/current`).get()).data() as any;
       if (c?.motorV3 !== false) {
         const { escribirPlanV3 } = await import("./motorV3");
