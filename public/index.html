@@ -4998,6 +4998,31 @@ const CE_FONT_TITULO = "'Space Grotesk'";
 const CE_FONT_DATO = "'Space Mono'";
 
 /**
+ * Alto real de una línea de texto en el font dado -- reemplaza a las
+ * proporciones a ojo (font-size*0.78, *0.85...) que se usaban para
+ * estimar cuánto ocupa verticalmente el número gigante del ritmo. Esas
+ * proporciones se calibraron mirando UN font en concreto; con otro font
+ * (o si Google Fonts tarda en cargar y el navegador cae al de sistema
+ * mientras tanto) el número real ocupa más o menos de lo estimado -- y en
+ * un stack anclado al fondo (ceApilarDesdeAbajo) ese error se acumula
+ * fila por fila y termina empujando la última fila (duración/distancia)
+ * más abajo de lo previsto, a veces casi fuera del lienzo. Medir con
+ * ctx.measureText (actualBoundingBoxAscent/Descent, soportado desde
+ * Safari 11.1) da el alto REAL sea cual sea el font que termine
+ * renderizando, sin depender de una calibración a ojo.
+ */
+function ceAltoTexto(ctx, font){
+  ctx.font = font;
+  const m = ctx.measureText("0123456789:,'");
+  if(m.actualBoundingBoxAscent != null && m.actualBoundingBoxDescent != null){
+    return m.actualBoundingBoxAscent + m.actualBoundingBoxDescent;
+  }
+  // Motor sin soporte para actualBoundingBox* (muy antiguo): volver a la
+  // proporción aproximada de antes en vez de romper el layout.
+  return parseInt(font, 10) * 0.9;
+}
+
+/**
  * Apila filas de contenido ANCLADAS AL FONDO del bloque -- replica el
  * patrón `position:absolute;bottom:Npx` + flujo normal que usan casi
  * todas las plantillas HTML (el bloque de texto crece hacia ARRIBA desde
@@ -5057,9 +5082,10 @@ function ceDibujarEditorial(ctx, d, W, H){
   ceTexto(ctx, (d.fechaCorta||'').toUpperCase(), W-64, 64+26, { font:'700 26px '+CE_FONT_DATO, color:'rgba(255,255,255,.88)', align:'right', espaciado:1.6 });
   ceQuitarSombra(ctx);
 
+  const hPace1 = ceAltoTexto(ctx, '700 200px '+CE_FONT_TITULO);
   ceApilarDesdeAbajo(H, 96, [
     { h: 28+34, draw: function(y){ ceTexto(ctx, (d.tipo||'').toUpperCase(), 64, y+28, { font:'700 28px '+CE_FONT_DATO, color:color, espaciado:6 }); } },
-    { h: 200*0.78+12, draw: function(y){ ceTexto(ctx, d.pace||'', 64, y+200*0.78, { font:'700 200px '+CE_FONT_TITULO, color:'#fff', espaciado:-9 }); } },
+    { h: hPace1+12, draw: function(y){ ceTexto(ctx, d.pace||'', 64, y+hPace1, { font:'700 200px '+CE_FONT_TITULO, color:'#fff', espaciado:-9 }); } },
     { h: 26+52, draw: function(y){ ceTexto(ctx, '/KM · RITMO MEDIO', 64, y+26, { font:'400 26px '+CE_FONT_DATO, color:'rgba(255,255,255,.6)', espaciado:2 }); } },
     { h: 2+32+64+22+8, draw: function(y){
         ctx.strokeStyle = 'rgba(255,255,255,.22)'; ctx.lineWidth = 2;
@@ -5085,9 +5111,10 @@ function ceDibujarData(ctx, d, W, H){
 
   const fam = ceFamKey(d);
   const ico = (CE_FAM_ICON[fam]||CE_FAM_ICON.facil).replace(/CURR/g,color);
+  const hPace2 = ceAltoTexto(ctx, '700 150px '+CE_FONT_DATO);
   ceApilarDesdeAbajo(H, 104, [
     { h: 26+20, draw: function(y){ ceIcono(ctx, ico, 72, y-2, 26); ceTexto(ctx, (d.tipo||'').toUpperCase(), 72+38, y+21, { font:'700 26px '+CE_FONT_DATO, color:'rgba(255,255,255,.75)', espaciado:3.6 }); } },
-    { h: 150*0.85+10, draw: function(y){ ceTexto(ctx, d.pace||'', 72, y+150*0.85, { font:'700 150px '+CE_FONT_DATO, color:'#fff', espaciado:-6 }); } },
+    { h: hPace2+10, draw: function(y){ ceTexto(ctx, d.pace||'', 72, y+hPace2, { font:'700 150px '+CE_FONT_DATO, color:'#fff', espaciado:-6 }); } },
     { h: 24+44, draw: function(y){ ceTexto(ctx, 'MIN/KM · RITMO MEDIO', 72, y+24, { font:'400 24px '+CE_FONT_DATO, color:'rgba(255,255,255,.55)', espaciado:1.4 }); } },
     { h: 132, draw: function(y){
         const cw = (W-144-2)/2, ch = 132;
@@ -5116,6 +5143,7 @@ function ceDibujarDeportivo(ctx, d, W, H){
   ceTexto(ctx, 'Threshold', 64+70+20, 64+35, { font:'700 48px '+CE_FONT_TITULO, color:'#fff', baseline:'middle', espaciado:-.5 });
   ceQuitarSombra(ctx);
 
+  const hPace3 = ceAltoTexto(ctx, '700 190px '+CE_FONT_TITULO);
   ceApilarDesdeAbajo(H, 96, [
     { h: 54+36, draw: function(y){
         const w = ceTexto(ctx, (d.tipo||'').toUpperCase(), 64+40, y+34, { font:'700 26px '+CE_FONT_DATO, color:'#0B0C0E', espaciado:1.3 });
@@ -5124,7 +5152,7 @@ function ceDibujarDeportivo(ctx, d, W, H){
         ctx.fillStyle = '#0B0C0E';
         ceTexto(ctx, (d.tipo||'').toUpperCase(), 64+56, y+34, { font:'700 26px '+CE_FONT_DATO, color:'#0B0C0E', espaciado:1.3 });
       } },
-    { h: 190*0.8+8, draw: function(y){ ceTexto(ctx, d.pace||'', 64, y+190*0.8, { font:'700 190px '+CE_FONT_TITULO, color:'#fff', espaciado:-8 }); } },
+    { h: hPace3+8, draw: function(y){ ceTexto(ctx, d.pace||'', 64, y+hPace3, { font:'700 190px '+CE_FONT_TITULO, color:'#fff', espaciado:-8 }); } },
     { h: 26+44, draw: function(y){ ceTexto(ctx, '/KM · RITMO MEDIO', 64, y+26, { font:'400 26px '+CE_FONT_DATO, color:color, espaciado:2.1 }); } },
     { h: 120, draw: function(y){
         ceTarjetaVidrio(ctx, 64, y, (W-64*2-16)/2, 120, 'Duración', d.duracion);
@@ -5151,6 +5179,7 @@ function ceDibujarMinimal(ctx, d, W, H){
 
   const fam = ceFamKey(d);
   const ico = (CE_FAM_ICON[fam]||CE_FAM_ICON.facil).replace(/CURR/g,color);
+  const hPace4 = ceAltoTexto(ctx, '700 176px '+CE_FONT_TITULO);
   ceApilarDesdeAbajo(H, 110, [
     { h: 26+40, draw: function(y){
         const tipo = (d.tipo||'').toUpperCase();
@@ -5161,7 +5190,7 @@ function ceDibujarMinimal(ctx, d, W, H){
         ceIcono(ctx, ico, cx, y, 26);
         ceTexto(ctx, tipo, cx+26+12, y+21, { font:'400 26px '+CE_FONT_DATO, color:color, espaciado:6.2 });
       } },
-    { h: 176*0.85+14, draw: function(y){ ceTexto(ctx, d.pace||'', W/2, y+176*0.85, { font:'700 176px '+CE_FONT_TITULO, color:'#fff', align:'center', espaciado:-6 }); } },
+    { h: hPace4+14, draw: function(y){ ceTexto(ctx, d.pace||'', W/2, y+hPace4, { font:'700 176px '+CE_FONT_TITULO, color:'#fff', align:'center', espaciado:-6 }); } },
     { h: 26+56, draw: function(y){ ceTexto(ctx, '/KM · RITMO MEDIO', W/2, y+26, { font:'400 26px '+CE_FONT_DATO, color:'rgba(255,255,255,.55)', align:'center', espaciado:3.6 }); } },
     { h: 70, draw: function(y){
         const cx = W/2;
@@ -5219,9 +5248,10 @@ function ceDibujarCarrera(ctx, d, W, H){
   ceTexto(ctx, 'Threshold', W-64, 64+44+35, { font:'700 44px '+CE_FONT_TITULO, color:'#f0d896', align:'right', baseline:'middle', espaciado:-.5 });
   ceQuitarSombra(ctx);
 
+  const hPace5 = ceAltoTexto(ctx, '700 150px '+CE_FONT_TITULO);
   ceApilarDesdeAbajo(H, 96, [
     { h: 28+16, draw: function(y){ ceTexto(ctx, (d.titulo||d.tipo||'').toUpperCase(), 64, y+28, { font:'700 28px '+CE_FONT_DATO, color:'#e8c877', espaciado:4.5 }); } },
-    { h: 150*0.82+16, draw: function(y){ ceTextoGrad(ctx, d.pace||'', 64, y+150*0.82, { font:'700 150px '+CE_FONT_TITULO, espaciado:-6 }, [[0,'#fbeec0'],[1,'#d4af5a']]); } },
+    { h: hPace5+16, draw: function(y){ ceTextoGrad(ctx, d.pace||'', 64, y+hPace5, { font:'700 150px '+CE_FONT_TITULO, espaciado:-6 }, [[0,'#fbeec0'],[1,'#d4af5a']]); } },
     { h: d.distancia ? (40+44) : 44, draw: function(y){ if(d.distancia) ceTexto(ctx, (d.distancia+' · objetivo cumplido'), 64, y+40, { font:'700 40px '+CE_FONT_TITULO, color:'#f4e4b8', espaciado:-1 }); } },
     { h: 2+28+60+22+8, draw: function(y){
         ctx.strokeStyle = '#c9a04e'; ctx.lineWidth = 2;
