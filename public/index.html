@@ -4853,6 +4853,7 @@ async function ceComponer(card, img){
   ctx.fillStyle = '#0B0C0E';
   ctx.fillRect(0, 0, W, H);
 
+  let _dbg = '';   // TEMPORAL: diagnóstico del recorte -- ver nota antes de toBlob() abajo.
   if(img && img.naturalWidth > 0){
     const rc = card.getBoundingClientRect();
     const k = W / rc.width;                       // pantalla -> 1080 px
@@ -4886,6 +4887,10 @@ async function ceComponer(card, img){
     ctx.translate(-dw / 2, -dh / 2);
     ctx.drawImage(img, sxBase, syBase, swBase, shBase, 0, 0, dw, dh);
     ctx.restore();
+    _dbg = 'ajuste x='+ajuste.x.toFixed(1)+' y='+ajuste.y.toFixed(1)+' z='+zoom.toFixed(2)
+      +' | rc='+rc.width.toFixed(0)+'x'+rc.height.toFixed(0)
+      +' | nat='+img.naturalWidth+'x'+img.naturalHeight
+      +' | sw='+swBase.toFixed(0)+' sh='+shBase.toFixed(0);
   }
 
   // La tarjeta sin la foto: transparente donde ella iba.
@@ -4914,6 +4919,20 @@ async function ceComponer(card, img){
     sobre.onerror = function(){ rej(new Error('capa')); };
     sobre.src = capa;
   });
+
+  // TEMPORAL -- solo para diagnosticar el reporte de "la plantilla sigue
+  // corrida": pinta los valores reales que usó el recorte directamente
+  // sobre la imagen exportada, para verlos en una captura sin necesitar
+  // consola. Quitar en cuanto se confirme la causa.
+  if(_dbg){
+    ctx.font = '20px monospace';
+    ctx.textBaseline = 'top';
+    const pad = 14, tw = ctx.measureText(_dbg).width;
+    ctx.fillStyle = 'rgba(0,0,0,.72)';
+    ctx.fillRect(0, 0, tw + pad*2, 30 + pad);
+    ctx.fillStyle = '#B8FF2E';
+    ctx.fillText(_dbg, pad, pad);
+  }
 
   return await new Promise(function(res){
     lienzo.toBlob(function(b){ res(b); }, 'image/png');
