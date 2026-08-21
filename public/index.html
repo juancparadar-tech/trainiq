@@ -4984,10 +4984,20 @@ async function ceComponer(card, imgFondo, imgReal){
   // capa capturada tapaba la foto por completo (salia todo negro). Se pone
   // transparente durante la captura; el color de marca ya lo pinta el lienzo
   // como base, asi que las zonas sin foto siguen viendose igual.
+  //
+  // display:none, NO visibility:hidden: las dos fotos llevan `filter`
+  // (blur/drop-shadow) desde el fondo desenfocado -- Safari, al armar el
+  // <foreignObject> de la captura, seguía filtrando/pintando ALGO de un
+  // elemento oculto solo con visibility:hidden (su filtro seguía "vivo"
+  // aunque el elemento no se viera), y eso era el rectángulo gris
+  // translúcido con bordes rectos que aparecía en varias plantillas
+  // distintas -- no era el fondo borroso en sí, era esta fuga. Las dos
+  // <img> son position:absolute, así que quitarlas del todo con
+  // display:none no mueve nada más en el layout.
   const ocultar = [imgFondo, imgReal].filter(Boolean);
-  const visPrev = ocultar.map(function(im){ return im.style.visibility; });
+  const dispPrev = ocultar.map(function(im){ return im.style.display; });
   const bgPrev = card.style.background;
-  ocultar.forEach(function(im){ im.style.visibility = 'hidden'; });
+  ocultar.forEach(function(im){ im.style.display = 'none'; });
   card.style.background = 'transparent';
   let capa;
   try{
@@ -4995,7 +5005,7 @@ async function ceComponer(card, imgFondo, imgReal){
       width:W, height:H, pixelRatio:1, backgroundColor:null,
     });
   } finally {
-    ocultar.forEach(function(im, i){ im.style.visibility = visPrev[i] || ''; });
+    ocultar.forEach(function(im, i){ im.style.display = dispPrev[i] || ''; });
     card.style.background = bgPrev;
   }
 
