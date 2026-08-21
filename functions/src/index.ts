@@ -860,9 +860,18 @@ export const generatePlan = onCall({ secrets }, async (req) => {
   try {
     // Nivel 4 (coach): si incertidumbre detecto posible INFRAESTIMACION del ETP,
     // el motor no corrige el ETP — cambia la estrategia de prescripcion.
+    // Mismos tres tipos que sesgoInfraComputeState (ver más abajo, ruta
+    // computeStateCore) -- BUG CORREGIDO (ago 2026): esta ruta (generatePlan,
+    // la que corre al crear el plan inicial) le faltaba "divergencia_fc_ritmo",
+    // así que un atleta cuyo único voto de sesgo viniera de la divergencia
+    // FC/ritmo interna arrancaba su plan sin la degradación de estrategia que
+    // el coach pidió, aunque la misma bandera sí activara la degradación en
+    // cuanto corriera el primer recálculo periódico. Las dos rutas deben
+    // coincidir: es la misma decisión fisiológica, no dos.
     const sesgoInfra = ((etp.incertidumbre as any)?.banderas ?? []).some(
       (b: any) => b?.direccion === "infraestima" &&
-        (b?.tipo === "intensidad_insuficiente" || b?.tipo === "divergencia_externa"),
+        (b?.tipo === "intensidad_insuficiente" || b?.tipo === "divergencia_externa" ||
+         b?.tipo === "divergencia_fc_ritmo"),
     );
     plan = generarBloque({ ctlActual, ctlPico, fcmax, config: cfg, numSemanas: 4,
       umbralSegPorKm, tsb,

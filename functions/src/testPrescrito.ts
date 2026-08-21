@@ -48,6 +48,7 @@
  */
 
 import { Sesion } from "./sesiones";
+import { paceDeZona } from "./lib/ritmoZona";
 
 // ============================================================================
 // CONSTANTES (auditables por el fisiólogo)
@@ -175,7 +176,18 @@ export function decidirTest(ctx: ContextoDecision): DecisionTest {
   const duracion = tieneExperiencia(ctx.historial) ? TEST_DURACION_MIN : TEST_CORTO_MIN;
 
   // 1. ¿La confianza es suficiente? Entonces no hace falta test.
-  if (ctx.evidenceConfidence >= CONFIANZA_PARA_TEST) {
+  // BUG CORREGIDO (ago 2026, a petición del atleta): esta compuerta cortaba
+  // el flujo ANTES de que el chequeo 2 pudiera mirar sesgoInfraestimacion --
+  // el guard de "!ctx.sesgoInfraestimacion" del chequeo 2 nunca se alcanzaba
+  // si la confianza compuesta ya estaba >= 40%. Pero confianza compuesta alta
+  // no dice nada sobre la DIRECCIÓN del error: un atleta puede tener 44% de
+  // confianza y, al mismo tiempo, dos banderas activas ("sin_esfuerzo_largo" +
+  // "divergencia_externa" hacia infraestimación) diciendo que ese 44% está
+  // sesgado hacia abajo. La confianza compuesta mide cuánta evidencia hay, no
+  // si esa evidencia apunta al valor correcto. Con sesgo detectado, el motor
+  // no debe darse por satisfecho con "hay evidencia" -- necesita evidencia que
+  // corrija la dirección, que es justo lo que un test da.
+  if (ctx.evidenceConfidence >= CONFIANZA_PARA_TEST && !ctx.sesgoInfraestimacion) {
     return {
       agendar: false, duracionMin: duracion, motivoNo: "confianza_suficiente",
       explicacion: "Tu ritmo umbral está bien respaldado por la evidencia disponible. No necesitas un test.",
@@ -266,14 +278,21 @@ export function bloquesDelTest(durMin: number, etpSegKm: number | null): unknown
   const cal = 15, enf = 10;
   // Sin objetivo de ritmo: el punto del test es que el atleta dé su máximo,
   // no que siga un ritmo prescrito. Si le damos un ritmo, sesgamos el resultado.
+  // Z1/Z2 vienen de RITMO_ZONA (lib/ritmoZona.ts), ÚNICA fuente de verdad --
+  // BUG CORREGIDO (ago 2026): este archivo tenía 1.27/1.18 copiados a mano,
+  // una quinta copia del mismo bug histórico que ya rompió zonas en cuatro
+  // sitios (ver el comentario en ritmoZona.ts). Como este archivo nunca se
+  // tocó en esa corrección, seguía sincronizado por casualidad, no por
+  // garantía -- el próximo ajuste de Z1/Z2 lo habría dejado desincronizado
+  // en silencio.
   const bloques: any[] = [
     { reps: 1, pasos: [{ tipo: "calentamiento", durMin: cal,
-        paceMinSegKm: etpSegKm ? Math.round(etpSegKm * 1.27) : undefined,
-        paceMaxSegKm: etpSegKm ? Math.round(etpSegKm * 1.18) : undefined }] },
+        paceMinSegKm: etpSegKm ? paceDeZona(etpSegKm, 1) : undefined,
+        paceMaxSegKm: etpSegKm ? paceDeZona(etpSegKm, 2) : undefined }] },
     { reps: 1, pasos: [{ tipo: "trabajo", durMin }] },   // sin ritmo objetivo: máximo esfuerzo
     { reps: 1, pasos: [{ tipo: "enfriamiento", durMin: enf,
-        paceMinSegKm: etpSegKm ? Math.round(etpSegKm * 1.18) : undefined,
-        paceMaxSegKm: etpSegKm ? Math.round(etpSegKm * 1.27) : undefined }] },
+        paceMinSegKm: etpSegKm ? paceDeZona(etpSegKm, 2) : undefined,
+        paceMaxSegKm: etpSegKm ? paceDeZona(etpSegKm, 1) : undefined }] },
   ];
   return bloques;
 }
