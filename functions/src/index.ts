@@ -504,6 +504,14 @@ async function computeStateCore(uid: string, forzarETP = false) {
     //    - Clase C (tempo): dispara recálculo semanal.
     let etpNuevo = plan.etpSegPorKm;
     let etpCambio: string | null = null;
+    // Detalle completo del último recálculo de ETP hecho en ESTA corrida (o
+    // null si no tocaba recalcular). Antes computeStateCore recalculaba el
+    // ThresholdEstimate completo (con criticalSpeed.duracionesUsadas,
+    // incertidumbre, razón...) y solo guardaba el número de ritmo -- el
+    // resto se descartaba en cada corrida y solo quedaba lo que
+    // generatePlan hubiera escrito una vez, al crear el plan. Se guarda
+    // aquí para persistirlo abajo junto con etpNuevo.
+    let etpDetalle: ThresholdEstimate | null = null;
     // `forzarETP`: salta la compuerta semanal cuando el admin pide un
     // recálculo explícito (botón "Recalcular ahora") -- sin esto, forzar
     // computeStateCore no alcanza a re-ejecutar calcularETPDelAtleta si no
@@ -517,6 +525,7 @@ async function computeStateCore(uid: string, forzarETP = false) {
       etpCambio = "Una carrera o test actualizó tu ritmo umbral.";
     } else if (tocaSemanal) {
       const etpRes = await calcularETPDelAtleta(tokens.access_token, raw, acts, fcmaxObs, iCred, uid);
+      etpDetalle = etpRes;
       if (etpRes.etpSegPorKm) {
         const anterior = plan.etpSegPorKm;
         etpNuevo = etpRes.etpSegPorKm;
@@ -615,6 +624,16 @@ async function computeStateCore(uid: string, forzarETP = false) {
         proximaSemanaIdx: vent.proximaSemanaIdx,
         readiness: calcularReadiness(today.tsb, ctlActual).readiness,
         tsb: today.tsb, ctlActual, actualizadoEn: Date.now(),
+        // Persistir el detalle completo del recálculo de ESTA corrida (ver
+        // comentario en etpDetalle más arriba) -- si no tocaba recalcular
+        // (etpDetalle null), no se toca lo que ya había, gracias al merge.
+        ...(etpDetalle ? {
+          criticalSpeed: etpDetalle.criticalSpeed ?? null,
+          evidenceConfidence: etpDetalle.evidenceConfidence,
+          incertidumbre: etpDetalle.incertidumbre ?? null,
+          etpRazon: etpDetalle.razon,
+          etpRecomendacion: etpDetalle.recomendacion,
+        } : {}),
       }, { merge: true });
     }
 
