@@ -5496,10 +5496,19 @@ async function ceComponer(card, img){
   // en vez de capturarlo.
   //
   // Esperar a que las fuentes de marca (Space Grotesk/Space Mono) estén
-  // decodificadas: si el canvas dibuja texto antes de que carguen, usa la
-  // fuente de sistema como fallback y para cuando la fuente real llega el
-  // PNG ya se exportó con el ancho/salto de línea equivocado.
-  try{ await document.fonts.ready; }catch(e){}
+  // listas para CANVAS -- no alcanza con document.fonts.ready: esa promesa
+  // resuelve en cuanto el navegador terminó de cargar lo que YA estaba
+  // pidiendo, pero Safari resuelve un FontFace de @font-face como "listo
+  // para <canvas>" recién cuando se llama a load() sobre ÉL explícitamente
+  // (o cuando ya se usó para pintar texto normal en el DOM con ese peso
+  // exacto) -- si esta tarjeta usa un peso que la vista todavía no había
+  // renderizado en pantalla, el canvas cae al fallback de sistema (por
+  // eso "Threshold" y el ritmo salían en una serif genérica en vez de
+  // Space Grotesk/Mono, aunque la vista previa en pantalla se viera bien).
+  try{
+    await Promise.all(Array.from(document.fonts).map(function(f){ return f.load().catch(function(){}); }));
+    await document.fonts.ready;
+  }catch(e){}
   const datos = ceDatosActuales();
   ceDibujarCard(ctx, ceEstado.plantilla, datos, W, H);
 
