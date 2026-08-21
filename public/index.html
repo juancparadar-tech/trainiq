@@ -4871,6 +4871,461 @@ window.ceSetFoto = function(file){
  * de pantalla completa: en la plantilla B la foto solo ocupa la mitad de
  * arriba.
  */
+/* ============================================================
+ * Dibujo del texto/plantilla EN CANVAS -- reemplaza a html-to-image.
+ *
+ * html-to-image mete el DOM en un <foreignObject> de SVG para
+ * rasterizarlo; en Safari/iOS eso venía dejando un residuo -- un
+ * rectángulo gris translúcido superpuesto a la foto, en TODAS las
+ * plantillas, con CUALQUIER foto -- confirmado con una réplica exacta
+ * del pipeline de recorte/composición en Chromium (headless, vía
+ * Playwright), donde sale perfectamente limpio. Eso prueba que el
+ * bug no está en el cálculo de encuadre/zoom (ya verificado dos veces
+ * por separado) sino específicamente en cómo Safari rasteriza ese
+ * <foreignObject> -- un bug de motor de render que no se puede
+ * depurar ni arreglar desde este lado.
+ *
+ * En vez de seguir persiguiendo eso, se dibuja el texto/degradados/
+ * bordes de cada plantilla a mano, directo en el canvas -- sin SVG,
+ * sin foreignObject, sin nada que Safari pueda garabatear. Los
+ * ceCardXxx(d) (HTML) siguen existiendo tal cual para la vista previa
+ * en pantalla y las miniaturas del picker -- ahí nunca pasan por
+ * html-to-image y siempre se vieron bien. Solo la EXPORTACIÓN final
+ * usa este camino nuevo.
+ * ============================================================ */
+
+/** Texto con letter-spacing manual (avance carácter a carácter) --
+ *  ctx.letterSpacing recién es de fiar en Safari 16.4+; esto funciona
+ *  igual en cualquier motor. Devuelve el ancho total dibujado. */
+function ceTexto(ctx, texto, x, y, opts){
+  opts = opts || {};
+  const espaciado = opts.espaciado || 0;
+  const align = opts.align || 'left';
+  ctx.font = opts.font;
+  ctx.fillStyle = opts.color || '#fff';
+  ctx.textBaseline = opts.baseline || 'alphabetic';
+  if(!espaciado){
+    ctx.textAlign = align;
+    ctx.fillText(texto, x, y);
+    return ctx.measureText(texto).width;
+  }
+  const chars = Array.from(texto);
+  const anchos = chars.map(function(c){ return ctx.measureText(c).width; });
+  const total = anchos.reduce(function(a,b){ return a+b; }, 0) + espaciado*(Math.max(0,chars.length-1));
+  let cx = x;
+  if(align === 'center') cx = x - total/2;
+  else if(align === 'right') cx = x - total;
+  ctx.textAlign = 'left';
+  for(let i=0;i<chars.length;i++){
+    ctx.fillText(chars[i], cx, y);
+    cx += anchos[i] + espaciado;
+  }
+  return total;
+}
+
+/** Ícono: recibe el fragmento SVG (mismo formato que CE_FAM_ICON/CE_LOGO,
+ *  con CURR ya reemplazado por el color real) y lo dibuja escalado desde
+ *  su viewBox 0 0 24 24 (o 0 0 72 72 para CE_LOGO, ver `vb`) a un cuadro
+ *  (x,y,size,size). */
+function ceIcono(ctx, svgFrag, x, y, size, vb){
+  vb = vb || 24;
+  const cont = document.createElement('div');
+  cont.innerHTML = '<svg xmlns="http://www.w3.org/2000/svg">'+svgFrag+'</svg>';
+  const nodos = cont.firstChild.childNodes;
+  ctx.save();
+  ctx.translate(x, y);
+  ctx.scale(size/vb, size/vb);
+  nodos.forEach(function(n){
+    if(n.nodeType !== 1) return;
+    const stroke = n.getAttribute('stroke');
+    const fill = n.getAttribute('fill');
+    const sw = parseFloat(n.getAttribute('stroke-width')) || 2;
+    const cap = n.getAttribute('stroke-linecap') || 'butt';
+    const join = n.getAttribute('stroke-linejoin') || 'miter';
+    let ruta;
+    if(n.tagName === 'path'){
+      ruta = new Path2D(n.getAttribute('d'));
+    } else if(n.tagName === 'circle'){
+      ruta = new Path2D();
+      ruta.arc(parseFloat(n.getAttribute('cx')), parseFloat(n.getAttribute('cy')), parseFloat(n.getAttribute('r')), 0, Math.PI*2);
+    } else return;
+    if(fill && fill !== 'none'){ ctx.fillStyle = fill; ctx.fill(ruta); }
+    if(stroke && stroke !== 'none'){
+      ctx.strokeStyle = stroke; ctx.lineWidth = sw; ctx.lineCap = cap; ctx.lineJoin = join;
+      ctx.stroke(ruta);
+    }
+  });
+  ctx.restore();
+}
+
+/** Trazado de rectángulo con esquinas redondeadas (Path2D reutilizable
+ *  para fill y/o stroke). */
+function ceRutaRedonda(x, y, w, h, r){
+  const ruta = new Path2D();
+  r = Math.min(r, w/2, h/2);
+  ruta.moveTo(x+r, y);
+  ruta.arcTo(x+w, y, x+w, y+h, r);
+  ruta.arcTo(x+w, y+h, x, y+h, r);
+  ruta.arcTo(x, y+h, x, y, r);
+  ruta.arcTo(x, y, x+w, y, r);
+  ruta.closePath();
+  return ruta;
+}
+
+/** Degradado lineal de arriba a abajo sobre todo el lienzo -- paradas:
+ *  array de [fracción 0-1, colorCss]. */
+function ceScrimLineal(ctx, W, H, paradas){
+  const g = ctx.createLinearGradient(0, 0, 0, H);
+  paradas.forEach(function(p){ g.addColorStop(p[0], p[1]); });
+  ctx.fillStyle = g;
+  ctx.fillRect(0, 0, W, H);
+}
+
+/** Hex color + alfa 0-1 -> rgba() css. */
+function ceAlfa(hex, a){
+  hex = hex.replace('#','');
+  const r = parseInt(hex.substr(0,2),16), g = parseInt(hex.substr(2,2),16), b = parseInt(hex.substr(4,2),16);
+  return 'rgba('+r+','+g+','+b+','+a+')';
+}
+
+const CE_FONT_TITULO = "'Space Grotesk'";
+const CE_FONT_DATO = "'Space Mono'";
+
+/**
+ * Apila filas de contenido ANCLADAS AL FONDO del bloque -- replica el
+ * patrón `position:absolute;bottom:Npx` + flujo normal que usan casi
+ * todas las plantillas HTML (el bloque de texto crece hacia ARRIBA desde
+ * un borde inferior fijo, no hacia abajo desde uno superior). `filas` es
+ * un array de {h, draw(yTope)}; se calcula la altura total y se dibuja
+ * cada fila en orden, de modo que la ÚLTIMA fila termine exactamente en
+ * H - marginBottom.
+ */
+function ceApilarDesdeAbajo(H, marginBottom, filas){
+  const totalH = filas.reduce(function(s,f){ return s+f.h; }, 0);
+  let y = H - marginBottom - totalH;
+  filas.forEach(function(f){ f.draw(y); y += f.h; });
+}
+
+/* ---------- Cabecera compartida: logo/ícono + fecha, esquina superior ---------- */
+function ceDibujarLogoTexto(ctx, x, y, color){
+  // CE_LOGO en un cuadrado de 78x78 con fondo translúcido, + "Threshold"
+  // -- igual que .ce-logo en el HTML (icono | texto, gap 18).
+  const box = 78;
+  ctx.fillStyle = 'rgba(255,255,255,.16)';
+  ctx.fill(ceRutaRedonda(x, y, box, box, 20));
+  ceIcono(ctx, CE_LOGO.replace(/width="46" height="46" /,''), x+16, y+16, 46, 72);
+  ceTexto(ctx, 'Threshold', x+box+18, y+box/2, { font:'700 54px '+CE_FONT_TITULO, color:'#fff', baseline:'middle', espaciado:-0.6 });
+}
+
+/* ================= PLANTILLAS ================= */
+
+function ceDibujarEditorial(ctx, d, W, H){
+  ceScrimLineal(ctx, W, H, [[0,'rgba(11,12,14,.20)'],[0.30,'rgba(11,12,14,0)'],[0.62,'rgba(11,12,14,.55)'],[1,'rgba(11,12,14,.97)']]);
+  const color = d.color || CE_ACCENT;
+  ceDibujarLogoTexto(ctx, 64, 64, color);
+  ceTexto(ctx, (d.fechaCorta||'').toUpperCase(), W-64, 64+26, { font:'700 26px '+CE_FONT_DATO, color:'rgba(255,255,255,.88)', align:'right', espaciado:1.6 });
+
+  ceApilarDesdeAbajo(H, 96, [
+    { h: 28+34, draw: function(y){ ceTexto(ctx, (d.tipo||'').toUpperCase(), 64, y+28, { font:'700 28px '+CE_FONT_DATO, color:color, espaciado:6 }); } },
+    { h: 200*0.78+12, draw: function(y){ ceTexto(ctx, d.pace||'', 64, y+200*0.78, { font:'700 200px '+CE_FONT_TITULO, color:'#fff', espaciado:-9 }); } },
+    { h: 26+52, draw: function(y){ ceTexto(ctx, '/KM · RITMO MEDIO', 64, y+26, { font:'400 26px '+CE_FONT_DATO, color:'rgba(255,255,255,.6)', espaciado:2 }); } },
+    { h: 2+32+64+22+8, draw: function(y){
+        ctx.strokeStyle = 'rgba(255,255,255,.22)'; ctx.lineWidth = 2;
+        ctx.beginPath(); ctx.moveTo(64, y+1); ctx.lineTo(W-64, y+1); ctx.stroke();
+        const yTxt = y+2+32;
+        ceTexto(ctx, d.duracion||'', 64, yTxt+64, { font:'700 64px '+CE_FONT_TITULO, color:'#fff', espaciado:-2 });
+        ceTexto(ctx, 'DURACIÓN', 64, yTxt+64+22+8, { font:'400 22px '+CE_FONT_DATO, color:'rgba(255,255,255,.55)', espaciado:2.2 });
+        ceTexto(ctx, d.distancia||'', 64+56+240, yTxt+64, { font:'700 64px '+CE_FONT_TITULO, color:'#fff', espaciado:-2 });
+        ceTexto(ctx, 'DISTANCIA', 64+56+240, yTxt+64+22+8, { font:'400 22px '+CE_FONT_DATO, color:'rgba(255,255,255,.55)', espaciado:2.2 });
+      } },
+  ]);
+}
+
+function ceDibujarData(ctx, d, W, H){
+  ceScrimLineal(ctx, W, H, [[0,'rgba(11,12,14,.55)'],[0.40,'rgba(11,12,14,.22)'],[1,'rgba(11,12,14,.9)']]);
+  const color = d.color || CE_ACCENT;
+  ctx.strokeStyle = ceAlfa(colorHexOnly(color), .4); ctx.lineWidth = 2;
+  ctx.stroke(ceRutaRedonda(28, 28, W-56, H-56, 24));
+  ceTexto(ctx, 'THRESHOLD', 72, 72+24, { font:'700 24px '+CE_FONT_DATO, color:color, espaciado:2.4 });
+  ceTexto(ctx, (d.fechaCorta||'').toUpperCase(), W-72, 72+24, { font:'700 24px '+CE_FONT_DATO, color:color, align:'right', espaciado:2.4 });
+
+  const fam = ceFamKey(d);
+  const ico = (CE_FAM_ICON[fam]||CE_FAM_ICON.facil).replace(/CURR/g,color);
+  ceApilarDesdeAbajo(H, 104, [
+    { h: 26+20, draw: function(y){ ceIcono(ctx, ico, 72, y-2, 26); ceTexto(ctx, (d.tipo||'').toUpperCase(), 72+38, y+21, { font:'700 26px '+CE_FONT_DATO, color:'rgba(255,255,255,.75)', espaciado:3.6 }); } },
+    { h: 150*0.85+10, draw: function(y){ ceTexto(ctx, d.pace||'', 72, y+150*0.85, { font:'700 150px '+CE_FONT_DATO, color:'#fff', espaciado:-6 }); } },
+    { h: 24+44, draw: function(y){ ceTexto(ctx, 'MIN/KM · RITMO MEDIO', 72, y+24, { font:'400 24px '+CE_FONT_DATO, color:'rgba(255,255,255,.55)', espaciado:1.4 }); } },
+    { h: 132, draw: function(y){
+        const cw = (W-144-2)/2, ch = 132;
+        ctx.fillStyle = 'rgba(11,12,14,.7)';
+        ctx.fillRect(72, y, cw, ch);
+        ctx.fillRect(72+cw+2, y, cw, ch);
+        ceTexto(ctx, 'DURACIÓN', 72+30, y+30, { font:'400 20px '+CE_FONT_DATO, color:'rgba(255,255,255,.5)', espaciado:2 });
+        ceTexto(ctx, d.duracion||'', 72+30, y+30+56, { font:'700 56px '+CE_FONT_DATO, color:'#fff' });
+        ceTexto(ctx, 'DISTANCIA', 72+cw+2+30, y+30, { font:'400 20px '+CE_FONT_DATO, color:'rgba(255,255,255,.5)', espaciado:2 });
+        ceTexto(ctx, d.distancia||'', 72+cw+2+30, y+30+56, { font:'700 56px '+CE_FONT_DATO, color:'#fff' });
+      } },
+  ]);
+}
+
+function colorHexOnly(c){ return c && c[0]==='#' ? c : '#B8FF2E'; }
+
+function ceDibujarDeportivo(ctx, d, W, H){
+  const color = colorHexOnly(d.color || CE_ACCENT);
+  ceScrimLineal(ctx, W, H, [[0, ceAlfa(color,.18)],[0.38,'rgba(11,12,14,0)'],[0.76,'rgba(11,12,14,.72)'],[1,'rgba(11,12,14,.98)']]);
+  const fam = ceFamKey(d);
+  const ico = (CE_FAM_ICON[fam]||CE_FAM_ICON.facil).replace(/CURR/g,'#0B0C0E');
+  ctx.fillStyle = color;
+  ctx.fill(ceRutaRedonda(64, 64, 70, 70, 20));
+  ceIcono(ctx, ico, 64+14, 64+14, 42);
+  ceTexto(ctx, 'Threshold', 64+70+20, 64+35, { font:'700 48px '+CE_FONT_TITULO, color:'#fff', baseline:'middle', espaciado:-.5 });
+
+  ceApilarDesdeAbajo(H, 96, [
+    { h: 54+36, draw: function(y){
+        const w = ceTexto(ctx, (d.tipo||'').toUpperCase(), 64+40, y+34, { font:'700 26px '+CE_FONT_DATO, color:'#0B0C0E', espaciado:1.3 });
+        ctx.fillStyle = color; ctx.fill(ceRutaRedonda(64, y, w+80, 54, 27));
+        ceIcono(ctx, ico, 64+18, y+15, 24);
+        ctx.fillStyle = '#0B0C0E';
+        ceTexto(ctx, (d.tipo||'').toUpperCase(), 64+56, y+34, { font:'700 26px '+CE_FONT_DATO, color:'#0B0C0E', espaciado:1.3 });
+      } },
+    { h: 190*0.8+8, draw: function(y){ ceTexto(ctx, d.pace||'', 64, y+190*0.8, { font:'700 190px '+CE_FONT_TITULO, color:'#fff', espaciado:-8 }); } },
+    { h: 26+44, draw: function(y){ ceTexto(ctx, '/KM · RITMO MEDIO', 64, y+26, { font:'400 26px '+CE_FONT_DATO, color:color, espaciado:2.1 }); } },
+    { h: 120, draw: function(y){
+        ceTarjetaVidrio(ctx, 64, y, (W-64*2-16)/2, 120, 'Duración', d.duracion);
+        ceTarjetaVidrio(ctx, 64+(W-64*2-16)/2+16, y, (W-64*2-16)/2, 120, 'Distancia', d.distancia);
+      } },
+  ]);
+}
+
+function ceTarjetaVidrio(ctx, x, y, w, h, etiqueta, valor){
+  ctx.fillStyle = 'rgba(20,22,20,.72)';
+  ctx.strokeStyle = 'rgba(255,255,255,.18)'; ctx.lineWidth = 1;
+  const r = ceRutaRedonda(x, y, w, h, 20);
+  ctx.fill(r); ctx.stroke(r);
+  ceTexto(ctx, etiqueta.toUpperCase(), x+32, y+28+22, { font:'400 22px '+CE_FONT_DATO, color:'rgba(255,255,255,.66)', espaciado:1.3 });
+  ceTexto(ctx, valor||'', x+32, y+28+22+12+64, { font:'700 64px '+CE_FONT_TITULO, color:'#fff', espaciado:-2 });
+}
+
+function ceDibujarMinimal(ctx, d, W, H){
+  const color = colorHexOnly(d.color || CE_ACCENT);
+  ceScrimLineal(ctx, W, H, [[0,'rgba(11,12,14,.42)'],[0.28,'rgba(11,12,14,.06)'],[0.54,'rgba(11,12,14,.12)'],[1,'rgba(11,12,14,.92)']]);
+  ceTexto(ctx, 'THRESHOLD', W/2, 72+40*0.8, { font:'500 40px '+CE_FONT_TITULO, color:'rgba(255,255,255,.92)', align:'center', espaciado:12.8 });
+
+  const fam = ceFamKey(d);
+  const ico = (CE_FAM_ICON[fam]||CE_FAM_ICON.facil).replace(/CURR/g,color);
+  ceApilarDesdeAbajo(H, 110, [
+    { h: 26+40, draw: function(y){
+        const tipo = (d.tipo||'').toUpperCase();
+        ctx.font = '400 26px '+CE_FONT_DATO;
+        const tw = ctx.measureText(tipo).width + tipo.length*6.2;
+        const total = tw + 26 + 12;
+        let cx = W/2 - total/2;
+        ceIcono(ctx, ico, cx, y, 26);
+        ceTexto(ctx, tipo, cx+26+12, y+21, { font:'400 26px '+CE_FONT_DATO, color:color, espaciado:6.2 });
+      } },
+    { h: 176*0.85+14, draw: function(y){ ceTexto(ctx, d.pace||'', W/2, y+176*0.85, { font:'700 176px '+CE_FONT_TITULO, color:'#fff', align:'center', espaciado:-6 }); } },
+    { h: 26+56, draw: function(y){ ceTexto(ctx, '/KM · RITMO MEDIO', W/2, y+26, { font:'400 26px '+CE_FONT_DATO, color:'rgba(255,255,255,.55)', align:'center', espaciado:3.6 }); } },
+    { h: 70, draw: function(y){
+        const cx = W/2;
+        ceTexto(ctx, d.duracion||'', cx-28-160, y+60, { font:'700 60px '+CE_FONT_TITULO, color:'#fff', align:'center', espaciado:-2 });
+        ceTexto(ctx, 'DURACIÓN', cx-28-160, y+60+22+8, { font:'400 22px '+CE_FONT_DATO, color:'rgba(255,255,255,.5)', align:'center', espaciado:2.2 });
+        ctx.strokeStyle = 'rgba(255,255,255,.2)'; ctx.lineWidth = 2;
+        ctx.beginPath(); ctx.moveTo(cx,y); ctx.lineTo(cx,y+70); ctx.stroke();
+        ceTexto(ctx, d.distancia||'', cx+28+160, y+60, { font:'700 60px '+CE_FONT_TITULO, color:'#fff', align:'center', espaciado:-2 });
+        ceTexto(ctx, 'DISTANCIA', cx+28+160, y+60+22+8, { font:'400 22px '+CE_FONT_DATO, color:'rgba(255,255,255,.5)', align:'center', espaciado:2.2 });
+      } },
+  ]);
+}
+
+/* Texto con fillStyle en degradado lineal horizontal, midiendo primero el
+ * ancho para que el degradado quede acotado al texto (como el
+ * background-clip:text del HTML) y no a todo el canvas. */
+function ceTextoGrad(ctx, texto, x, y, opts, paradas){
+  ctx.font = opts.font;
+  const w = ctx.measureText(texto).width;
+  const g = ctx.createLinearGradient(x, 0, x+w, 0);
+  paradas.forEach(function(p){ g.addColorStop(p[0], p[1]); });
+  ceTexto(ctx, texto, x, y, Object.assign({}, opts, { color: g }));
+}
+
+/* Rejilla fina (grid) tipo la de ceCardTest -- líneas cada `paso` px con
+ * el color/alfa dado, cubriendo todo el lienzo. */
+function ceRejilla(ctx, W, H, paso, colorLinea){
+  ctx.strokeStyle = colorLinea; ctx.lineWidth = 1;
+  ctx.beginPath();
+  for(let x=0; x<=W; x+=paso){ ctx.moveTo(x+.5, 0); ctx.lineTo(x+.5, H); }
+  for(let y=0; y<=H; y+=paso){ ctx.moveTo(0, y+.5); ctx.lineTo(W, y+.5); }
+  ctx.stroke();
+}
+
+function ceDibujarCarrera(ctx, d, W, H){
+  ceScrimLineal(ctx, W, H, [[0,'rgba(212,175,90,.30)'],[0.32,'rgba(11,12,14,0)'],[0.62,'rgba(10,8,4,.55)'],[1,'rgba(8,7,5,.98)']]);
+  const rg = ctx.createRadialGradient(W*.5,H*1.18,0, W*.5,H*1.18,H*.7*1.2);
+  rg.addColorStop(0,'rgba(212,175,90,.32)'); rg.addColorStop(.66,'rgba(212,175,90,0)');
+  ctx.fillStyle = rg; ctx.fillRect(0,0,W,H);
+
+  const icoMeta = CE_FAM_ICON.carrera.replace(/CURR/g,'#2a2109');
+  ctx.font = '800 26px '+CE_FONT_TITULO;
+  const metaTxt = 'META';
+  const metaTw = ctx.measureText(metaTxt).width + metaTxt.length*1.56 + 26+12;
+  const pillW = metaTw + 26*2, pillH = 26+12*2+2;
+  const pg = ctx.createLinearGradient(64,64,64+pillW,64+pillH);
+  pg.addColorStop(0,'#f0d896'); pg.addColorStop(1,'#c9a04e');
+  ctx.fillStyle = pg;
+  ctx.fill(ceRutaRedonda(64, 64, pillW, pillH, pillH/2));
+  ceIcono(ctx, icoMeta, 64+26, 64+13, 26);
+  ceTexto(ctx, metaTxt, 64+26+26+12, 64+13+21, { font:'800 26px '+CE_FONT_TITULO, color:'#2a2109', espaciado:1.56 });
+  ceTexto(ctx, 'Threshold', W-64, 64+44+35, { font:'700 44px '+CE_FONT_TITULO, color:'#f0d896', align:'right', baseline:'middle', espaciado:-.5 });
+
+  ceApilarDesdeAbajo(H, 96, [
+    { h: 28+16, draw: function(y){ ceTexto(ctx, (d.titulo||d.tipo||'').toUpperCase(), 64, y+28, { font:'700 28px '+CE_FONT_DATO, color:'#e8c877', espaciado:4.5 }); } },
+    { h: 150*0.82+16, draw: function(y){ ceTextoGrad(ctx, d.pace||'', 64, y+150*0.82, { font:'700 150px '+CE_FONT_TITULO, espaciado:-6 }, [[0,'#fbeec0'],[1,'#d4af5a']]); } },
+    { h: d.distancia ? (40+44) : 44, draw: function(y){ if(d.distancia) ceTexto(ctx, (d.distancia+' · objetivo cumplido'), 64, y+40, { font:'700 40px '+CE_FONT_TITULO, color:'#f4e4b8', espaciado:-1 }); } },
+    { h: 2+28+60+22+8, draw: function(y){
+        ctx.strokeStyle = '#c9a04e'; ctx.lineWidth = 2;
+        ctx.beginPath(); ctx.moveTo(64, y+1); ctx.lineTo(W-64, y+1); ctx.stroke();
+        ceTexto(ctx, d.duracion||'', 64, y+2+28+60, { font:'700 60px '+CE_FONT_TITULO, color:'#e8c877', espaciado:-2 });
+        ceTexto(ctx, 'TIEMPO', 64, y+2+28+60+22+8, { font:'400 22px '+CE_FONT_DATO, color:'rgba(255,255,255,.55)', espaciado:2.2 });
+      } },
+  ]);
+}
+
+function ceDibujarHito(ctx, d, W, H){
+  const est = CE_ACCENT;
+  ctx.fillStyle = '#0a0b0c'; ctx.fillRect(0,0,W,H);
+  const rg = ctx.createRadialGradient(W*.5,0,0, W*.5,0,H*1.0*1.3);
+  rg.addColorStop(0,'rgba(184,255,46,.22)'); rg.addColorStop(.55,'rgba(184,255,46,0)');
+  ctx.fillStyle = rg; ctx.fillRect(0,0,W,H);
+
+  ceTexto(ctx, 'Threshold', W/2, 72+44*0.8, { font:'700 44px '+CE_FONT_TITULO, color:'#fff', align:'center', espaciado:-1 });
+
+  const cy = H*0.34;
+  ctx.fillStyle = est;
+  ctx.beginPath(); ctx.arc(W/2, cy-90, 75, 0, Math.PI*2); ctx.fill();
+  const estrella = 'M12 3l2.5 5 5.5.8-4 3.9.9 5.5L12 15.5 7.1 18.2l.9-5.5-4-3.9 5.5-.8z';
+  ctx.save(); ctx.translate(W/2-82/2, cy-90-82/2); ctx.scale(82/24,82/24);
+  ctx.strokeStyle = '#0b0c0e'; ctx.lineWidth = 2*(24/82); ctx.lineJoin = 'round';
+  ctx.stroke(new Path2D(estrella));
+  ctx.restore();
+  ceTexto(ctx, (d.titulo||'NUEVO RÉCORD').toUpperCase(), W/2, cy-90+75+40+30, { font:'400 30px '+CE_FONT_DATO, color:est, align:'center', espaciado:7.5 });
+  ceTexto(ctx, d.pace||'', W/2, cy-90+75+40+30+28+150*0.85, { font:'700 150px '+CE_FONT_TITULO, color:'#fff', align:'center', espaciado:-6 });
+
+  ceApilarDesdeAbajo(H, 96, [
+    d.mejora ? { h: 64+8+24+40, draw: function(y){
+        ceTexto(ctx, d.mejora, W/2, y+64, { font:'700 64px '+CE_FONT_TITULO, color:est, align:'center', espaciado:-2 });
+        ceTexto(ctx, 'VS TU MARCA ANTERIOR', W/2, y+64+8+24, { font:'400 24px '+CE_FONT_DATO, color:'rgba(255,255,255,.55)', align:'center', espaciado:2.9 });
+      } } : { h: 0, draw: function(){} },
+    { h: 56, draw: function(y){
+        const cols = d.distancia ? [
+          { v: d.duracion||'', l: 'TIEMPO', cx: W/2-28-100 },
+          { v: d.distancia||'', l: 'DISTANCIA', cx: W/2+28+100 },
+        ] : [ { v: d.duracion||'', l: 'TIEMPO', cx: W/2 } ];
+        cols.forEach(function(c){
+          ceTexto(ctx, c.v, c.cx, y+56, { font:'700 56px '+CE_FONT_TITULO, color:'#fff', align:'center', espaciado:-2 });
+          ceTexto(ctx, c.l, c.cx, y+56+22+8, { font:'400 22px '+CE_FONT_DATO, color:'rgba(255,255,255,.5)', align:'center', espaciado:2.2 });
+        });
+      } },
+  ]);
+}
+
+function ceDibujarTest(ctx, d, W, H){
+  const c = '#3ecf8e';
+  ctx.fillStyle = '#0a0b0c'; ctx.fillRect(0,0,W,H);
+  const g = ctx.createLinearGradient(0,0,0,H*0.3);
+  g.addColorStop(0,'#0d130f'); g.addColorStop(1,'#0a0b0c');
+  ctx.fillStyle = g; ctx.fillRect(0,0,W,H*0.3);
+  ceRejilla(ctx, W, H, 64, ceAlfa(c,.05));
+  ctx.strokeStyle = ceAlfa(c,.4); ctx.lineWidth = 2;
+  ctx.stroke(ceRutaRedonda(28, 28, W-56, H-56, 24));
+  ceTexto(ctx, 'THRESHOLD · TEST', 72, 72+24, { font:'700 24px '+CE_FONT_DATO, color:c, espaciado:2.9 });
+  ceTexto(ctx, (d.fechaCorta||'').toUpperCase(), W-72, 72+24, { font:'700 24px '+CE_FONT_DATO, color:c, align:'right', espaciado:2.9 });
+
+  const yc = H*0.42;
+  ceIcono(ctx, CE_FAM_ICON.test.replace(/CURR/g,c), 72, yc-2, 26);
+  ceTexto(ctx, (d.titulo||'Nuevo umbral').toUpperCase(), 72+26+12, yc+21, { font:'700 26px '+CE_FONT_DATO, color:'rgba(255,255,255,.65)', espaciado:4.2 });
+  ceTexto(ctx, d.pace||'', 72, yc+16+170*0.85, { font:'700 170px '+CE_FONT_DATO, color:'#fff', espaciado:-7 });
+  ceTexto(ctx, 'MIN/KM', 72, yc+16+170*0.85+8+26, { font:'700 26px '+CE_FONT_DATO, color:c });
+
+  ceApilarDesdeAbajo(H, 100, [
+    { h: 116, draw: function(y){
+        const cw = (W-144-2)/2, ch = 116;
+        ctx.fillStyle = 'rgba(11,12,14,.75)';
+        ctx.fillRect(72, y, cw, ch); ctx.fillRect(72+cw+2, y, cw, ch);
+        const lbl1 = d.umbralAnterior ? 'UMBRAL ANTERIOR' : 'DURACIÓN';
+        const lbl2 = d.precision ? 'PRECISIÓN' : 'DISTANCIA';
+        ceTexto(ctx, lbl1, 72+30, y+28, { font:'400 20px '+CE_FONT_DATO, color:'rgba(255,255,255,.5)', espaciado:2 });
+        ceTexto(ctx, d.umbralAnterior||d.duracion||'', 72+30, y+28+8+52, { font:'700 52px '+CE_FONT_DATO, color:'#fff' });
+        ceTexto(ctx, lbl2, 72+cw+2+30, y+28, { font:'400 20px '+CE_FONT_DATO, color:'rgba(255,255,255,.5)', espaciado:2 });
+        ceTexto(ctx, d.precision||d.distancia||'', 72+cw+2+30, y+28+8+52, { font:'700 52px '+CE_FONT_DATO, color:'#fff' });
+      } },
+  ]);
+}
+
+function ceDibujarLibre(ctx, d, W, H){
+  const color = colorHexOnly(d.color || CE_ACCENT);
+  ceScrimLineal(ctx, W, H, [[0, ceAlfa(color,.18)],[0.38,'rgba(11,12,14,0)'],[0.76,'rgba(11,12,14,.72)'],[1,'rgba(11,12,14,.98)']]);
+  ceDibujarLogoTexto(ctx, 64, 64, color);
+  ceTexto(ctx, (d.fechaCorta||'').toUpperCase(), W-64, 64+26, { font:'700 26px '+CE_FONT_DATO, color:'rgba(255,255,255,.88)', align:'right', espaciado:1.6 });
+
+  const fam = ceFamKey(d);
+  const ico = (CE_FAM_ICON[fam]||'').replace(/CURR/g,'#0B0C0E');
+  const conNota = !!(d.nota||'').trim();
+  ceApilarDesdeAbajo(H, 96, [
+    { h: 54+40, draw: function(y){
+        ctx.font = '700 26px '+CE_FONT_DATO;
+        const tipo = (d.tipo||'').toUpperCase();
+        const tw = ctx.measureText(tipo).width + tipo.length*1.3 + 26+12;
+        ctx.fillStyle = color; ctx.fill(ceRutaRedonda(64, y, tw+28*2, 54, 27));
+        ceIcono(ctx, ico, 64+28, y+14, 26);
+        ceTexto(ctx, tipo, 64+28+26+12, y+34, { font:'700 26px '+CE_FONT_DATO, color:'#0B0C0E', espaciado:1.3 });
+      } },
+    { h: 120 + (conNota?32:0), draw: function(y){
+        const cw = (W-64*2-16)/2;
+        ceTarjetaVidrio(ctx, 64, y, cw, 120, 'Duración', d.duracion||'—');
+        ceTarjetaVidrio(ctx, 64+cw+16, y, cw, 120, d.distLabel||'Distancia', d.distancia||'—');
+      } },
+    conNota ? { h: 30*1.42*3, draw: function(y){
+        ceTextoMultilinea(ctx, d.nota, 64, y, W-64*2-160, 30*1.42, { font:'400 30px '+CE_FONT_TITULO, color:'rgba(255,255,255,.82)' });
+      } } : { h: 0, draw: function(){} },
+  ]);
+}
+
+/* Envuelve texto a varias líneas dentro de un ancho máximo -- las notas
+ * libres del atleta pueden ser cualquier largo, a diferencia del resto de
+ * campos (todos cortos y de una sola línea). */
+function ceTextoMultilinea(ctx, texto, x, y, maxW, lineH, opts){
+  ctx.font = opts.font;
+  const palabras = String(texto||'').split(/\s+/);
+  let linea = '', cy = y + lineH*0.78;
+  const lineas = [];
+  palabras.forEach(function(p){
+    const prueba = linea ? linea+' '+p : p;
+    if(ctx.measureText(prueba).width > maxW && linea){ lineas.push(linea); linea = p; }
+    else linea = prueba;
+  });
+  if(linea) lineas.push(linea);
+  lineas.slice(0,3).forEach(function(l, i){
+    ceTexto(ctx, l, x, cy+lineH*i, opts);
+  });
+}
+
+/* Despacho plantilla->función de canvas, el mismo mapeo que ceCardHTML
+ * (ver comentario ahí) pero para el pipeline de exportación. 'a'/'b' son
+ * plantillas legado que ya no se pueden elegir desde el picker -- si por
+ * algún resquicio ceEstado.plantilla quedara en ese valor, se exporta como
+ * "editorial" en vez de fallar. */
+function ceDibujarCard(ctx, p, d, W, H){
+  if(p==='editorial') return ceDibujarEditorial(ctx, d, W, H);
+  if(p==='deportivo') return ceDibujarDeportivo(ctx, d, W, H);
+  if(p==='minimal') return ceDibujarMinimal(ctx, d, W, H);
+  if(p==='data') return ceDibujarData(ctx, d, W, H);
+  if(p==='carrera') return ceDibujarCarrera(ctx, d, W, H);
+  if(p==='hito') return ceDibujarHito(ctx, d, W, H);
+  if(p==='test') return ceDibujarTest(ctx, d, W, H);
+  if(CE_LIBRES.indexOf(p) !== -1) return ceDibujarLibre(ctx, d, W, H);
+  return ceDibujarEditorial(ctx, d, W, H);
+}
+
 async function ceComponer(card, img){
   const W = 1080, H = 1920;
   const lienzo = document.createElement('canvas');
@@ -4916,32 +5371,24 @@ async function ceComponer(card, img){
     ctx.restore();
   }
 
-  // La tarjeta sin la foto: transparente donde ella iba.
+  // Texto/degradados/bordes de la plantilla: dibujados a mano encima de la
+  // foto, directo en este mismo canvas -- ver el comentario grande al
+  // principio de este bloque (ceTexto y compañía) para el porqué. Antes esto
+  // capturaba el resto de la tarjeta con html-to-image (DOM -> SVG
+  // foreignObject -> PNG) y lo componía encima; en Safari/iOS esa captura
+  // dejaba un rectángulo gris translúcido superpuesto a la foto, en TODAS
+  // las plantillas, con CUALQUIER foto -- confirmado que no reproduce en
+  // Chromium con el mismo pipeline exacto, así que es un bug del rasterizado
+  // de foreignObject de WebKit, no del cálculo de encuadre. Se dibuja aquí
+  // en vez de capturarlo.
   //
-  // Ojo con el fondo: .ce-card lleva `background:#0B0C0E` opaco, asi que la
-  // capa capturada tapaba la foto por completo (salia todo negro). Se pone
-  // transparente durante la captura; el color de marca ya lo pinta el lienzo
-  // como base, asi que las zonas sin foto siguen viendose igual.
-  const visPrev = img ? img.style.visibility : null;
-  const bgPrev = card.style.background;
-  if(img) img.style.visibility = 'hidden';
-  card.style.background = 'transparent';
-  let capa;
-  try{
-    capa = await htmlToImage.toPng(card, {
-      width:W, height:H, pixelRatio:1, backgroundColor:null,
-    });
-  } finally {
-    if(img) img.style.visibility = visPrev || '';
-    card.style.background = bgPrev;
-  }
-
-  await new Promise(function(res, rej){
-    const sobre = new Image();
-    sobre.onload = function(){ ctx.drawImage(sobre, 0, 0, W, H); res(); };
-    sobre.onerror = function(){ rej(new Error('capa')); };
-    sobre.src = capa;
-  });
+  // Esperar a que las fuentes de marca (Space Grotesk/Space Mono) estén
+  // decodificadas: si el canvas dibuja texto antes de que carguen, usa la
+  // fuente de sistema como fallback y para cuando la fuente real llega el
+  // PNG ya se exportó con el ancho/salto de línea equivocado.
+  try{ await document.fonts.ready; }catch(e){}
+  const datos = ceDatosActuales();
+  ceDibujarCard(ctx, ceEstado.plantilla, datos, W, H);
 
   return await new Promise(function(res){
     lienzo.toBlob(function(b){ res(b); }, 'image/png');
@@ -4999,17 +5446,9 @@ window.ceAccion = async function(){
   const btn = document.getElementById('ce-btn-compartir');
   const lbl = btn.querySelector('.ce-btn-lbl');
   const card = document.getElementById('ce-card');
-  if(typeof htmlToImage==='undefined'){ lbl.textContent='Falta la librería'; setTimeout(function(){lbl.textContent=btn.dataset.label;},2000); return; }
   const w = btn.offsetWidth; btn.style.width = w+'px';
   lbl.textContent='Generando…'; btn.disabled=true;
   try{
-    // La librería mete el DOM en un <foreignObject> de SVG y en Safari las
-    // <img> salen VACÍAS en esa conversión: por eso la tarjeta llegaba con
-    // textos pero sin foto. No es tamaño ni formato, es la librería.
-    //
-    // Solución: no dejar que ella dibuje la foto. Se captura la tarjeta con la
-    // foto oculta (queda transparente) y luego se compone a mano en un canvas:
-    // primero la foto, encima la captura. Determinista en cualquier navegador.
     const blob = await ceProducirBlob(card);
     const file = new File([blob], 'threshold-entreno.png', { type:'image/png' });
 
@@ -8977,7 +9416,6 @@ async function calRecargarSilencioso(){
 
   <input type="file" id="ce-file" accept="image/*" style="display:none" onchange="ceSetFoto(this.files[0])"/>
 </div>
-<script src="https://cdn.jsdelivr.net/npm/html-to-image@1.11.11/dist/html-to-image.js"></script>
 <div class="ptr-indicator" id="ptr-state">
   <div class="ptr-spinner" id="ptr-spinner"></div>
   <span id="ptr-text">Desliza para actualizar</span>
