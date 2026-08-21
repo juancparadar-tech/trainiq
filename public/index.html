@@ -1105,6 +1105,13 @@ body:has(.sheet-overlay.open) .tabbar{display:none !important}
 .ce-photo-empty{background:radial-gradient(1100px 900px at 78% 12%,rgba(184,255,46,.20),transparent 60%),radial-gradient(900px 800px at 12% 70%,rgba(184,255,46,.09),transparent 62%),linear-gradient(165deg,#1c2018 0%,#12140f 46%,#0B0C0E 100%)}
 .ce-draghint{position:absolute;left:50%;bottom:18px;transform:translateX(-50%);background:rgba(11,12,14,.72);color:#fff;font-size:12px;font-weight:600;padding:7px 14px;border-radius:99px;pointer-events:none;transition:opacity .3s ease-out;display:flex;align-items:center;gap:6px;opacity:0;white-space:nowrap}
 .ce-draghint.on{opacity:1}
+/* Recentrar encuadre: solo visible cuando el arrastre/zoom se alejó del
+   centro -- una salida directa en vez de tener que adivinar cuánto
+   arrastrar de vuelta (ver ceAplicarAjuste). */
+.ce-reset{position:absolute;top:14px;right:14px;width:36px;height:36px;border-radius:50%;border:none;background:rgba(11,12,14,.65);backdrop-filter:blur(8px);color:#fff;display:none;align-items:center;justify-content:center;cursor:pointer;z-index:2;opacity:0;transition:opacity .2s ease-out}
+.ce-reset.on{display:flex;opacity:1}
+.ce-reset:hover{background:rgba(11,12,14,.85)}
+.ce-reset::after{content:'';position:absolute;top:50%;left:50%;transform:translate(-50%,-50%);width:44px;height:44px}
 .ce-bottombar{flex:0 0 auto;display:flex;flex-direction:column;gap:12px;padding:10px 16px calc(16px + env(safe-area-inset-bottom));background:linear-gradient(0deg,rgba(0,0,0,.55) 0%,rgba(0,0,0,.4) 60%,transparent 100%)}
 /* Selector de modo (Foto/Plantilla/Texto): sustituye la hoja "Estilo" que
    obligaba a abrir/cerrar un modal aparte para cambiar de plantilla. Todo el
@@ -4287,7 +4294,22 @@ function ceAplicarAjuste(){
   const a = ceEstado.ajuste;
   img.style.objectPosition = a.x+'% '+a.y+'%';
   img.style.transform = a.zoom > 1 ? 'scale('+a.zoom+')' : '';
+  // El botón de recentrar solo aparece cuando de verdad hay algo que
+  // deshacer -- arrastrar hasta el borde (como pasó al diagnosticar el
+  // reporte de "la plantilla sigue corrida": el encuadre real SÍ coincidía
+  // con lo exportado, solo que el arrastre había llegado al tope sin que
+  // fuera obvio) es fácil y difícil de notar; esto da una salida directa
+  // en vez de tener que adivinar cuánto arrastrar de vuelta.
+  const btn = document.getElementById('ce-reset');
+  if(btn){
+    const off = Math.abs(a.x-50) > 2 || Math.abs(a.y-50) > 2 || a.zoom > 1.02;
+    btn.classList.toggle('on', off);
+  }
 }
+window.ceResetEncuadre = function(){
+  ceEstado.ajuste = { x:50, y:50, zoom:1 };
+  ceAplicarAjuste();
+};
 /**
  * Encuadre con los dedos: un dedo arrastra (pan), dos dedos pellizcan para
  * ampliar/reducir (pinch-zoom) -- el mismo gesto de Instagram/Fotos, en vez
@@ -4853,7 +4875,6 @@ async function ceComponer(card, img){
   ctx.fillStyle = '#0B0C0E';
   ctx.fillRect(0, 0, W, H);
 
-  let _dbg = '';   // TEMPORAL: diagnóstico del recorte -- ver nota antes de toBlob() abajo.
   if(img && img.naturalWidth > 0){
     const rc = card.getBoundingClientRect();
     const k = W / rc.width;                       // pantalla -> 1080 px
@@ -4887,10 +4908,6 @@ async function ceComponer(card, img){
     ctx.translate(-dw / 2, -dh / 2);
     ctx.drawImage(img, sxBase, syBase, swBase, shBase, 0, 0, dw, dh);
     ctx.restore();
-    _dbg = 'ajuste x='+ajuste.x.toFixed(1)+' y='+ajuste.y.toFixed(1)+' z='+zoom.toFixed(2)
-      +' | rc='+rc.width.toFixed(0)+'x'+rc.height.toFixed(0)
-      +' | nat='+img.naturalWidth+'x'+img.naturalHeight
-      +' | sw='+swBase.toFixed(0)+' sh='+shBase.toFixed(0);
   }
 
   // La tarjeta sin la foto: transparente donde ella iba.
@@ -4919,20 +4936,6 @@ async function ceComponer(card, img){
     sobre.onerror = function(){ rej(new Error('capa')); };
     sobre.src = capa;
   });
-
-  // TEMPORAL -- solo para diagnosticar el reporte de "la plantilla sigue
-  // corrida": pinta los valores reales que usó el recorte directamente
-  // sobre la imagen exportada, para verlos en una captura sin necesitar
-  // consola. Quitar en cuanto se confirme la causa.
-  if(_dbg){
-    ctx.font = '20px monospace';
-    ctx.textBaseline = 'top';
-    const pad = 14, tw = ctx.measureText(_dbg).width;
-    ctx.fillStyle = 'rgba(0,0,0,.72)';
-    ctx.fillRect(0, 0, tw + pad*2, 30 + pad);
-    ctx.fillStyle = '#B8FF2E';
-    ctx.fillText(_dbg, pad, pad);
-  }
 
   return await new Promise(function(res){
     lienzo.toBlob(function(b){ res(b); }, 'image/png');
@@ -8889,6 +8892,9 @@ async function calRecargarSilencioso(){
     <div class="ce-stagewrap" id="ce-stagewrap">
       <div class="ce-card" id="ce-card"></div>
       <div class="ce-draghint" id="ce-draghint"><svg width="14" height="14" viewBox="0 0 24 24" fill="none"><path d="M12 3v18M5 8l-3 4 3 4M19 8l3 4-3 4" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></svg>Arrastra para mover · pellizca para ampliar</div>
+      <button class="ce-reset" id="ce-reset" onclick="ceResetEncuadre()" aria-label="Centrar encuadre">
+        <svg width="16" height="16" viewBox="0 0 24 24" fill="none"><path d="M3 12a9 9 0 1 1 3.5 7.1" stroke="currentColor" stroke-width="2.1" stroke-linecap="round"/><path d="M3 21v-5h5" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round"/></svg>
+      </button>
     </div>
     <div class="ce-bottombar" id="ce-bottombar">
       <!-- Selector Foto/Plantilla/Texto: reemplaza la hoja "Estilo" que había
