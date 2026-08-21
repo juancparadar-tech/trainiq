@@ -1212,10 +1212,16 @@ body:has(.sheet-overlay.open) .tabbar{display:none !important}
 .ce-scrim{position:absolute;inset:0;pointer-events:none}
 .ce-scrim-a{background:linear-gradient(180deg,rgba(11,12,14,.62) 0%,rgba(11,12,14,.12) 24%,rgba(11,12,14,.10) 38%,rgba(11,12,14,.88) 78%,rgba(11,12,14,.97) 100%)}
 .ce-scrim-b{background:linear-gradient(180deg,rgba(11,12,14,.55),rgba(11,12,14,.08) 32%,rgba(11,12,14,.55) 78%,#0B0C0E 100%)}
-.ce-logo{display:flex;align-items:center;gap:18px;font-family:'Space Grotesk',sans-serif;font-size:54px;font-weight:700;letter-spacing:-1.8px}
-.ce-logo i{width:78px;height:78px;border-radius:20px;background:rgba(255,255,255,.16);display:flex;align-items:center;justify-content:center}
+/* filter:drop-shadow (no box-shadow) en .ce-logo y text-shadow en .ce-date --
+   con fotos claras (cielo nublado, pared blanca...) el degradado superior es
+   tenue a propósito (no oscurecer la foto entera) y la marca en blanco casi
+   desaparecía encima. Espejo exacto de ceConSombraMarca() en el motor de
+   canvas de la exportación -- la vista previa debe verse igual que lo que
+   se comparte. */
+.ce-logo{display:flex;align-items:center;gap:18px;font-family:'Space Grotesk',sans-serif;font-size:54px;font-weight:700;letter-spacing:-1.8px;filter:drop-shadow(0 3px 14px rgba(0,0,0,.55))}
+.ce-logo i{width:78px;height:78px;border-radius:20px;background:rgba(255,255,255,.22);border:2px solid rgba(11,12,14,.35);display:flex;align-items:center;justify-content:center}
 .ce-logo em{color:#B8FF2E;font-style:normal}
-.ce-date{font-family:'Space Mono',monospace;font-size:26px;font-weight:700;letter-spacing:.06em;color:rgba(255,255,255,.88)}
+.ce-date{font-family:'Space Mono',monospace;font-size:26px;font-weight:700;letter-spacing:.06em;color:rgba(255,255,255,.88);text-shadow:0 2px 12px rgba(0,0,0,.55)}
 .ce-chip{display:inline-flex;align-items:center;gap:12px;background:#B8FF2E;color:#0B0C0E;padding:12px 24px;border-radius:12px;font-family:'Space Mono',monospace;font-size:24px;font-weight:700;letter-spacing:.06em;text-transform:uppercase}
 .ce-chip i{width:14px;height:14px;border-radius:50%;background:#0B0C0E;opacity:.75;flex-shrink:0}
 .ce-title{font-family:'Space Grotesk',sans-serif;font-weight:700;line-height:1.02;display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden}
@@ -4120,7 +4126,7 @@ function ceCardMinimal(d){
   const ico = CE_FAM_ICON[fam].replace(/CURR/g,color);
   return ceFoto()
   + '<div class="ce-scrim" style="background:linear-gradient(180deg,rgba(11,12,14,.42) 0%,rgba(11,12,14,.06) 28%,rgba(11,12,14,.12) 54%,rgba(11,12,14,.92) 100%)"></div>'
-  + '<div style="position:absolute;top:72px;left:0;right:0;text-align:center;font-family:\'Space Grotesk\',sans-serif;font-weight:500;font-size:40px;letter-spacing:.32em;text-transform:uppercase;color:rgba(255,255,255,.92)">Threshold</div>'
+  + '<div style="position:absolute;top:72px;left:0;right:0;text-align:center;font-family:\'Space Grotesk\',sans-serif;font-weight:500;font-size:40px;letter-spacing:.32em;text-transform:uppercase;color:rgba(255,255,255,.92);text-shadow:0 2px 12px rgba(0,0,0,.55)">Threshold</div>'
   + '<div style="position:absolute;left:64px;right:64px;bottom:110px;text-align:center">'
   +   '<div style="display:inline-flex;align-items:center;gap:12px;font-family:\'Space Mono\',monospace;font-size:26px;letter-spacing:.24em;text-transform:uppercase;color:'+color+';margin-bottom:40px"><svg viewBox="0 0 24 24" width="26" height="26" fill="none">'+ico+'</svg>'+ceEsc(d.tipo)+'</div>'
   +   '<div class="ce-num" style="font-size:176px;letter-spacing:-6px;line-height:.85;margin-bottom:14px">'+ceEsc(d.pace)+'</div>'
@@ -4139,7 +4145,7 @@ function ceCardData(d){
   return ceFoto()
   + '<div class="ce-scrim" style="background:linear-gradient(180deg,rgba(11,12,14,.55),rgba(11,12,14,.22) 40%,rgba(11,12,14,.9) 100%)"></div>'
   + '<div style="position:absolute;inset:28px;border:2px solid '+color+'66;border-radius:24px;pointer-events:none"></div>'
-  + '<div style="position:absolute;top:72px;left:72px;right:72px;display:flex;justify-content:space-between;font-family:\'Space Mono\',monospace;font-size:24px;letter-spacing:.1em;color:'+color+'"><span>THRESHOLD</span><span>'+ceEsc(d.fechaCorta)+'</span></div>'
+  + '<div style="position:absolute;top:72px;left:72px;right:72px;display:flex;justify-content:space-between;font-family:\'Space Mono\',monospace;font-size:24px;letter-spacing:.1em;color:'+color+';text-shadow:0 2px 12px rgba(0,0,0,.55)"><span>THRESHOLD</span><span>'+ceEsc(d.fechaCorta)+'</span></div>'
   + '<div style="position:absolute;left:72px;right:72px;bottom:104px">'
   +   '<div style="display:flex;align-items:center;gap:12px;font-family:\'Space Mono\',monospace;font-size:26px;letter-spacing:.14em;text-transform:uppercase;color:rgba(255,255,255,.75);margin-bottom:20px"><svg viewBox="0 0 24 24" width="26" height="26" fill="none">'+ico+'</svg>'+ceEsc(d.tipo)+'</div>'
   +   '<div class="ce-num" style="font-family:\'Space Mono\',monospace;font-size:150px;letter-spacing:-6px;line-height:.85;margin-bottom:10px">'+ceEsc(d.pace)+'</div>'
@@ -5007,14 +5013,38 @@ function ceApilarDesdeAbajo(H, marginBottom, filas){
 }
 
 /* ---------- Cabecera compartida: logo/ícono + fecha, esquina superior ---------- */
+/**
+ * Sombra suave detrás de la marca -- con fotos claras (cielo nublado, pared
+ * blanca...) el degradado superior es muy tenue (rgba(11,12,14,.20-.30), a
+ * propósito, para no oscurecer la foto entera) y el logo/fecha en blanco
+ * casi desaparecían encima. En vez de oscurecer TODO el degradado superior
+ * (lo que aplanaría fotos oscuras que ya se veían bien), se le pone una
+ * sombra proyectada solo a la marca -- como el drop-shadow que cualquier
+ * app de stories le pone a su watermark para que flote sobre cualquier
+ * fondo. `ceQuitarSombra` se llama SIEMPRE después: una sombra que se queda
+ * prendida se cuela en las estadísticas de más abajo.
+ */
+function ceConSombraMarca(ctx){
+  ctx.save();
+  ctx.shadowColor = 'rgba(0,0,0,.55)';
+  ctx.shadowBlur = 22;
+  ctx.shadowOffsetY = 3;
+}
+function ceQuitarSombra(ctx){ ctx.restore(); }
 function ceDibujarLogoTexto(ctx, x, y, color){
   // CE_LOGO en un cuadrado de 78x78 con fondo translúcido, + "Threshold"
-  // -- igual que .ce-logo en el HTML (icono | texto, gap 18).
+  // -- igual que .ce-logo en el HTML (icono | texto, gap 18). El fondo del
+  // cuadrado sube un poco de opacidad (antes .16) y gana un anillo oscuro
+  // fino -- sin eso, sobre una foto clara el cuadrado "flotaba" invisible.
   const box = 78;
-  ctx.fillStyle = 'rgba(255,255,255,.16)';
+  ceConSombraMarca(ctx);
+  ctx.fillStyle = 'rgba(255,255,255,.22)';
   ctx.fill(ceRutaRedonda(x, y, box, box, 20));
+  ctx.strokeStyle = 'rgba(11,12,14,.35)'; ctx.lineWidth = 2;
+  ctx.stroke(ceRutaRedonda(x+1, y+1, box-2, box-2, 19));
   ceIcono(ctx, CE_LOGO.replace(/width="46" height="46" /,''), x+16, y+16, 46, 72);
   ceTexto(ctx, 'Threshold', x+box+18, y+box/2, { font:'700 54px '+CE_FONT_TITULO, color:'#fff', baseline:'middle', espaciado:-0.6 });
+  ceQuitarSombra(ctx);
 }
 
 /* ================= PLANTILLAS ================= */
@@ -5023,7 +5053,9 @@ function ceDibujarEditorial(ctx, d, W, H){
   ceScrimLineal(ctx, W, H, [[0,'rgba(11,12,14,.20)'],[0.30,'rgba(11,12,14,0)'],[0.62,'rgba(11,12,14,.55)'],[1,'rgba(11,12,14,.97)']]);
   const color = d.color || CE_ACCENT;
   ceDibujarLogoTexto(ctx, 64, 64, color);
+  ceConSombraMarca(ctx);
   ceTexto(ctx, (d.fechaCorta||'').toUpperCase(), W-64, 64+26, { font:'700 26px '+CE_FONT_DATO, color:'rgba(255,255,255,.88)', align:'right', espaciado:1.6 });
+  ceQuitarSombra(ctx);
 
   ceApilarDesdeAbajo(H, 96, [
     { h: 28+34, draw: function(y){ ceTexto(ctx, (d.tipo||'').toUpperCase(), 64, y+28, { font:'700 28px '+CE_FONT_DATO, color:color, espaciado:6 }); } },
@@ -5046,8 +5078,10 @@ function ceDibujarData(ctx, d, W, H){
   const color = d.color || CE_ACCENT;
   ctx.strokeStyle = ceAlfa(colorHexOnly(color), .4); ctx.lineWidth = 2;
   ctx.stroke(ceRutaRedonda(28, 28, W-56, H-56, 24));
+  ceConSombraMarca(ctx);
   ceTexto(ctx, 'THRESHOLD', 72, 72+24, { font:'700 24px '+CE_FONT_DATO, color:color, espaciado:2.4 });
   ceTexto(ctx, (d.fechaCorta||'').toUpperCase(), W-72, 72+24, { font:'700 24px '+CE_FONT_DATO, color:color, align:'right', espaciado:2.4 });
+  ceQuitarSombra(ctx);
 
   const fam = ceFamKey(d);
   const ico = (CE_FAM_ICON[fam]||CE_FAM_ICON.facil).replace(/CURR/g,color);
@@ -5075,10 +5109,12 @@ function ceDibujarDeportivo(ctx, d, W, H){
   ceScrimLineal(ctx, W, H, [[0, ceAlfa(color,.18)],[0.38,'rgba(11,12,14,0)'],[0.76,'rgba(11,12,14,.72)'],[1,'rgba(11,12,14,.98)']]);
   const fam = ceFamKey(d);
   const ico = (CE_FAM_ICON[fam]||CE_FAM_ICON.facil).replace(/CURR/g,'#0B0C0E');
+  ceConSombraMarca(ctx);
   ctx.fillStyle = color;
   ctx.fill(ceRutaRedonda(64, 64, 70, 70, 20));
   ceIcono(ctx, ico, 64+14, 64+14, 42);
   ceTexto(ctx, 'Threshold', 64+70+20, 64+35, { font:'700 48px '+CE_FONT_TITULO, color:'#fff', baseline:'middle', espaciado:-.5 });
+  ceQuitarSombra(ctx);
 
   ceApilarDesdeAbajo(H, 96, [
     { h: 54+36, draw: function(y){
@@ -5109,7 +5145,9 @@ function ceTarjetaVidrio(ctx, x, y, w, h, etiqueta, valor){
 function ceDibujarMinimal(ctx, d, W, H){
   const color = colorHexOnly(d.color || CE_ACCENT);
   ceScrimLineal(ctx, W, H, [[0,'rgba(11,12,14,.42)'],[0.28,'rgba(11,12,14,.06)'],[0.54,'rgba(11,12,14,.12)'],[1,'rgba(11,12,14,.92)']]);
+  ceConSombraMarca(ctx);
   ceTexto(ctx, 'THRESHOLD', W/2, 72+40*0.8, { font:'500 40px '+CE_FONT_TITULO, color:'rgba(255,255,255,.92)', align:'center', espaciado:12.8 });
+  ceQuitarSombra(ctx);
 
   const fam = ceFamKey(d);
   const ico = (CE_FAM_ICON[fam]||CE_FAM_ICON.facil).replace(/CURR/g,color);
@@ -5171,11 +5209,15 @@ function ceDibujarCarrera(ctx, d, W, H){
   const pillW = metaTw + 26*2, pillH = 26+12*2+2;
   const pg = ctx.createLinearGradient(64,64,64+pillW,64+pillH);
   pg.addColorStop(0,'#f0d896'); pg.addColorStop(1,'#c9a04e');
+  ceConSombraMarca(ctx);
   ctx.fillStyle = pg;
   ctx.fill(ceRutaRedonda(64, 64, pillW, pillH, pillH/2));
+  ceQuitarSombra(ctx);
   ceIcono(ctx, icoMeta, 64+26, 64+13, 26);
   ceTexto(ctx, metaTxt, 64+26+26+12, 64+13+21, { font:'800 26px '+CE_FONT_TITULO, color:'#2a2109', espaciado:1.56 });
+  ceConSombraMarca(ctx);
   ceTexto(ctx, 'Threshold', W-64, 64+44+35, { font:'700 44px '+CE_FONT_TITULO, color:'#f0d896', align:'right', baseline:'middle', espaciado:-.5 });
+  ceQuitarSombra(ctx);
 
   ceApilarDesdeAbajo(H, 96, [
     { h: 28+16, draw: function(y){ ceTexto(ctx, (d.titulo||d.tipo||'').toUpperCase(), 64, y+28, { font:'700 28px '+CE_FONT_DATO, color:'#e8c877', espaciado:4.5 }); } },
@@ -5265,7 +5307,9 @@ function ceDibujarLibre(ctx, d, W, H){
   const color = colorHexOnly(d.color || CE_ACCENT);
   ceScrimLineal(ctx, W, H, [[0, ceAlfa(color,.18)],[0.38,'rgba(11,12,14,0)'],[0.76,'rgba(11,12,14,.72)'],[1,'rgba(11,12,14,.98)']]);
   ceDibujarLogoTexto(ctx, 64, 64, color);
+  ceConSombraMarca(ctx);
   ceTexto(ctx, (d.fechaCorta||'').toUpperCase(), W-64, 64+26, { font:'700 26px '+CE_FONT_DATO, color:'rgba(255,255,255,.88)', align:'right', espaciado:1.6 });
+  ceQuitarSombra(ctx);
 
   const fam = ceFamKey(d);
   const ico = (CE_FAM_ICON[fam]||'').replace(/CURR/g,'#0B0C0E');
