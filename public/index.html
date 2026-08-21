@@ -3970,6 +3970,44 @@ const CE_LIBRE_LBL = { fuerza:'Fuerza', natacion:'Natación', ciclismo:'Ciclismo
 const CE_LIBRE_DIST = { fuerza:'Series', natacion:'Distancia', ciclismo:'Distancia', cardio:'Distancia' };
 const CE_ACCENT = '#B8FF2E';
 let ceEstado = { plantilla:'a', foto:null, fotoOriginal:null, fotoPickerMini:null, filtro:'ninguno', datos:null, ajuste:{ x:50, y:50, zoom:1 }, libreForm:{ duracion:'', distancia:'', nota:'' }, libreManual:true, contexto:'carrera' };
+/**
+ * ceEstado.foto/fotoOriginal/fotoPickerMini eran `data:` URIs -- un string
+ * base64 de ~1-2MB para la foto completa. Cada vez que se re-renderizaba
+ * la tarjeta (cambiar de filtro, de plantilla...) se creaba un <img> NUEVO
+ * apuntando a ese string: Safari no comparte el decode entre `data:` URIs
+ * iguales de forma confiable, así que cada re-render forzaba un decode
+ * fresco de varios MB, y el bitmap del <img> anterior tardaba en liberarse
+ * -- con varios cambios de plantilla seguidos, eso se acumulaba hasta
+ * agotar la memoria del proceso y Safari recargaba la app. Un blob: URL
+ * (URL.createObjectURL) SÍ usa el caché normal de imágenes del navegador:
+ * mismo URL = mismo recurso, sin re-decodificar cada vez. Esta función
+ * centraliza el reemplazo: libera el blob: anterior (si lo hay) recién
+ * DESPUÉS de que el nuevo ya está asignado, nunca antes -- revocar uno que
+ * un <img> todavía esté mostrando rompe esa imagen.
+ */
+/** Revoca cualquier blob: url de foto que quede vivo y limpia el estado --
+ *  al cerrar el overlay o al abrirlo de nuevo para otra sesión, para que
+ *  las fotos de una vuelta anterior no se queden ocupando memoria. Revocar
+ *  la misma url dos veces (si foto === fotoOriginal) no es un error. */
+function ceLiberarFotos(){
+  [ceEstado.fotoOriginal, ceEstado.foto, ceEstado.fotoPickerMini].forEach(function(u){
+    if(u && u.indexOf('blob:') === 0){ try{ URL.revokeObjectURL(u); }catch(e){} }
+  });
+  ceEstado.foto = null; ceEstado.fotoOriginal = null; ceEstado.fotoPickerMini = null;
+}
+function ceSetBlobFoto(campo, blob, proteger){
+  const anterior = ceEstado[campo];
+  ceEstado[campo] = blob ? URL.createObjectURL(blob) : null;
+  // `proteger`: cuando el filtro es "ninguno", ceEstado.foto apunta al
+  // MISMO url que ceEstado.fotoOriginal (sin blob nuevo, ver
+  // ceAplicarFiltro) -- si luego se aplica un filtro y se revoca el
+  // "anterior" foto sin este resguardo, se revocaría también fotoOriginal
+  // por ser el mismo string, y quedaría roto para la próxima vez que se
+  // vuelva a "Original".
+  if(anterior && anterior.indexOf('blob:') === 0 && anterior !== proteger){
+    try{ URL.revokeObjectURL(anterior); }catch(e){}
+  }
+}
 // El arco volt estaba dibujado a mano como un trozo de arco que EMPIEZA en
 // y=45 mientras la pista empieza en y=48: los dos trazos no se solapaban y en
 // la tarjeta de compartir el logo salía partido. Ahora es el mismo arco
@@ -4357,7 +4395,8 @@ window.abrirCompartir = function(datos){
   if(datos.pace) datos.pace = String(datos.pace).replace(/\s*\/\s*km\s*$/i,'').trim();
   const norm = function(s){ return String(s||'').trim().toLowerCase(); };
   if(norm(datos.titulo) === norm(datos.tipo)) datos.titulo = '';
-  ceEstado.datos = datos; ceEstado.foto = null; ceEstado.fotoOriginal = null; ceEstado.fotoPickerMini = null; ceEstado.filtro = 'ninguno';
+  ceLiberarFotos();
+  ceEstado.datos = datos; ceEstado.filtro = 'ninguno';
   ceEstado.plantilla = ceSugerida(datos);
   ceEstado.ajuste = { x:50, y:50, zoom:1 };
   ceEstado.libreForm = { duracion:'', distancia:'', nota:'' };
@@ -4470,7 +4509,12 @@ window.ceSetNombre = function(v){
   ceEstado.datos.titulo = v;
   ceRender();
 };
-window.cerrarCompartir = function(){ document.getElementById('ce-overlay').classList.remove('open'); };
+window.cerrarCompartir = function(){
+  document.getElementById('ce-overlay').classList.remove('open');
+  // Libera los blob: de esta vuelta apenas se cierra, en vez de esperar a
+  // la próxima abrirCompartir -- para que la memoria quede libre de una vez.
+  ceLiberarFotos();
+};
 window.cePlantilla = function(p){
   ceEstado.plantilla = p;
   var nw = document.getElementById('ce-namewrap');
@@ -4526,7 +4570,8 @@ window.ceSetLibre = function(campo, v){
  * que el formulario ni se muestra (ver ceToggleLibreForm).
  */
 function ceAbrirLibre(fam, fecha, form, manual){
-  ceEstado.datos = null; ceEstado.foto = null; ceEstado.fotoOriginal = null; ceEstado.fotoPickerMini = null; ceEstado.filtro = 'ninguno';
+  ceLiberarFotos();
+  ceEstado.datos = null; ceEstado.filtro = 'ninguno';
   ceEstado.plantilla = fam;
   ceEstado.ajuste = { x:50, y:50, zoom:1 };
   ceEstado.libreFecha = fecha || isoLocal();
@@ -4646,7 +4691,14 @@ function ceTrasFoto(){
 }
 function ceAplicarFiltro(){
   if(!ceEstado.fotoOriginal){ return; }
-  if(ceEstado.filtro === 'ninguno'){ ceEstado.foto = ceEstado.fotoOriginal; ceTrasFoto(); return; }
+  if(ceEstado.filtro === 'ninguno'){
+    // Sin filtro, "foto" y "fotoOriginal" son literalmente el mismo blob:
+    // url -- no hace falta generar nada nuevo, y por eso NO se pasa por
+    // ceSetBlobFoto (no hay blob nuevo que crear ni nada que revocar).
+    ceEstado.foto = ceEstado.fotoOriginal;
+    ceTrasFoto();
+    return;
+  }
   const img = new Image();
   img.onload = function(){
     try{
@@ -4657,11 +4709,15 @@ function ceAplicarFiltro(){
       const datos = ctx.getImageData(0, 0, cv.width, cv.height);
       ceTransformarPixeles(datos, ceEstado.filtro);
       ctx.putImageData(datos, 0, 0);
-      ceEstado.foto = cv.toDataURL('image/jpeg', 0.85);
+      cv.toBlob(function(blob){
+        if(blob) ceSetBlobFoto('foto', blob, ceEstado.fotoOriginal);
+        else ceEstado.foto = ceEstado.fotoOriginal;   // si algo falla, se ve la original
+        ceTrasFoto();
+      }, 'image/jpeg', 0.85);
     }catch(e){
       ceEstado.foto = ceEstado.fotoOriginal;   // si algo falla, se ve la original
+      ceTrasFoto();
     }
-    ceTrasFoto();
   };
   img.onerror = function(){ ceEstado.foto = ceEstado.fotoOriginal; ceTrasFoto(); };
   img.src = ceEstado.fotoOriginal;
@@ -4733,39 +4789,48 @@ window.ceCambiarPane = function(pane){
 };
 window.ceSetFoto = function(file){
   if(!file) return;
-  const r = new FileReader();
-  r.onload = function(e){
-    // Una foto de iPhone son varios MB en data: URL, y Safari la descartaba al
-    // capturar a 1080x1920: la tarjeta salia con el fondo negro. Se reduce a
-    // 1080px de ancho y se pasa a JPEG antes de usarla.
-    const img = new Image();
-    img.onload = function(){
-      try{
-        const maxW = 1080, maxH = 1920;
-        let w = img.naturalWidth, h = img.naturalHeight;
-        const esc = Math.min(1, maxW/w, maxH/h);
-        w = Math.round(w*esc); h = Math.round(h*esc);
-        const cv = document.createElement('canvas');
-        cv.width = w; cv.height = h;
-        cv.getContext('2d').drawImage(img, 0, 0, w, h);
-        ceEstado.fotoOriginal = cv.toDataURL('image/jpeg', 0.85);
-      }catch(err){
-        ceEstado.fotoOriginal = e.target.result;   // si algo falla, la original
-      }
-      ceEstado.ajuste = { x:50, y:50, zoom:1 };   // foto nueva: encuadre centrado de nuevo
-      // El filtro elegido se mantiene entre fotos (si ya estabas en
-      // "Contraste" y cambias la foto, se aplica a la nueva sin que tengas
-      // que volver a tocarlo). ceAplicarFiltro ya llama a ceRender().
-      ceAplicarFiltro();
-      ceGenerarMiniaturasFiltro();
-      const flbl = document.getElementById('ce-btn-foto-lbl'); if(flbl) flbl.textContent = 'Cambiar';
-      const hint = document.getElementById('ce-draghint');
-      if(hint){ hint.classList.add('on'); setTimeout(function(){ hint.classList.remove('on'); }, 2200); }
-    };
-    img.onerror = function(){ ceEstado.fotoOriginal = e.target.result; ceAplicarFiltro(); ceGenerarMiniaturasFiltro(); };
-    img.src = e.target.result;
+  // Los pasos que siguen a tener la foto reducida son siempre los mismos,
+  // vengan de un toBlob() exitoso o de un fallback -- se centralizan aquí
+  // en vez de repetirlos en cada rama.
+  function continuar(){
+    ceEstado.ajuste = { x:50, y:50, zoom:1 };   // foto nueva: encuadre centrado de nuevo
+    // El filtro elegido se mantiene entre fotos (si ya estabas en
+    // "Contraste" y cambias la foto, se aplica a la nueva sin que tengas
+    // que volver a tocarlo). ceAplicarFiltro ya llama a ceRender().
+    ceAplicarFiltro();
+    ceGenerarMiniaturasFiltro();
+    const flbl = document.getElementById('ce-btn-foto-lbl'); if(flbl) flbl.textContent = 'Cambiar';
+    const hint = document.getElementById('ce-draghint');
+    if(hint){ hint.classList.add('on'); setTimeout(function(){ hint.classList.remove('on'); }, 2200); }
+  }
+  // blob: en vez de un object URL directo del archivo original: la foto de
+  // un iPhone puede venir en HEIC o a resolución absurda (12+MP), y
+  // capturar a 1080x1920 con eso salía con la tarjeta en negro. Se reduce a
+  // 1080px de ancho y se re-codifica a JPEG antes de usarla -- toBlob() en
+  // vez de toDataURL(): ver ceSetBlobFoto arriba, evita el re-decode de
+  // varios MB en cada re-render de la tarjeta.
+  const urlArchivo = URL.createObjectURL(file);
+  const img = new Image();
+  img.onload = function(){
+    URL.revokeObjectURL(urlArchivo);   // ya se cargó en el <img>; el archivo original no hace falta más
+    try{
+      const maxW = 1080, maxH = 1920;
+      let w = img.naturalWidth, h = img.naturalHeight;
+      const esc = Math.min(1, maxW/w, maxH/h);
+      w = Math.round(w*esc); h = Math.round(h*esc);
+      const cv = document.createElement('canvas');
+      cv.width = w; cv.height = h;
+      cv.getContext('2d').drawImage(img, 0, 0, w, h);
+      cv.toBlob(function(blob){
+        if(blob) ceSetBlobFoto('fotoOriginal', blob);
+        continuar();
+      }, 'image/jpeg', 0.85);
+    }catch(err){
+      continuar();   // si algo falla al reducir, se sigue con lo que hubiera antes
+    }
   };
-  r.readAsDataURL(file);
+  img.onerror = function(){ URL.revokeObjectURL(urlArchivo); continuar(); };
+  img.src = urlArchivo;
 };
 /**
  * Compone la imagen final: foto abajo, tarjeta encima.
