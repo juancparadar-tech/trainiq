@@ -1102,6 +1102,15 @@ body:has(.sheet-overlay.open) .tabbar{display:none !important}
 .ce-stagewrap.ce-dragging{cursor:grabbing}
 .ce-card{width:1080px;height:1920px;position:absolute;top:50%;left:50%;transform-origin:center;font-family:'Instrument Sans',system-ui,sans-serif;color:#fff;background:#0B0C0E;overflow:hidden}
 .ce-photo{position:absolute;inset:0;width:100%;height:100%;object-fit:cover;background:#141614;transform-origin:center;will-change:transform;-webkit-user-drag:none;user-select:none}
+/* Relleno borroso: cover + escalada de más (el blur difumina más allá del
+   borde real de la imagen; sin ese margen de sobra se colaba una orilla
+   nítida en el canto). Estática -- no responde al pan/zoom del atleta,
+   solo ambienta el espacio que .ce-photo-real (contain) deja libre. */
+.ce-photo-fondo{transform:scale(1.18);filter:blur(70px) saturate(1.2) brightness(.55)}
+/* La foto real, COMPLETA y sin recortar -- el pan/zoom (ceAplicarAjuste)
+   actúa sobre esta capa. Fondo transparente para que se vea la capa
+   borrosa detrás en vez de un rectángulo #141614 en las franjas vacías. */
+.ce-photo-real{object-fit:contain;background:transparent}
 .ce-photo-empty{background:radial-gradient(1100px 900px at 78% 12%,rgba(184,255,46,.20),transparent 60%),radial-gradient(900px 800px at 12% 70%,rgba(184,255,46,.09),transparent 62%),linear-gradient(165deg,#1c2018 0%,#12140f 46%,#0B0C0E 100%)}
 .ce-draghint{position:absolute;left:50%;bottom:18px;transform:translateX(-50%);background:rgba(11,12,14,.72);color:#fff;font-size:12px;font-weight:600;padding:7px 14px;border-radius:99px;pointer-events:none;transition:opacity .3s ease-out;display:flex;align-items:center;gap:6px;opacity:0;white-space:nowrap}
 .ce-draghint.on{opacity:1}
@@ -3975,7 +3984,7 @@ const CE_LIBRES = ['fuerza','natacion','ciclismo','cardio'];
 const CE_LIBRE_LBL = { fuerza:'Fuerza', natacion:'Natación', ciclismo:'Ciclismo', cardio:'Cardio' };
 const CE_LIBRE_DIST = { fuerza:'Series', natacion:'Distancia', ciclismo:'Distancia', cardio:'Distancia' };
 const CE_ACCENT = '#B8FF2E';
-let ceEstado = { plantilla:'a', foto:null, fotoOriginal:null, fotoPickerMini:null, filtro:'ninguno', datos:null, ajuste:{ x:50, y:50, zoom:1 }, libreForm:{ duracion:'', distancia:'', nota:'' }, libreManual:true, contexto:'carrera' };
+let ceEstado = { plantilla:'a', foto:null, fotoOriginal:null, fotoPickerMini:null, miniaturaPicker:false, filtro:'ninguno', datos:null, ajuste:{ x:50, y:50, zoom:1 }, libreForm:{ duracion:'', distancia:'', nota:'' }, libreManual:true, contexto:'carrera' };
 /**
  * ceEstado.foto/fotoOriginal/fotoPickerMini eran `data:` URIs -- un string
  * base64 de ~1-2MB para la foto completa. Cada vez que se re-renderizaba
@@ -4021,7 +4030,29 @@ function ceSetBlobFoto(campo, blob, proteger){
 const CE_LOGO = '<svg width="46" height="46" viewBox="0 0 72 72" fill="none"><path d="M12 48A24 24 0 0 1 60 48" stroke="rgba(255,255,255,.20)" stroke-width="9" stroke-linecap="round"/><path d="M12 48A24 24 0 0 1 60 48" stroke="#B8FF2E" stroke-width="9" stroke-linecap="round" stroke-dasharray="75.4" stroke-dashoffset="21.1"/><circle cx="36" cy="48" r="5" fill="#B8FF2E"/></svg>';
 function ceEsc(t){ return String(t==null?'':t).replace(/[&<>"]/g, function(c){ return {'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]; }); }
 function ceFoto(){
-  if(ceEstado.foto) return '<img class="ce-photo" src="'+ceEstado.foto+'" alt="" draggable="false"/>';
+  if(ceEstado.foto){
+    // Fondo desenfocado + foto ENTERA (sin recortar) encima -- mismo patrón
+    // que Instagram/Spotify con una foto que no tiene el mismo aspecto que
+    // la tarjeta (9:16): la mayoría de fotos de acción son más anchas que
+    // altas, así que object-fit:cover a solas SIEMPRE recortaba algo del
+    // atleta o dejaba flotando el encuadre. Ahora se ve la foto completa,
+    // centrada (object-fit:contain), y el espacio sobrante arriba/abajo se
+    // rellena con una copia ampliada y borrosa de la misma foto en vez de
+    // barras negras. El pan/zoom con los dedos sigue disponible para quien
+    // quiera recortar a propósito.
+    //
+    // En las miniaturas del picker (ceEstado.miniaturaPicker, ver
+    // ceMiniPlantilla) se omite la capa borrosa: son ~10 tarjetas en vivo a
+    // la vez, y filter:blur() multiplicado por 10 es justo el tipo de
+    // costo de GPU que causó la recarga de Safari que ya se corrigió antes
+    // (ver ceRefrescarFotoPickerMini). A ese tamaño el fondo apenas se
+    // notaría de todos modos.
+    if(ceEstado.miniaturaPicker){
+      return '<img class="ce-photo ce-photo-real" src="'+ceEstado.foto+'" alt="" draggable="false"/>';
+    }
+    return '<img class="ce-photo ce-photo-fondo" src="'+ceEstado.foto+'" alt="" draggable="false" aria-hidden="true"/>'
+      + '<img class="ce-photo ce-photo-real" src="'+ceEstado.foto+'" alt="" draggable="false"/>';
+  }
   // Sin foto la historia salía casi toda negra. Un degradado de marca hace que
   // la imagen exportada se vea intencional aunque el atleta no suba foto.
   // Sin foto: MARCA DE AGUA con el icono gigante de la familia + glow del color.
@@ -4287,9 +4318,10 @@ function ceRender(){
   ceEstado.escala = sc;   // para convertir arrastre en pantalla -> % de la foto
   ceAplicarAjuste();
 }
-/** Aplica x/y/zoom de ceEstado.ajuste a la <img> real dentro de la tarjeta. */
+/** Aplica x/y/zoom de ceEstado.ajuste a la <img> real dentro de la tarjeta
+ *  (la capa "contain" -- la borrosa de fondo no se mueve, ver ceFoto). */
 function ceAplicarAjuste(){
-  const img = document.querySelector('#ce-card img.ce-photo');
+  const img = document.querySelector('#ce-card img.ce-photo-real');
   if(!img) return;
   const a = ceEstado.ajuste;
   img.style.objectPosition = a.x+'% '+a.y+'%';
@@ -4455,8 +4487,17 @@ function ceMiniPlantilla(id, label){
   // la marca de agua de la plantilla en vez de arriesgar el crash de nuevo.
   const fotoReal = ceEstado.foto;
   ceEstado.foto = ceEstado.fotoPickerMini || null;
-  const html = ceCardHTML(id, ceDatosActuales(id));
-  ceEstado.foto = fotoReal;
+  ceEstado.miniaturaPicker = true;   // ver ceFoto(): sin capa de fondo borroso aquí
+  let html;
+  try{
+    html = ceCardHTML(id, ceDatosActuales(id));
+  } finally {
+    // SIEMPRE se restaura, incluso si ceCardHTML lanza -- una plantilla
+    // rota no puede dejar el estado pegado en "modo miniatura" y que la
+    // tarjeta grande pierda su fondo borroso por error.
+    ceEstado.miniaturaPicker = false;
+    ceEstado.foto = fotoReal;
+  }
   return '<button class="ce-tmpl-item'+(activo?' on':'')+'" role="tab" aria-selected="'+activo+'" data-plantilla="'+id+'" onclick="cePlantilla(\''+id+'\')">'
     + '<span class="ce-tmpl-thumb"><span class="ce-tmpl-inner">'+html+'</span></span>'
     + '<span class="ce-tmpl-lbl">'+label+'</span>'
@@ -4476,7 +4517,7 @@ function ceMiniPlantilla(id, label){
  */
 function ceRefrescarFotoPickerMini(){
   if(!ceEstado.foto){ ceEstado.fotoPickerMini = null; return; }
-  const imgCard = document.querySelector('#ce-card img.ce-photo');
+  const imgCard = document.querySelector('#ce-card img.ce-photo-real');
   if(!imgCard || !imgCard.complete || !imgCard.naturalWidth) return;   // se conserva la mini anterior si la hay
   try{
     const maxLado = 260;   // de sobra para un thumb de 78x139 CSS (~2x retina)
@@ -4865,7 +4906,7 @@ window.ceSetFoto = function(file){
  * de pantalla completa: en la plantilla B la foto solo ocupa la mitad de
  * arriba.
  */
-async function ceComponer(card, img){
+async function ceComponer(card, imgFondo, imgReal){
   const W = 1080, H = 1920;
   const lienzo = document.createElement('canvas');
   lienzo.width = W; lienzo.height = H;
@@ -4875,38 +4916,47 @@ async function ceComponer(card, img){
   ctx.fillStyle = '#0B0C0E';
   ctx.fillRect(0, 0, W, H);
 
-  if(img && img.naturalWidth > 0){
+  if(imgReal && imgReal.naturalWidth > 0){
     const rc = card.getBoundingClientRect();
     const k = W / rc.width;                       // pantalla -> 1080 px
-    // La <img> SIEMPRE llena la tarjeta (position:absolute;inset:0) -- lo
-    // que cambia con el zoom es cuánto de la FOTO ORIGINAL cabe en esa
-    // caja, no el tamaño de la caja en sí (el exceso lo recorta el
-    // overflow:hidden de .ce-card).
     const dw = rc.width * k, dh = rc.height * k;   // == W, H
 
-    // object-fit: cover a mano, a zoom 1x: la ventana del origen que se ve
-    // antes de ampliar.
-    const escalaBase = Math.max(dw / img.naturalWidth, dh / img.naturalHeight);
-    const swBase = dw / escalaBase, shBase = dh / escalaBase;
-    const ajuste = ceEstado.ajuste || { x:50, y:50, zoom:1 };
-    const sxBase = (img.naturalWidth  - swBase) * (ajuste.x / 100);
-    const syBase = (img.naturalHeight - shBase) * (ajuste.y / 100);
-    const zoom = Math.max(1, ajuste.zoom || 1);
-
-    // En vez de precalcular a mano cuánto se encoge la ventana de origen
-    // (fórmula previa: propensa a errores de transcripción y difícil de
-    // verificar a ojo), se usa la propia pila de transformaciones del
-    // canvas -- el mismo patrón de libro de texto que transform-origin:
-    // center en CSS: trasladar al centro, escalar, trasladar de vuelta.
-    // Dibujar la ventana BASE (sin ampliar) sobre esa transformación
-    // reproduce exactamente lo que se ve en pantalla, sin duplicar el
-    // cálculo del zoom en dos sitios distintos.
     ctx.save();
     ctx.beginPath(); ctx.rect(0, 0, dw, dh); ctx.clip();   // == overflow:hidden de .ce-card
-    ctx.translate(dw / 2, dh / 2);
-    ctx.scale(zoom, zoom);
-    ctx.translate(-dw / 2, -dh / 2);
-    ctx.drawImage(img, sxBase, syBase, swBase, shBase, 0, 0, dw, dh);
+
+    // Fondo desenfocado: cover + escalada de más (el blur difumina más
+    // allá del borde real; sin ese margen se colaba una orilla nítida en
+    // el canto) -- estático, no responde al pan/zoom del atleta. Mismos
+    // valores que .ce-photo-fondo en CSS.
+    if(imgFondo && imgFondo.naturalWidth > 0){
+      ctx.save();
+      ctx.filter = 'blur(70px) saturate(1.2) brightness(.55)';
+      const escFondo = Math.max(dw / imgFondo.naturalWidth, dh / imgFondo.naturalHeight) * 1.18;
+      const fw = imgFondo.naturalWidth * escFondo, fh = imgFondo.naturalHeight * escFondo;
+      ctx.drawImage(imgFondo, (dw - fw) / 2, (dh - fh) / 2, fw, fh);
+      ctx.restore();
+    }
+
+    // Foto real: COMPLETA (object-fit:contain a mano), sin recortar nada.
+    // object-position (ajuste.x/y) ubica dónde queda dentro del marco a
+    // zoom 1x; el zoom amplía alrededor del centro de la TARJETA (no del
+    // centro de la imagen -- con object-position fuera de 50/50 esos dos
+    // puntos NO coinciden, a diferencia del recorte "cover" de arriba,
+    // donde por construcción el centro de la caja siempre cae en el centro
+    // de la ventana. Usar el centro de la imagen ahí habría sido el mismo
+    // error que ya se corrigió una vez para el recorte -- verificado con
+    // un script aparte antes de subir esto).
+    const escBase = Math.min(dw / imgReal.naturalWidth, dh / imgReal.naturalHeight);
+    const pwBase = imgReal.naturalWidth * escBase, phBase = imgReal.naturalHeight * escBase;
+    const ajuste = ceEstado.ajuste || { x:50, y:50, zoom:1 };
+    const pxBase = (dw - pwBase) * (ajuste.x / 100);
+    const pyBase = (dh - phBase) * (ajuste.y / 100);
+    const zoom = Math.max(1, ajuste.zoom || 1);
+    const pw = pwBase * zoom, ph = phBase * zoom;
+    const px = dw / 2 + (pxBase - dw / 2) * zoom;
+    const py = dh / 2 + (pyBase - dh / 2) * zoom;
+    ctx.drawImage(imgReal, 0, 0, imgReal.naturalWidth, imgReal.naturalHeight, px, py, pw, ph);
+
     ctx.restore();
   }
 
@@ -4916,9 +4966,10 @@ async function ceComponer(card, img){
   // capa capturada tapaba la foto por completo (salia todo negro). Se pone
   // transparente durante la captura; el color de marca ya lo pinta el lienzo
   // como base, asi que las zonas sin foto siguen viendose igual.
-  const visPrev = img ? img.style.visibility : null;
+  const ocultar = [imgFondo, imgReal].filter(Boolean);
+  const visPrev = ocultar.map(function(im){ return im.style.visibility; });
   const bgPrev = card.style.background;
-  if(img) img.style.visibility = 'hidden';
+  ocultar.forEach(function(im){ im.style.visibility = 'hidden'; });
   card.style.background = 'transparent';
   let capa;
   try{
@@ -4926,7 +4977,7 @@ async function ceComponer(card, img){
       width:W, height:H, pixelRatio:1, backgroundColor:null,
     });
   } finally {
-    if(img) img.style.visibility = visPrev || '';
+    ocultar.forEach(function(im, i){ im.style.visibility = visPrev[i] || ''; });
     card.style.background = bgPrev;
   }
 
@@ -4954,23 +5005,28 @@ async function ceProducirBlob(card){
   const prev = card.style.transform;
   card.style.transform = 'scale(1)';
   try{
-    // Antes de capturar, esperamos a que la foto esté decodificada. OJO con
-    // cacheBust: corrompería las URLs `data:` de la foto del atleta.
-    const img = card.querySelector('img.ce-photo');
-    if(img && !img.complete){
-      await new Promise(function(res){ img.onload = res; img.onerror = res; });
-    }
-    if(img && img.decode){
+    // Antes de capturar, esperamos a que las dos fotos (fondo borroso +
+    // real) estén decodificadas. OJO con cacheBust: corrompería las URLs
+    // `blob:` de la foto del atleta.
+    const imgFondo = card.querySelector('img.ce-photo-fondo');
+    const imgReal = card.querySelector('img.ce-photo-real');
+    const imgs = [imgFondo, imgReal].filter(Boolean);
+    await Promise.all(imgs.map(function(im){
+      if(im.complete) return Promise.resolve();
+      return new Promise(function(res){ im.onload = res; im.onerror = res; });
+    }));
+    await Promise.all(imgs.map(function(im){
+      if(!im.decode) return Promise.resolve();
       // NUNCA esperar decode() a secas: en Chromium puede no resolverse
       // jamás si el elemento se re-maqueta o cambia de visibilidad (justo lo
       // que hace ceComponer). Se corre con red de seguridad y se sigue.
-      await Promise.race([
-        img.decode().catch(function(){}),
+      return Promise.race([
+        im.decode().catch(function(){}),
         new Promise(function(r){ setTimeout(r, 1500); }),
       ]);
-    }
+    }));
     const blob = await Promise.race([
-      ceComponer(card, img),
+      ceComponer(card, imgFondo, imgReal),
       new Promise(function(_, rej){
         setTimeout(function(){ rej(new Error('tiempo agotado')); }, 20000);
       }),
