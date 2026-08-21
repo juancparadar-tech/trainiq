@@ -133,6 +133,27 @@ export interface ThresholdEstimate {
   } | null;
 
   /**
+   * Trazabilidad COMPLETA de la amortiguación (fisiólogo, ago 2026): "un
+   * mecanismo de amortiguación que no puede probar cuál era el valor que
+   * amortiguó no está verificado, está plausible". Se persiste el insumo
+   * (`etpAnteriorSegPorKm`, tal cual se leyó al entrar a este cálculo) junto
+   * con el resultado, para poder auditar después -- ante cualquier duda sobre
+   * si el "anterior" de una corrida era un valor estable o el output de un
+   * recálculo automático inmediatamente anterior -- exactamente qué punto de
+   * partida se usó, no solo que el mecanismo corrió.
+   */
+  amortiguacion: {
+    etpAnteriorSegPorKm: number | null;   // insumo: lo que había ANTES de esta corrida
+    etpCrudoSegPorKm: number;             // el ajuste de CS sin amortiguar (mejor.fit.csPaceSegKm)
+    cobertura: number;
+    q: number;
+    factor: number;                       // cobertura × q
+    etpAplicadoSegPorKm: number;          // resultado: lo que de verdad se guardó como ETP
+    seAmortiguo: boolean;
+    calculadoEn: number;                  // Date.now() de ESTA corrida -- para correlacionar con cron
+  } | null;
+
+  /**
    * Las tres capas de incertidumbre: rango probable, banderas de sesgo, riesgo.
    * NO sale del r² (eso mide precisión matemática, no validez fisiológica),
    * sino de la Evidence Confidence.
@@ -348,6 +369,16 @@ export function calcularETP(
       razon: (notaVentana ? `${mejor.conf.razon} ${notaVentana}` : mejor.conf.razon) + notaAmortiguacion,
       recomendacion: mejor.conf.recomendacion,
       updated: hoyStr,
+      amortiguacion: {
+        etpAnteriorSegPorKm,
+        etpCrudoSegPorKm: mejor.fit.csPaceSegKm,
+        cobertura: mejor.conf.cobertura,
+        q: mejor.conf.q,
+        factor: factorAmortiguacion,
+        etpAplicadoSegPorKm: etpAplicado,
+        seAmortiguo: etpAplicado !== etpFinal,
+        calculadoEn: hoyMs,
+      },
     };
   }
 
@@ -377,6 +408,7 @@ export function calcularETP(
       "Realiza un test de 30 minutos, una carrera de 5 km o 10 km, o un esfuerzo continuo " +
       "de 20-30 minutos a intensidad de umbral.",
     updated: hoyStr,
+    amortiguacion: null,
   };
 }
 

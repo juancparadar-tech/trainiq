@@ -638,6 +638,13 @@ async function computeStateCore(uid: string, forzarETP = false) {
           incertidumbre: etpDetalle.incertidumbre ?? null,
           etpRazon: etpDetalle.razon,
           etpRecomendacion: etpDetalle.recomendacion,
+          // Trazabilidad completa de la amortiguación (fisiólogo, ago 2026,
+          // P0): "un mecanismo que no puede probar cuál era el valor que
+          // amortiguó no está verificado, está plausible". Persiste el
+          // etpAnteriorSegPorKm EXACTO que se usó en esta corrida, para
+          // poder auditar si es un valor estable o el output de un
+          // recálculo automático inmediatamente anterior.
+          amortiguacion: etpDetalle.amortiguacion ?? null,
         } : {}),
       }, { merge: true });
     }
@@ -952,6 +959,7 @@ export const generatePlan = onCall({ secrets }, async (req) => {
     criticalSpeed: etp.criticalSpeed ?? null,
     desglose: etp.desglose ?? null,
     incertidumbre: etp.incertidumbre ?? null,
+    amortiguacion: etp.amortiguacion ?? null,
     generadoEn: Date.now(),
     semanas: plan,   // el frontend viejo aún lo lee; se quitará al migrar la UI
   });

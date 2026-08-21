@@ -40,9 +40,17 @@ function fmtPace(s) {
 
     if (desg) {
       console.log(`Desglose -- R(recencia): ${desg.recencia}  Q: ${desg.q} (qBase ${desg.qBase} × fFc ${desg.fFc})  S(estabilidad): ${desg.estabilidad}  Cob(cobertura): ${desg.cobertura}`);
-      console.log(`  factorAmortiguacion (Cob×Q) = ${Math.round(desg.cobertura * desg.q * 100) / 100}`);
     } else {
       console.log("(desglose no disponible todavía -- corre esto tras el próximo recálculo con este fix desplegado)");
+    }
+
+    const am = p.amortiguacion;
+    if (am) {
+      console.log(`Amortiguación -- etpAnterior (insumo de ESTA corrida): ${fmtPace(am.etpAnteriorSegPorKm)}/km`);
+      console.log(`  etpCrudo: ${fmtPace(am.etpCrudoSegPorKm)}/km   factor (Cob×Q): ${Math.round(am.factor * 100) / 100}   etpAplicado: ${fmtPace(am.etpAplicadoSegPorKm)}/km   ¿se amortiguó?: ${am.seAmortiguo ? "sí" : "no"}`);
+      console.log(`  calculado en: ${new Date(am.calculadoEn).toISOString()}`);
+    } else {
+      console.log("(amortiguacion no disponible todavía -- corre esto tras el próximo recálculo con este fix desplegado)");
     }
 
     const usadas = cs.duracionesUsadas;
