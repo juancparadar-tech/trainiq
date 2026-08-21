@@ -63,6 +63,14 @@ function fmtPace(s) {
     console.log(`Bandas cubiertas: ${bandas.join(", ")}`);
     if (faltantes.length) console.log(`Bandas SIN cubrir: ${faltantes.join(", ")}`);
 
+    if (p.testPropuesto) {
+      console.log(`Test propuesto: sí -- ${p.testPropuesto.duracionMin} min, ${p.testPropuesto.familia || ""}`);
+    } else if (p.testAplazadoHasta) {
+      console.log(`Test propuesto: no (aplazado hasta ${p.testAplazadoHasta})`);
+    } else {
+      console.log("Test propuesto: no");
+    }
+
     if (p.incertidumbre && p.incertidumbre.banderas && p.incertidumbre.banderas.length) {
       console.log("Banderas de incertidumbre:");
       for (const b of p.incertidumbre.banderas) {
