@@ -1105,12 +1105,21 @@ body:has(.sheet-overlay.open) .tabbar{display:none !important}
 /* Relleno borroso: cover + escalada de más (el blur difumina más allá del
    borde real de la imagen; sin ese margen de sobra se colaba una orilla
    nítida en el canto). Estática -- no responde al pan/zoom del atleta,
-   solo ambienta el espacio que .ce-photo-real (contain) deja libre. */
-.ce-photo-fondo{transform:scale(1.18);filter:blur(70px) saturate(1.2) brightness(.55)}
+   solo ambienta el espacio que .ce-photo-real (contain) deja libre. El
+   oscurecido es más suave que el primer intento (brightness .55): tan
+   oscuro contra la foto nítida de encima dibujaba un corte duro bien
+   visible -- literalmente una caja rectangular gris -- justo donde
+   terminaba la foto real y empezaba el fondo. */
+.ce-photo-fondo{transform:scale(1.18);filter:blur(80px) saturate(1.15) brightness(.72)}
 /* La foto real, COMPLETA y sin recortar -- el pan/zoom (ceAplicarAjuste)
    actúa sobre esta capa. Fondo transparente para que se vea la capa
-   borrosa detrás en vez de un rectángulo #141614 en las franjas vacías. */
-.ce-photo-real{object-fit:contain;background:transparent}
+   borrosa detrás en vez de un rectángulo #141614 en las franjas vacías.
+   drop-shadow (no box-shadow: ese sigue la caja del <img>, no el
+   contenido -- con object-fit:contain la caja es la tarjeta entera, no el
+   rectángulo real de la foto) sombrea el CONTORNO real de la foto tal
+   como se ve, disolviendo el corte dentro del desenfoque de atrás en vez
+   de dejar un borde recto. */
+.ce-photo-real{object-fit:contain;background:transparent;filter:drop-shadow(0 0 46px rgba(11,12,14,.9))}
 .ce-photo-empty{background:radial-gradient(1100px 900px at 78% 12%,rgba(184,255,46,.20),transparent 60%),radial-gradient(900px 800px at 12% 70%,rgba(184,255,46,.09),transparent 62%),linear-gradient(165deg,#1c2018 0%,#12140f 46%,#0B0C0E 100%)}
 .ce-draghint{position:absolute;left:50%;bottom:18px;transform:translateX(-50%);background:rgba(11,12,14,.72);color:#fff;font-size:12px;font-weight:600;padding:7px 14px;border-radius:99px;pointer-events:none;transition:opacity .3s ease-out;display:flex;align-items:center;gap:6px;opacity:0;white-space:nowrap}
 .ce-draghint.on{opacity:1}
@@ -4927,10 +4936,13 @@ async function ceComponer(card, imgFondo, imgReal){
     // Fondo desenfocado: cover + escalada de más (el blur difumina más
     // allá del borde real; sin ese margen se colaba una orilla nítida en
     // el canto) -- estático, no responde al pan/zoom del atleta. Mismos
-    // valores que .ce-photo-fondo en CSS.
+    // valores que .ce-photo-fondo en CSS (el oscurecido se suavizó de
+    // brightness .55 a .72: tan oscuro contra la foto nítida de encima
+    // dibujaba un corte duro bien visible, una caja rectangular gris justo
+    // donde terminaba la foto real y empezaba el fondo).
     if(imgFondo && imgFondo.naturalWidth > 0){
       ctx.save();
-      ctx.filter = 'blur(70px) saturate(1.2) brightness(.55)';
+      ctx.filter = 'blur(80px) saturate(1.15) brightness(.72)';
       const escFondo = Math.max(dw / imgFondo.naturalWidth, dh / imgFondo.naturalHeight) * 1.18;
       const fw = imgFondo.naturalWidth * escFondo, fh = imgFondo.naturalHeight * escFondo;
       ctx.drawImage(imgFondo, (dw - fw) / 2, (dh - fh) / 2, fw, fh);
@@ -4955,7 +4967,13 @@ async function ceComponer(card, imgFondo, imgReal){
     const pw = pwBase * zoom, ph = phBase * zoom;
     const px = dw / 2 + (pxBase - dw / 2) * zoom;
     const py = dh / 2 + (pyBase - dh / 2) * zoom;
+    // drop-shadow (no un rectángulo aparte) sigue el CONTORNO real de la
+    // foto tal como se ve -- disuelve el corte dentro del desenfoque de
+    // atrás en vez de dejar un borde recto. Mismo valor que .ce-photo-real
+    // en CSS.
+    ctx.filter = 'drop-shadow(0px 0px 46px rgba(11,12,14,.9))';
     ctx.drawImage(imgReal, 0, 0, imgReal.naturalWidth, imgReal.naturalHeight, px, py, pw, ph);
+    ctx.filter = 'none';
 
     ctx.restore();
   }
