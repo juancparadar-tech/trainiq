@@ -1157,8 +1157,16 @@ body:has(.sheet-overlay.open) .tabbar{display:none !important}
    .ce-tmpl-thumb, que NO es flex, así que seguía siendo inline de verdad:
    su caja virtual de 1080x1920 nunca se aplicaba y sus hijos position:
    absolute colapsaban contra un contenedor sin tamaño. Con display:block
-   la caja de 1080x1920 existe de verdad y el scale(.0722) la encoge entera. */
-.ce-tmpl-inner{display:block;position:relative;width:1080px;height:1920px;transform-origin:top left;transform:scale(.0722);pointer-events:none}
+   la caja de 1080x1920 existe de verdad.
+   `zoom` en vez de `transform:scale`: con transform, el navegador sigue
+   COMPONIENDO cada una de las ~10 tarjetas a su tamaño real (1080x1920) en
+   una capa GPU aparte y RECIÉN AHÍ la encoge en pantalla -- ~10 buffers de
+   compositing a resolución completa a la vez es justo lo que hacía
+   recargar Safari, con foto grande o sin ella (crasheaba "en general",
+   no solo con foto). `zoom` en cambio hace que el navegador LAYOUTEE y
+   pinte el contenido directamente a su tamaño final ya encogido (78x139
+   reales), sin pasar por ese buffer intermedio gigante. */
+.ce-tmpl-inner{display:block;position:relative;width:1080px;height:1920px;zoom:.0722;pointer-events:none}
 .ce-tmpl-item span.ce-tmpl-lbl{font-size:10.5px;font-weight:700;color:rgba(255,255,255,.6);transition:color .16s ease-out}
 .ce-tmpl-item.on .ce-tmpl-thumb{border-color:#B8FF2E;transform:scale(1.04)}
 .ce-tmpl-item.on span.ce-tmpl-lbl{color:#B8FF2E}
