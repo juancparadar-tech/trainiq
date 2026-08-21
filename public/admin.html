@@ -1553,9 +1553,13 @@ window.recalcularEtpTodos = async function(){
     const r = await conCarga(btn, 'Recalculando…', () => call('recalcularEtpTodos'));
     const atletas = (r.data && r.data.atletas) || [];
     const ok = atletas.filter(a => a.ok);
-    toast(`${ok.length}/${atletas.length} atleta(s) recalculados.`);
+    const fallidos = atletas.filter(a => !a.ok);
+    toast(`${ok.length}/${atletas.length} atleta(s) recalculados.`, fallidos.length > 0);
     console.log('recalcularEtpTodos:', atletas);
-  }catch(e){ toast('No se pudo recalcular.', true); }
+    if (fallidos.length) {
+      alert('Fallaron:\n' + fallidos.map(a => `${a.uid}: ${a.motivo || 'sin detalle'}`).join('\n'));
+    }
+  }catch(e){ toast('No se pudo recalcular: ' + (e && e.message || e), true); alert('Error: ' + (e && e.message || e)); }
 };
 
 /* ---------- Tabla ---------- */
