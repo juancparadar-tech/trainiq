@@ -1372,6 +1372,36 @@ async function uidsConStrava(): Promise<string[]> {
   return out;
 }
 
+/**
+ * Versión bajo demanda de recalcularPeriodico, para admin.
+ *
+ * El recálculo automático corre dos veces al día (5am/7pm Bogotá). Este
+ * botón existe para cuando el admin necesita el resultado YA -- por ejemplo,
+ * para auditar la cobertura de duraciones de Critical Speed sin esperar al
+ * próximo ciclo. Mismo cuerpo que recalcularPeriodico, gateado a admin en
+ * vez de al scheduler.
+ */
+export const recalcularEtpTodos = onCall({ secrets, timeoutSeconds: 540 }, async (req) => {
+  await assertAdmin(req.auth?.uid);
+  const uids = await uidsConStrava();
+  const out: { uid: string; ok: boolean; motivo?: string }[] = [];
+  for (const uid of uids) {
+    try {
+      await computeStateCore(uid);
+      const c = (await db.doc(`users/${uid}/planConfig/current`).get()).data() as any;
+      if (c?.motorV3 !== false) {
+        const { escribirPlanV3 } = await import("./motorV3");
+        await escribirPlanV3(uid).catch((e: any) =>
+          console.error("recalcularEtpTodos: v3 falló con", uid, e?.message));
+      }
+      out.push({ uid, ok: true });
+    } catch (e: any) {
+      out.push({ uid, ok: false, motivo: e?.message || "error" });
+    }
+  }
+  return { ok: true, atletas: out };
+});
+
 export const recalcularPeriodico = onSchedule(
   { schedule: "0 5,19 * * *", timeZone: "America/Bogota", region: "us-central1", secrets, timeoutSeconds: 540 },
   async () => {

@@ -682,6 +682,14 @@ html[data-tema="claro"] .ent-r.cruz .ent-t{color:var(--info)}
             <button class="btn" onclick="abrirAvisoGeneral()">Enviar aviso</button>
           </div>
 
+          <div class="inv-row" style="justify-content:space-between">
+            <div class="inv-meta" style="flex:1"><b>Recalcular ETP de todos ahora</b><br>
+              Versión bajo demanda del recálculo automático (corre solo dos veces al día). Úsalo cuando
+              necesites el ETP/Critical Speed más reciente de cada atleta sin esperar al próximo ciclo
+              -- por ejemplo, tras un cambio en el motor de umbral.</div>
+            <button class="btn" id="btn-recalcular-etp" onclick="recalcularEtpTodos()">Recalcular ahora</button>
+          </div>
+
           <div class="seclbl">Enlaces de invitación <span class="cnt" id="inv-cnt">0</span></div>
           <div class="inv-new">
             <div class="fld" style="flex:2;min-width:170px">
@@ -1536,6 +1544,18 @@ window.reenviarTodosLosRelojes = async function(){
     toast(`${ok.length} atleta(s) actualizados, ${totalEnviados} sesiones enviadas.`);
     console.log('enviarATodosLosRelojes:', atletas);
   }catch(e){ toast('No se pudo reenviar a los relojes.', true); }
+};
+
+window.recalcularEtpTodos = async function(){
+  if(!confirm('Esto recalcula el ETP/Critical Speed de CADA atleta con Strava conectado ahora mismo. ¿Seguro?')) return;
+  const btn = document.getElementById('btn-recalcular-etp');
+  try{
+    const r = await conCarga(btn, 'Recalculando…', () => call('recalcularEtpTodos'));
+    const atletas = (r.data && r.data.atletas) || [];
+    const ok = atletas.filter(a => a.ok);
+    toast(`${ok.length}/${atletas.length} atleta(s) recalculados.`);
+    console.log('recalcularEtpTodos:', atletas);
+  }catch(e){ toast('No se pudo recalcular.', true); }
 };
 
 /* ---------- Tabla ---------- */
