@@ -4985,19 +4985,20 @@ async function ceComponer(card, imgFondo, imgReal){
   // transparente durante la captura; el color de marca ya lo pinta el lienzo
   // como base, asi que las zonas sin foto siguen viendose igual.
   //
-  // display:none, NO visibility:hidden: las dos fotos llevan `filter`
-  // (blur/drop-shadow) desde el fondo desenfocado -- Safari, al armar el
-  // <foreignObject> de la captura, seguía filtrando/pintando ALGO de un
-  // elemento oculto solo con visibility:hidden (su filtro seguía "vivo"
-  // aunque el elemento no se viera), y eso era el rectángulo gris
-  // translúcido con bordes rectos que aparecía en varias plantillas
-  // distintas -- no era el fondo borroso en sí, era esta fuga. Las dos
-  // <img> son position:absolute, así que quitarlas del todo con
-  // display:none no mueve nada más en el layout.
+  // Las dos <img> de foto se QUITAN del DOM del todo (no display:none, ni
+  // visibility:hidden -- ninguna de las dos bastó): esta librería mete el
+  // contenido en un <foreignObject> de SVG, y Safari ya tenía un bug
+  // documentado de <img> saliendo vacías/garabateadas ahí (por eso la foto
+  // se dibuja aparte, en canvas, desde el principio). Con las dos fotos
+  // llevando `filter` (blur/drop-shadow) desde el fondo desenfocado, ese
+  // mismo bug dejaba residuos -- el rectángulo gris y un borrón blanco --
+  // en la captura aunque estuvieran ocultas. Sacarlas del árbol entero
+  // durante la captura, y volver a insertarlas exactamente donde estaban
+  // después, no deja nada que Safari pueda garabatear.
   const ocultar = [imgFondo, imgReal].filter(Boolean);
-  const dispPrev = ocultar.map(function(im){ return im.style.display; });
+  const marcadores = ocultar.map(function(im){ return { padre: im.parentNode, siguiente: im.nextSibling }; });
   const bgPrev = card.style.background;
-  ocultar.forEach(function(im){ im.style.display = 'none'; });
+  ocultar.forEach(function(im){ im.remove(); });
   card.style.background = 'transparent';
   let capa;
   try{
@@ -5005,7 +5006,10 @@ async function ceComponer(card, imgFondo, imgReal){
       width:W, height:H, pixelRatio:1, backgroundColor:null,
     });
   } finally {
-    ocultar.forEach(function(im, i){ im.style.display = dispPrev[i] || ''; });
+    ocultar.forEach(function(im, i){
+      const m = marcadores[i];
+      if(m.padre) m.padre.insertBefore(im, m.siguiente);
+    });
     card.style.background = bgPrev;
   }
 
