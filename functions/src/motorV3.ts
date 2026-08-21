@@ -1215,6 +1215,16 @@ export async function escribirPlanV3(uid: string): Promise<any> {
               // catalogo.ts (hoy solo lo usa "Carrera negativa").
               if (banda && sesgo === "lento") g = 1;
               if (banda && sesgo === "rapido") f = 1;
+              // Techo fisiológico del trabajo de umbral (coach + fisiólogo):
+              // MLSS vive en IR 95-102% de la velocidad umbral. RITMO_ZONA[4]
+              // es exactamente 1.00 (100% IR) y la banda genérica de ±3% ya
+              // sirve bien para Z1-Z3 y Z5, pero en Z4 su extremo rápido
+              // (g=0.97) llevaba el ritmo a 1/0.97 ≈ 103.1% IR -- por encima
+              // del propio techo que definimos. Se topa SOLO el extremo
+              // rápido de Z4 (el lento, ~97.1% IR, ya cae dentro del rango);
+              // el resto de zonas sigue con su banda de siempre.
+              const IR_MAX_UMBRAL = 1.02;
+              if (zonaMax === 4) g = Math.max(g, 1 / IR_MAX_UMBRAL);
               return {
                 min: Math.round(umbralSeg * RITMO_ZONA[zonaMin as 1|2|3|4|5] * f),
                 max: Math.round(umbralSeg * RITMO_ZONA[zonaMax as 1|2|3|4|5] * g),
