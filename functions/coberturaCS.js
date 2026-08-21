@@ -2,13 +2,17 @@
 // atleta en producción, leída directo de lo que el motor ya persistió en
 // users/{uid}/plan/current -- no vuelve a bajar streams de Strava.
 //
-// Correr desde ~/trainiq/functions (con las credenciales de Cloud Shell):
+// Correr desde ~/trainiq/functions (con las credenciales de Cloud Shell),
+// DESPUÉS de que se haya desplegado la versión de etp.ts que persiste
+// duracionesUsadas/esfuerzos (antes de eso, esos campos salen vacíos aunque
+// nPuntos/nActividades sí estén).
 //   node coberturaCS.js
 const admin = require("firebase-admin");
 admin.initializeApp({ projectId: "runthreshold" });
 const db = admin.firestore();
 
 const SEG = { 180: "3min", 300: "5min", 480: "8min", 720: "12min", 1200: "20min", 1800: "30min" };
+const DURACIONES_CS = [180, 300, 480, 720, 1200, 1800];
 function fmtPace(s) {
   if (s == null) return "—";
   const m = Math.floor(s / 60), r = Math.round(s % 60);
@@ -16,8 +20,6 @@ function fmtPace(s) {
 }
 
 (async () => {
-  // Mismo criterio que uidsConStrava() en index.ts: todo user con conexión
-  // Strava cuenta como atleta activo.
   const users = await db.collection("users").listDocuments();
   for (const u of users) {
     const conn = await u.collection("connections").doc("strava").get();
@@ -33,14 +35,29 @@ function fmtPace(s) {
     if (!cs) { console.log("Sin ajuste de Critical Speed (sin evidencia suficiente)."); continue; }
     console.log(`CS: ${fmtPace(cs.csPaceSegKm)}/km   W': ${cs.wPrimeM} m   r²: ${cs.r2}`);
     console.log(`Ventana: ${cs.ventanaDias} días   Puntos: ${cs.nPuntos}   Actividades independientes: ${cs.nActividades}`);
-    const bandas = (cs.duracionesUsadas || []).map((d) => SEG[d] || `${d}s`);
-    console.log(`Bandas de duración cubiertas: ${bandas.join(", ") || "(ninguna)"}`);
 
-    // Cobertura cualitativa: ¿hay algo corto (2-3min, cargado de D') Y algo
-    // largo (10-15min, cerca de CS)? Esa es la pregunta que hizo el fisiólogo.
-    const tieneCorto = (cs.duracionesUsadas || []).some((d) => d <= 300);
-    const tieneLargo = (cs.duracionesUsadas || []).some((d) => d >= 720);
+    const usadas = cs.duracionesUsadas;
+    if (!usadas || !usadas.length) {
+      const faltan = cs.nPuntos < DURACIONES_CS.length ? DURACIONES_CS.length - cs.nPuntos : 0;
+      console.log(`(duracionesUsadas no disponible todavía -- corre esto tras desplegar y forzar un recálculo.` +
+        ` Cota: con ${cs.nPuntos}/${DURACIONES_CS.length} puntos, como máximo faltan ${faltan} banda(s).)`);
+      continue;
+    }
+    const bandas = usadas.map((d) => SEG[d] || `${d}s`);
+    const faltantes = DURACIONES_CS.filter((d) => !usadas.includes(d)).map((d) => SEG[d]);
+    console.log(`Bandas cubiertas: ${bandas.join(", ")}`);
+    if (faltantes.length) console.log(`Bandas SIN cubrir: ${faltantes.join(", ")}`);
+
+    const tieneCorto = usadas.some((d) => d <= 300);
+    const tieneLargo = usadas.some((d) => d >= 720);
     console.log(`¿Ancla corta (<=5min)?: ${tieneCorto ? "sí" : "NO"}   ¿Ancla larga (>=12min)?: ${tieneLargo ? "sí" : "NO"}`);
+
+    if (cs.esfuerzos && cs.esfuerzos.length) {
+      console.log("Detalle por esfuerzo:");
+      for (const e of cs.esfuerzos) {
+        console.log(`  ${SEG[e.duracionS] || e.duracionS + "s"}: ${fmtPace(e.paceSegKm)}/km  (${e.day}, act ${e.activityId})`);
+      }
+    }
   }
   process.exit(0);
 })().catch((e) => { console.error(e); process.exit(1); });

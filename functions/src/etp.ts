@@ -120,6 +120,16 @@ export interface ThresholdEstimate {
     nPuntos: number;
     nActividades: number;
     ventanaDias: number;
+    /**
+     * Bandas de duración (s) que sostienen hoy la recta -- subconjunto de
+     * DURACIONES_CS (3/5/8/12/20/30 min). Se calculaba y se descartaba antes
+     * de guardar: sin esto no hay forma de auditar si el ajuste se apoya en
+     * un rango amplio de duraciones o en unos pocos puntos pegados en la
+     * misma banda (pregunta del fisiólogo sobre la volatilidad de la CS).
+     */
+    duracionesUsadas: number[];
+    /** Resumen ligero de los esfuerzos que entraron al ajuste (sin el stream crudo). */
+    esfuerzos: Array<{ duracionS: number; paceSegKm: number; day: string; activityId: string }>;
   } | null;
 
   /**
@@ -299,6 +309,10 @@ export function calcularETP(
         nPuntos: mejor.fit.nPuntos,
         nActividades: mejor.fit.nActividades,
         ventanaDias: mejor.fit.ventanaDias,
+        duracionesUsadas: mejor.fit.duracionesUsadas,
+        esfuerzos: mejor.fit.esfuerzos.map((e: MejorEsfuerzo) => ({
+          duracionS: e.duracionS, paceSegKm: e.paceSegKm, day: e.day, activityId: e.activityId,
+        })),
       },
       razon: notaVentana ? `${mejor.conf.razon} ${notaVentana}` : mejor.conf.razon,
       recomendacion: mejor.conf.recomendacion,
