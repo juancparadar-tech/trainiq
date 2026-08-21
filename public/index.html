@@ -4859,17 +4859,8 @@ async function ceComponer(card, img){
     // La <img> SIEMPRE llena la tarjeta (position:absolute;inset:0) -- lo
     // que cambia con el zoom es cuánto de la FOTO ORIGINAL cabe en esa
     // caja, no el tamaño de la caja en sí (el exceso lo recorta el
-    // overflow:hidden de .ce-card). Antes se usaba getBoundingClientRect()
-    // del <img> para dx/dy/dw/dh -- pero con transform:scale(zoom) ese rect
-    // YA viene agrandado, y esa misma inflación se colaba OTRA VEZ al
-    // calcular la escala de object-fit:cover más abajo. Las dos se
-    // cancelaban entre sí: el zoom con el que el atleta encuadraba en
-    // pantalla nunca llegaba a la imagen exportada -- por eso se veía
-    // "corrida" (lo editado no era lo descargado). Con el rect de la
-    // TARJETA (constante, sin zoom) para dx/dy/dw/dh, y el zoom aplicado
-    // solo una vez -- abajo, sobre la ventana de origen -- ya no hay
-    // duplicidad.
-    const dx = 0, dy = 0, dw = rc.width * k, dh = rc.height * k;   // == W, H
+    // overflow:hidden de .ce-card).
+    const dw = rc.width * k, dh = rc.height * k;   // == W, H
 
     // object-fit: cover a mano, a zoom 1x: la ventana del origen que se ve
     // antes de ampliar.
@@ -4878,17 +4869,23 @@ async function ceComponer(card, img){
     const ajuste = ceEstado.ajuste || { x:50, y:50, zoom:1 };
     const sxBase = (img.naturalWidth  - swBase) * (ajuste.x / 100);
     const syBase = (img.naturalHeight - shBase) * (ajuste.y / 100);
-
-    // Ampliar encoge la ventana de origen alrededor de su propio centro --
-    // mismo comportamiento que transform-origin:center en la vista previa:
-    // el zoom magnifica lo ya encuadrado, no vuelve a recentrar según el
-    // arrastre.
     const zoom = Math.max(1, ajuste.zoom || 1);
-    const sw = swBase / zoom, sh = shBase / zoom;
-    const sx = sxBase + (swBase - sw) / 2;
-    const sy = syBase + (shBase - sh) / 2;
 
-    ctx.drawImage(img, sx, sy, sw, sh, dx, dy, dw, dh);
+    // En vez de precalcular a mano cuánto se encoge la ventana de origen
+    // (fórmula previa: propensa a errores de transcripción y difícil de
+    // verificar a ojo), se usa la propia pila de transformaciones del
+    // canvas -- el mismo patrón de libro de texto que transform-origin:
+    // center en CSS: trasladar al centro, escalar, trasladar de vuelta.
+    // Dibujar la ventana BASE (sin ampliar) sobre esa transformación
+    // reproduce exactamente lo que se ve en pantalla, sin duplicar el
+    // cálculo del zoom en dos sitios distintos.
+    ctx.save();
+    ctx.beginPath(); ctx.rect(0, 0, dw, dh); ctx.clip();   // == overflow:hidden de .ce-card
+    ctx.translate(dw / 2, dh / 2);
+    ctx.scale(zoom, zoom);
+    ctx.translate(-dw / 2, -dh / 2);
+    ctx.drawImage(img, sxBase, syBase, swBase, shBase, 0, 0, dw, dh);
+    ctx.restore();
   }
 
   // La tarjeta sin la foto: transparente donde ella iba.
