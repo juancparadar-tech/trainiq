@@ -136,6 +136,7 @@ export interface DesgloseConfianza {
   fFc: number;
   q: number;            // qBase × fFc
   estabilidad: number;
+  cobertura: number;     // ver coberturaDuraciones() -- amplitud con anclas, no duración máxima
 
   // Insumos que produjeron esos factores (trazabilidad)
   edadEfectivaDias: number;   // antigüedad ponderada de la evidencia dominante
@@ -349,23 +350,54 @@ export function cvMedioPonderado(esfuerzos: MejorEsfuerzo[]): number | null {
  * acceso a los streams crudos. Si no se conocen, se asumen valores conservadores.
  */
 /**
- * COBERTURA DE DURACIONES (pendiente de firma del coach).
+ * COBERTURA DE DURACIONES (firmada por el fisiólogo, ago 2026).
  * El modelo Critical Speed estima el umbral (esfuerzo de ~30-60 min) trazando
- * una recta distancia-tiempo. Si TODOS los esfuerzos son cortos (p. ej. 3-8 min),
- * la recta se EXTRAPOLA lejos hacia las duraciones largas: r2 puede salir casi
- * perfecto (pocos puntos juntos se alinean) pero la estimación del umbral es
- * adivinada. Este factor baja la confianza cuando falta un ancla larga.
- *   >= 20 min: cobertura plena (hay ancla cerca del umbral)
- *   >= 12 min: buena
- *   >=  8 min: pobre (solo cortos: extrapolacion grande)
+ * una recta hiperbólica velocidad-tiempo: d = W' + CS·t. Lo que determina si
+ * esa recta significa algo NO es la duración del esfuerzo más largo -- es el
+ * BRAZO DE PALANCA: la separación entre un esfuerzo corto (dominio de D',
+ * ~2-4 min) y uno largo (cerca de la asíntota CS, idealmente >=15 min). Un
+ * atleta con esfuerzos en 18, 19 y 20 minutos tiene duración máxima excelente
+ * y una estimación de CS pésima -- no hay nada que fije D' por el lado corto,
+ * y la versión anterior de esta función (basada en el máximo) le habría dado
+ * cobertura 1.00: un falso positivo de confianza justo donde el modelo es más
+ * frágil.
+ *
+ * El ancla corta exige <=4 min (240s), no <=5: a 5-6 min todavía hay
+ * contribución sustancial de CS, es la misma zona ambigua que originó esta
+ * revisión (un tramo de 5-6 min moviendo la CS sin corroboración). Dejar que
+ * 5 min cuente como "corta" habría permitido que un atleta con soporte
+ * apiñado en el medio (5, 6, 12 min: nada genuino en ningún extremo) pasara
+ * como bien anclado.
+ *
+ * El ancla larga tiene dos escalones: >=15 min es la zona donde D' ya casi no
+ * aporta (ideal); >=12 min todavía sirve pero con D' apreciable (aceptable,
+ * penalizada). Nótese que en la práctica el catálogo de duraciones muestreadas
+ * (DURACIONES_CS: 3/5/8/12/20/30 min) no tiene un punto exactamente en 15, así
+ * que el escalón "ideal" en la práctica lo satisface el de 20 min.
+ *
+ *   ancla corta (<=4min) + ancla larga ideal (>=15min)      -> 1.00 (brazo completo)
+ *   ancla corta (<=4min) + ancla larga aceptable (>=12min)  -> 0.55 (larga débil: semi-extrapolación)
+ *   solo uno de los dos extremos, sin el otro                -> 0.30 (sin brazo de palanca)
+ *   ninguno de los dos                                        -> 0.20
+ *
+ * Nota de alcance: esto mide si la evidencia está bien ANCLADA en duración.
+ * No mide si esa evidencia está LIMPIA (deriva cardíaca, calor, pausas) --
+ * eso ya lo captura Q (qBase × fFc) por otra vía. Ver el factor de
+ * amortiguación en etp.ts, que combina cobertura Y limpieza (Cob × Q) antes
+ * de aplicar un salto de ETP -- cobertura perfecta no es permiso para aplicar
+ * un esfuerzo sucio completo.
  */
 export function coberturaDuraciones(esfuerzos: MejorEsfuerzo[]): number {
   if (!esfuerzos.length) return 0.5;
-  const maxDur = Math.max(...esfuerzos.map((e) => e.duracionS));
-  if (maxDur >= 1200) return 1.00;   // 20+ min
-  if (maxDur >= 720) return 0.80;    // 12 min
-  if (maxDur >= 480) return 0.35;    // 8 min: solo cortos, muy incierto
-  return 0.30;                        // < 8 min
+  const durs = esfuerzos.map((e) => e.duracionS);
+  const anclaCorta = durs.some((d) => d <= 240);          // <=4min: dominio de D'
+  const anclaLargaIdeal = durs.some((d) => d >= 900);      // >=15min: cerca de la asíntota
+  const anclaLargaAceptable = durs.some((d) => d >= 720);  // >=12min: borde, D' aún presente
+
+  if (anclaCorta && anclaLargaIdeal) return 1.00;
+  if (anclaCorta && anclaLargaAceptable) return 0.55;
+  if (anclaCorta || anclaLargaIdeal || anclaLargaAceptable) return 0.30;
+  return 0.20;
 }
 
 export function calcularEvidenceConfidence(
@@ -397,6 +429,7 @@ export function calcularEvidenceConfidence(
   return {
     evidenceConfidence: Math.round(C * 100) / 100,
     recencia: R, qBase: Qb, fFc: Ffc, q: Math.round(Q * 1000) / 1000, estabilidad: S,
+    cobertura: Cob,
     edadEfectivaDias: Math.round(edadEfectiva),
     diasDesdeUltimo: fit.diasDesdeUltimo,
     cvMedio: cv,

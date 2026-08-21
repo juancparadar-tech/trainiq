@@ -200,6 +200,7 @@ export function calcularETP(
   actividades: ActividadConStream[],
   fcMax: number | null,
   hoyMs: number = Date.now(),
+  etpAnteriorSegPorKm: number | null = null,
 ): ThresholdEstimate {
   const hoyStr = new Date(hoyMs).toISOString().slice(0, 10);
 
@@ -284,25 +285,55 @@ export function calcularETP(
       }
     }
 
+    // AMORTIGUACIÓN DEL SALTO (fisiólogo, ago 2026): un salto de ETP se
+    // aplica completo solo si la evidencia que lo sostiene está bien
+    // anclada en duración (Cob) Y limpia (Q) -- cobertura perfecta no es
+    // permiso para aplicar un esfuerzo sucio (deriva cardíaca, calor,
+    // pausas) completo; son ejes ortogonales. Se ancla a Cob×Q, NUNCA a
+    // evidenceConfidence compuesto: R (recencia) y S (r²/RMSE) pueden subir
+    // por razones que nada tienen que ver con qué tan bien anclada está la
+    // NUEVA evidencia en el espectro de duraciones, y usar la confianza
+    // completa dejaría pasar sin amortiguar justo el caso que originó esta
+    // regla (un tramo corto aislado, con recencia y r² altos, sin ancla
+    // larga real).
+    //
+    // factorAmortiguacion = Cob × Q, misma convención multiplicativa que el
+    // resto de esta fórmula. Sin ETP anterior (primera estimación del
+    // atleta) no hay nada que amortiguar: se aplica completo.
+    const factorAmortiguacion = mejor.conf.cobertura * mejor.conf.q;
+    let etpAplicado = etpFinal;
+    let notaAmortiguacion = "";
+    if (etpAnteriorSegPorKm !== null && etpAnteriorSegPorKm > 0 && factorAmortiguacion < 1) {
+      etpAplicado = Math.round(etpAnteriorSegPorKm + factorAmortiguacion * (etpFinal - etpAnteriorSegPorKm));
+      if (etpAplicado !== etpFinal) {
+        notaAmortiguacion = ` El salto se amortiguó (${Math.round(factorAmortiguacion * 100)}% aplicado) ` +
+          "porque la evidencia nueva no está bien anclada en duración o no es lo bastante limpia.";
+      }
+    }
+
     const fuentes: FuenteEvidencia[] = [{
       nombre: "critical_speed",
       pesoMaximo: PESO_MAX.critical_speed,
-      etpSegPorKm: etpFinal,
+      etpSegPorKm: etpAplicado,
       confianza: confFinal,
       pesoEfectivo: 1.0,
     }];
 
     const incert = evaluarIncertidumbre(
-      etpFinal, confFinal, mejor.fit, fcMax, mejor.conf.edadEfectivaDias,
+      etpAplicado, confFinal, mejor.fit, fcMax, mejor.conf.edadEfectivaDias,
     );
 
     return {
-      etpSegPorKm: etpFinal,
+      etpSegPorKm: etpAplicado,
       evidenceConfidence: confFinal,
       incertidumbre: incert,
       fuentes,
       desglose: mejor.conf,
       criticalSpeed: {
+        // csPaceSegKm es el ajuste CRUDO del modelo, sin amortiguar -- para
+        // poder auditar qué dijo Critical Speed antes de que el motor
+        // decidiera cuánto de ese salto aplicar de verdad (etpSegPorKm
+        // arriba). Si csPaceSegKm != etpSegPorKm, hubo amortiguación.
         csPaceSegKm: mejor.fit.csPaceSegKm,
         wPrimeM: mejor.fit.wPrimeM,
         r2: mejor.fit.r2,
@@ -314,7 +345,7 @@ export function calcularETP(
           duracionS: e.duracionS, paceSegKm: e.paceSegKm, day: e.day, activityId: e.activityId,
         })),
       },
-      razon: notaVentana ? `${mejor.conf.razon} ${notaVentana}` : mejor.conf.razon,
+      razon: (notaVentana ? `${mejor.conf.razon} ${notaVentana}` : mejor.conf.razon) + notaAmortiguacion,
       recomendacion: mejor.conf.recomendacion,
       updated: hoyStr,
     };

@@ -219,6 +219,7 @@ async function calcularETPDelAtleta(
   fcmaxObs: number,
   iCred?: { apiKey: string; athleteId: string } | null,
   uidParaVotoFC?: string,   // FASE 3: opcional. Solo para el voto FC-ritmo (no toca el ETP).
+  etpAnteriorSegPorKm: number | null = null,   // para amortiguar el salto (fisiólogo, ago 2026)
 ): Promise<ThresholdEstimate> {
   const fcMax = fcmaxObs > 120 ? fcmaxObs : null;   // sin FCmáx fiable -> null (no inventar)
   const hoyMs = Date.now();
@@ -256,7 +257,7 @@ async function calcularETPDelAtleta(
     }
   }
 
-  const est = calcularETP(conStream, fcMax, hoyMs);
+  const est = calcularETP(conStream, fcMax, hoyMs, etpAnteriorSegPorKm);
 
   // --- FUSIÓN MULTI-FUENTE: clasificador + Critical Speed ---
   // CS solo lee esfuerzos máximos; las sesiones de calidad (tempo/intervalos)
@@ -524,7 +525,7 @@ async function computeStateCore(uid: string, forzarETP = false) {
       etpNuevo = proc.ajusteInmediatoETP;
       etpCambio = "Una carrera o test actualizó tu ritmo umbral.";
     } else if (tocaSemanal) {
-      const etpRes = await calcularETPDelAtleta(tokens.access_token, raw, acts, fcmaxObs, iCred, uid);
+      const etpRes = await calcularETPDelAtleta(tokens.access_token, raw, acts, fcmaxObs, iCred, uid, plan.etpSegPorKm ?? null);
       etpDetalle = etpRes;
       if (etpRes.etpSegPorKm) {
         const anterior = plan.etpSegPorKm;
@@ -630,6 +631,10 @@ async function computeStateCore(uid: string, forzarETP = false) {
         ...(etpDetalle ? {
           criticalSpeed: etpDetalle.criticalSpeed ?? null,
           evidenceConfidence: etpDetalle.evidenceConfidence,
+          // Desglose (R/Q/S/Cob) de ESTA corrida -- sin esto, una subida de
+          // confianza nunca es auditable después del hecho (fisiólogo, ago
+          // 2026): no se puede saber qué factor se movió.
+          desglose: etpDetalle.desglose ?? null,
           incertidumbre: etpDetalle.incertidumbre ?? null,
           etpRazon: etpDetalle.razon,
           etpRecomendacion: etpDetalle.recomendacion,
@@ -945,6 +950,7 @@ export const generatePlan = onCall({ secrets }, async (req) => {
     // Compat con el frontend actual mientras migra a leer sesiones:
     umbralSegPorKm: etp.etpSegPorKm ?? null,
     criticalSpeed: etp.criticalSpeed ?? null,
+    desglose: etp.desglose ?? null,
     incertidumbre: etp.incertidumbre ?? null,
     generadoEn: Date.now(),
     semanas: plan,   // el frontend viejo aún lo lee; se quitará al migrar la UI

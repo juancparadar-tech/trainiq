@@ -3,9 +3,7 @@
 // users/{uid}/plan/current -- no vuelve a bajar streams de Strava.
 //
 // Correr desde ~/trainiq/functions (con las credenciales de Cloud Shell),
-// DESPUÉS de que se haya desplegado la versión de etp.ts que persiste
-// duracionesUsadas/esfuerzos (antes de eso, esos campos salen vacíos aunque
-// nPuntos/nActividades sí estén).
+// DESPUÉS de forzar un recálculo (botón "Recalcular ahora" en admin.html):
 //   node coberturaCS.js
 const admin = require("firebase-admin");
 admin.initializeApp({ projectId: "runthreshold" });
@@ -29,18 +27,27 @@ function fmtPace(s) {
     if (!planSnap.exists) { console.log(`\n${u.id}: sin plan/current`); continue; }
     const p = planSnap.data();
     const cs = p.criticalSpeed;
+    const desg = p.desglose;   // se agrega en este cambio -- ver etp.ts/index.ts
 
     console.log(`\n=== ${u.id} ===`);
-    console.log(`ETP: ${fmtPace(p.etpSegPorKm)}/km   Evidence Confidence: ${Math.round((p.evidenceConfidence || 0) * 100)}%`);
+    console.log(`ETP aplicado: ${fmtPace(p.etpSegPorKm)}/km   Evidence Confidence: ${Math.round((p.evidenceConfidence || 0) * 100)}%`);
     if (!cs) { console.log("Sin ajuste de Critical Speed (sin evidencia suficiente)."); continue; }
-    console.log(`CS: ${fmtPace(cs.csPaceSegKm)}/km   W': ${cs.wPrimeM} m   r²: ${cs.r2}`);
+    console.log(`CS crudo del ajuste: ${fmtPace(cs.csPaceSegKm)}/km   W': ${cs.wPrimeM} m   r²: ${cs.r2}`);
+    if (p.etpSegPorKm !== cs.csPaceSegKm) {
+      console.log(`  ** AMORTIGUADO ** -- el ETP aplicado (${fmtPace(p.etpSegPorKm)}) difiere del CS crudo (${fmtPace(cs.csPaceSegKm)})`);
+    }
     console.log(`Ventana: ${cs.ventanaDias} días   Puntos: ${cs.nPuntos}   Actividades independientes: ${cs.nActividades}`);
+
+    if (desg) {
+      console.log(`Desglose -- R(recencia): ${desg.recencia}  Q: ${desg.q} (qBase ${desg.qBase} × fFc ${desg.fFc})  S(estabilidad): ${desg.estabilidad}  Cob(cobertura): ${desg.cobertura}`);
+      console.log(`  factorAmortiguacion (Cob×Q) = ${Math.round(desg.cobertura * desg.q * 100) / 100}`);
+    } else {
+      console.log("(desglose no disponible todavía -- corre esto tras el próximo recálculo con este fix desplegado)");
+    }
 
     const usadas = cs.duracionesUsadas;
     if (!usadas || !usadas.length) {
-      const faltan = cs.nPuntos < DURACIONES_CS.length ? DURACIONES_CS.length - cs.nPuntos : 0;
-      console.log(`(duracionesUsadas no disponible todavía -- corre esto tras desplegar y forzar un recálculo.` +
-        ` Cota: con ${cs.nPuntos}/${DURACIONES_CS.length} puntos, como máximo faltan ${faltan} banda(s).)`);
+      console.log("(duracionesUsadas no disponible)");
       continue;
     }
     const bandas = usadas.map((d) => SEG[d] || `${d}s`);
@@ -48,9 +55,12 @@ function fmtPace(s) {
     console.log(`Bandas cubiertas: ${bandas.join(", ")}`);
     if (faltantes.length) console.log(`Bandas SIN cubrir: ${faltantes.join(", ")}`);
 
-    const tieneCorto = usadas.some((d) => d <= 300);
-    const tieneLargo = usadas.some((d) => d >= 720);
-    console.log(`¿Ancla corta (<=5min)?: ${tieneCorto ? "sí" : "NO"}   ¿Ancla larga (>=12min)?: ${tieneLargo ? "sí" : "NO"}`);
+    if (p.incertidumbre && p.incertidumbre.banderas && p.incertidumbre.banderas.length) {
+      console.log("Banderas de incertidumbre:");
+      for (const b of p.incertidumbre.banderas) {
+        console.log(`  [${b.tipo}] (${b.direccion}) ${b.mensaje}`);
+      }
+    }
 
     if (cs.esfuerzos && cs.esfuerzos.length) {
       console.log("Detalle por esfuerzo:");
