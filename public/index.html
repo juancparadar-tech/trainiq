@@ -4380,11 +4380,13 @@ const CE_GRP_CARRERA = [['carrera','Carrera'],['hito','Hito'],['test','Test']];
 /** Una miniatura del picker: la tarjeta real de esa plantilla, en vivo, encogida. */
 function ceMiniPlantilla(id, label){
   const activo = ceEstado.plantilla === id;
-  // Se dibuja con la foto CHICA del picker (ver ceGenerarFotoPickerMini),
-  // no la de resolución completa: hay ~10 de estas tarjetas 1080x1920 en
-  // vivo a la vez y con la foto real de un iPhone eso colgaba Safari.
+  // Se dibuja SIEMPRE con la foto chica del picker (o sin foto), NUNCA con
+  // ceEstado.foto de resolución completa: hay ~10 de estas tarjetas
+  // 1080x1920 en vivo a la vez y con la foto real de un iPhone eso colgaba
+  // Safari. Si por lo que sea la mini todavía no existe, la miniatura cae a
+  // la marca de agua de la plantilla en vez de arriesgar el crash de nuevo.
   const fotoReal = ceEstado.foto;
-  if(ceEstado.fotoPickerMini) ceEstado.foto = ceEstado.fotoPickerMini;
+  ceEstado.foto = ceEstado.fotoPickerMini || null;
   const html = ceCardHTML(id, ceDatosActuales(id));
   ceEstado.foto = fotoReal;
   return '<button class="ce-tmpl-item'+(activo?' on':'')+'" role="tab" aria-selected="'+activo+'" data-plantilla="'+id+'" onclick="cePlantilla(\''+id+'\')">'
@@ -4393,11 +4395,38 @@ function ceMiniPlantilla(id, label){
     + '</button>';
 }
 /**
+ * Recalcula la foto chica del picker de forma SÍNCRONA, a partir de la
+ * <img> que YA está cargada y decodificada en la tarjeta grande -- en vez
+ * de lanzar una nueva carga async de ceEstado.foto (como hacía antes) y
+ * confiar en que ya hubiera terminado. Esa versión async dejaba una
+ * ventana de carrera real: si el atleta tocaba "Plantilla" muy rápido
+ * después de subir la foto, ceEstado.fotoPickerMini todavía era null y el
+ * picker volvía a usar la foto completa en las ~10 miniaturas -- la misma
+ * recarga de Safari por memoria que se creía resuelta. Al leer la <img>
+ * ya renderizada (su decode() ya se resolvió hace rato) esto no depende de
+ * ningún timing.
+ */
+function ceRefrescarFotoPickerMini(){
+  if(!ceEstado.foto){ ceEstado.fotoPickerMini = null; return; }
+  const imgCard = document.querySelector('#ce-card img.ce-photo');
+  if(!imgCard || !imgCard.complete || !imgCard.naturalWidth) return;   // se conserva la mini anterior si la hay
+  try{
+    const maxLado = 260;   // de sobra para un thumb de 78x139 CSS (~2x retina)
+    const esc = Math.min(1, maxLado / Math.max(imgCard.naturalWidth, imgCard.naturalHeight));
+    const w = Math.max(1, Math.round(imgCard.naturalWidth * esc));
+    const h = Math.max(1, Math.round(imgCard.naturalHeight * esc));
+    const cv = document.createElement('canvas'); cv.width = w; cv.height = h;
+    cv.getContext('2d').drawImage(imgCard, 0, 0, w, h);
+    ceEstado.fotoPickerMini = cv.toDataURL('image/jpeg', 0.75);
+  }catch(e){ /* se conserva la mini anterior si la hay */ }
+}
+/**
  * Genera las miniaturas de los tres grupos del picker. Se llama cada vez
- * que se abre la hoja de "Estilo" (así siempre reflejan la foto/filtro
+ * que se abre la pestaña "Plantilla" (así siempre reflejan la foto/filtro
  * actuales) y cada vez que cambia el contexto (carrera vs. cruzado).
  */
 function ceRenderPickerPlantillas(){
+  ceRefrescarFotoPickerMini();
   const gTu = document.getElementById('ce-grp-plan-tu');
   const gCarrera = document.getElementById('ce-grp-plan-carrera');
   const gCruzado = document.getElementById('ce-grp-cruzado-items');
@@ -4594,38 +4623,17 @@ function ceTransformarPixeles(imageData, filtro){
 }
 /** Recalcula ceEstado.foto a partir de fotoOriginal + el filtro elegido. */
 /**
- * Versión chica de ceEstado.foto solo para las miniaturas del picker de
- * plantillas. La tarjeta grande necesita la foto a resolución completa,
- * pero el picker dibuja ~10 tarjetas 1080x1920 EN VIVO a la vez (una por
- * plantilla) -- con la foto real de un iPhone (varios MB decodificados)
- * repetida 10 veces, Safari se quedaba sin memoria y la pestaña recargaba
- * sola ("Ocurrió un problema"). Esta versión reducida evita eso sin perder
- * la vista previa real: 260px de lado es de sobra para un thumb de 78x139
- * CSS (~2x retina).
+ * ceRender() + invalida la miniatura chica del picker de plantillas (ver
+ * ceRefrescarFotoPickerMini), para los tres caminos por los que
+ * ceAplicarFiltro puede terminar. No la recalcula aquí: eso era una carga
+ * async aparte que dejaba una ventana de carrera (si el atleta abría
+ * "Plantilla" antes de que terminara, el picker caía de vuelta a la foto
+ * completa en sus ~10 miniaturas -- la misma recarga de Safari por
+ * memoria). Al solo invalidarla, ceRenderPickerPlantillas la recalcula de
+ * forma síncrona la próxima vez que la pestaña se abre.
  */
-function ceGenerarFotoPickerMini(){
-  if(!ceEstado.foto){ ceEstado.fotoPickerMini = null; return; }
-  const img = new Image();
-  img.onload = function(){
-    try{
-      const maxLado = 260;
-      const esc = Math.min(1, maxLado / Math.max(img.naturalWidth, img.naturalHeight));
-      const w = Math.max(1, Math.round(img.naturalWidth * esc));
-      const h = Math.max(1, Math.round(img.naturalHeight * esc));
-      const cv = document.createElement('canvas'); cv.width = w; cv.height = h;
-      cv.getContext('2d').drawImage(img, 0, 0, w, h);
-      ceEstado.fotoPickerMini = cv.toDataURL('image/jpeg', 0.75);
-    }catch(e){
-      ceEstado.fotoPickerMini = null;   // sin miniatura, el picker cae a la marca de agua
-    }
-  };
-  img.onerror = function(){ ceEstado.fotoPickerMini = null; };
-  img.src = ceEstado.foto;
-}
-/** ceRender() + refresca la miniatura chica del picker, para los tres
- *  caminos por los que ceAplicarFiltro puede terminar. */
 function ceTrasFoto(){
-  ceGenerarFotoPickerMini();
+  ceEstado.fotoPickerMini = null;
   ceRender();
 }
 function ceAplicarFiltro(){
