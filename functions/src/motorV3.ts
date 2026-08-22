@@ -886,21 +886,41 @@ export function numeroSemanaCiclo(
 }
 
 /**
- * Distancia real estimada de una sesión ya construida, sumando cada tramo a
- * su propio ritmo de zona (con reps/recuperación). Es la ÚNICA forma
- * confiable de saber cuánto va a correr el atleta: preguntárselo a la
- * plantilla de antemano (su dosisMin/dosisMax, su calentamiento fijo, su
- * mezcla de zonas) es adivinar, y cada plantilla adivina distinto -- ver el
- * comentario en el punto donde se usa (escribirPlanV3).
+ * El extremo RÁPIDO de la banda que paceDe() (dentro de escribirPlanV3)
+ * asignaría a un paso "principal" de esta zona -- mismo cálculo, para el
+ * caso normal de una sola zona (zonaMin===zonaMax). Con confianza baja,
+ * anchoPaceSegKm() ensancha la banda hacia el lado rápido (ver el fix de
+ * estrategiaPrescripcion, esta misma sesión); en Z4 el techo IR_MAX_UMBRAL
+ * sigue sin moverse. kmDeSesion() lo usa para medir el PEOR caso (más
+ * rápido, más distancia), no el ritmo central -- BUG CORREGIDO (ago 2026):
+ * medir con el ritmo central subestimaba la distancia real y dejaba pasar
+ * tiradas más largas que la carrera pese al recorte.
  */
-export function kmDeSesion(pasos: Paso[], umbralSegPorKm: number): number {
+export function paceRapidoSegKm(zona: 1 | 2 | 3 | 4 | 5, umbralSegPorKm: number, confETP: number): number {
+  const IR_MAX_UMBRAL = 1.02;
+  const g = zona === 4 ? Math.max(0.97, 1 / IR_MAX_UMBRAL) : 0.97;
+  let pMax = umbralSegPorKm * RITMO_ZONA[zona] * g;
+  if (zona !== 4) pMax -= anchoPaceSegKm(confETP);
+  return Math.max(1, pMax);
+}
+
+/**
+ * Distancia real estimada de una sesión ya construida, sumando cada tramo al
+ * extremo RÁPIDO de su banda de ritmo (con reps/recuperación) -- el peor
+ * caso, no el central. Es la ÚNICA forma confiable de saber cuánto puede
+ * llegar a correr el atleta: preguntárselo a la plantilla de antemano (su
+ * dosisMin/dosisMax, su calentamiento fijo, su mezcla de zonas) es adivinar,
+ * y cada plantilla adivina distinto -- ver el comentario en el punto donde
+ * se usa (escribirPlanV3).
+ */
+export function kmDeSesion(pasos: Paso[], umbralSegPorKm: number, confETP = 0): number {
   let km = 0;
   for (const p of pasos) {
     const reps = p.reps || 1;
-    const paceZona = umbralSegPorKm * RITMO_ZONA[p.zona];
+    const paceZona = paceRapidoSegKm(p.zona, umbralSegPorKm, confETP);
     km += (p.min * reps * 60) / paceZona;
     if (p.recuperacionMin && reps > 1) {
-      const paceRec = umbralSegPorKm * RITMO_ZONA[1];
+      const paceRec = paceRapidoSegKm(1, umbralSegPorKm, confETP);
       km += (p.recuperacionMin * (reps - 1) * 60) / paceRec;
     }
   }
@@ -1802,7 +1822,7 @@ export async function escribirPlanV3(uid: string): Promise<any> {
         // adelantado, así que es la que de verdad no debería volver a fallar.
         if (el && esFondo && umbralSeg > 0 && kmEvento > 0) {
           const techoKmDuro = kmEvento * (kmEvento > 30 ? 0.85 : 1.0);
-          const kmReal = kmDeSesion(el.pasos, umbralSeg);
+          const kmReal = kmDeSesion(el.pasos, umbralSeg, confETP);
           if (kmReal > techoKmDuro) {
             const factor = techoKmDuro / kmReal;
             // Solo se recortan los tramos "principal" (el trabajo de verdad);

@@ -1,20 +1,26 @@
 import { describe, it, expect } from "vitest";
-import { ventanaDe, dosisPermitida, rankear, FilaRanking, numeroSemanaCiclo, kmDeSesion } from "./motorV3";
+import {
+  ventanaDe, dosisPermitida, rankear, FilaRanking, numeroSemanaCiclo, kmDeSesion, paceRapidoSegKm,
+} from "./motorV3";
 import { SEMILLA, TAPER } from "./motorConfig";
 import { Eje } from "./perfil";
 import { Paso } from "./catalogo";
 
-describe("kmDeSesion — mide la distancia REAL, no adivina desde dosis/plantilla", () => {
-  it("un tramo único a zona 4 (ritmo umbral) da la km esperada", () => {
-    // umbral 300 s/km, RITMO_ZONA[4] = 1.00 -> ritmo real 300 s/km.
-    // 30 min a ese ritmo: 30*60/300 = 6 km.
+describe("kmDeSesion — mide la distancia REAL (extremo rápido de la banda), no adivina", () => {
+  const UMBRAL = 300; // 5:00/km
+  const CONF = 0; // sin confianza -> ensanche máximo, el caso que motivó el fix
+
+  it("un tramo único a zona 4 (ritmo umbral) usa el extremo rápido, no el centro", () => {
+    // BUG CORREGIDO: el centro (RITMO_ZONA[4]=1.00 -> 300 s/km, 6km) SUBESTIMA
+    // la distancia real -- paceDe() banda hacia más rápido, y ese es el
+    // ritmo que de verdad corre el atleta si sigue el extremo veloz.
     const pasos: Paso[] = [{ tipo: "principal", min: 30, zona: 4 }];
-    expect(kmDeSesion(pasos, 300)).toBeCloseTo(6, 5);
+    const km = kmDeSesion(pasos, UMBRAL, CONF);
+    expect(km).toBeGreaterThan(6);
+    expect(km).toBeCloseTo(30 * 60 / paceRapidoSegKm(4, UMBRAL, CONF), 5);
   });
 
-  it("suma tramos de distinta zona (caso real: larga-ritmo-carrera)", () => {
-    // cal(12)@Z2 + 30@Z2 + d@Z3 + 12@Z2 + enf(8)@Z2, umbral 300 s/km.
-    // RITMO_ZONA: Z2=1.18, Z3=1.03.
+  it("suma tramos de distinta zona a su propio extremo rápido (caso real: larga-ritmo-carrera)", () => {
     const pasos: Paso[] = [
       { tipo: "calentamiento", min: 12, zona: 2 },
       { tipo: "principal", min: 30, zona: 2 },
@@ -22,22 +28,21 @@ describe("kmDeSesion — mide la distancia REAL, no adivina desde dosis/plantill
       { tipo: "principal", min: 12, zona: 2 },
       { tipo: "enfriamiento", min: 8, zona: 2 },
     ];
-    const kmZ2 = (12 + 30 + 12 + 8) * 60 / (300 * 1.18);
-    const kmZ3 = 20 * 60 / (300 * 1.03);
-    expect(kmDeSesion(pasos, 300)).toBeCloseTo(kmZ2 + kmZ3, 5);
+    const kmZ2 = (12 + 30 + 12 + 8) * 60 / paceRapidoSegKm(2, UMBRAL, CONF);
+    const kmZ3 = 20 * 60 / paceRapidoSegKm(3, UMBRAL, CONF);
+    expect(kmDeSesion(pasos, UMBRAL, CONF)).toBeCloseTo(kmZ2 + kmZ3, 5);
   });
 
   it("reps + recuperación se cuentan -- no solo el primer bloque", () => {
     const pasos: Paso[] = [
       { tipo: "principal", min: 5, zona: 4, reps: 4, recuperacionMin: 2 },
     ];
-    // 4 tramos de 5' a Z4 + 3 recuperaciones de 2' a Z1.
-    const kmTrabajo = (5 * 4 * 60) / (300 * 1.00);
-    const kmRec = (2 * 3 * 60) / (300 * 1.27);
-    expect(kmDeSesion(pasos, 300)).toBeCloseTo(kmTrabajo + kmRec, 5);
+    const kmTrabajo = (5 * 4 * 60) / paceRapidoSegKm(4, UMBRAL, CONF);
+    const kmRec = (2 * 3 * 60) / paceRapidoSegKm(1, UMBRAL, CONF);
+    expect(kmDeSesion(pasos, UMBRAL, CONF)).toBeCloseTo(kmTrabajo + kmRec, 5);
   });
 
-  it("el caso real que motivó el fix: larga-ritmo-carrera daba ~21.8km con umbral típico", () => {
+  it("el caso real que motivó el fix: larga-ritmo-carrera pasa la distancia de una media maratón", () => {
     // Reconstruye la plantilla real (catalogo.ts, larga-ritmo-carrera) con
     // dosisUsada clampeada a su dosisMax=60 y un umbral plausible.
     const pasos: Paso[] = [
@@ -47,11 +52,23 @@ describe("kmDeSesion — mide la distancia REAL, no adivina desde dosis/plantill
       { tipo: "principal", min: 12, zona: 2 },
       { tipo: "enfriamiento", min: 8, zona: 2 },
     ];
-    const umbralSeg = 300; // 5:00/km, plausible para un atleta de 21K
-    const km = kmDeSesion(pasos, umbralSeg);
-    // Debe superar la distancia de una media maratón -- confirma que la
-    // plantilla SÍ puede pasarse, y que hace falta medir (no adivinar).
+    // Con confianza baja (el caso real reportado, ~44%) el ensanche empuja el
+    // extremo rápido todavía más veloz -- justo lo que dejaba pasar la
+    // versión anterior (medía con el ritmo central).
+    const km = kmDeSesion(pasos, 300, 0.44);
     expect(km).toBeGreaterThan(21.1);
+  });
+
+  it("paceRapidoSegKm nunca ensancha más rápido en Z4 -- el techo IR_MAX_UMBRAL no lo mueve la confianza", () => {
+    const conConfianza = paceRapidoSegKm(4, UMBRAL, 0.9);
+    const sinConfianza = paceRapidoSegKm(4, UMBRAL, 0.1);
+    expect(sinConfianza).toBe(conConfianza);
+  });
+
+  it("paceRapidoSegKm SÍ se ensancha (más rápido) con menos confianza fuera de Z4", () => {
+    const conConfianza = paceRapidoSegKm(3, UMBRAL, 0.9);
+    const sinConfianza = paceRapidoSegKm(3, UMBRAL, 0.1);
+    expect(sinConfianza).toBeLessThan(conConfianza);
   });
 });
 
