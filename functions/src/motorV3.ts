@@ -19,6 +19,7 @@ import { assertAdmin } from "./lib/adminGate";
 import { RITMO_ZONA } from "./lib/ritmoZona";
 import { assertBeta } from "./betaGate";
 import { Eje } from "./perfil";
+import { CarreraPrep } from "./objetivo";
 import { brechasDe } from "./perfilEvento";
 import { explicarEnfoque } from "./miEnfoque";
 import { calcularLTHR, zonasDesdeLTHR } from "./lthr";
@@ -1097,6 +1098,24 @@ export async function escribirPlanV3(uid: string): Promise<any> {
   const planCur = (await db.doc(`users/${uid}/plan/current`).get()).data() || {};
   const umbralSeg = Number(planCur.umbralSegPorKm) || 0;
   const confETP = Number(planCur.diagnosticoETP?.evidenceConfidence) || 0;
+  // Carreras de preparación (opcional -- ver objetivo.ts::CarreraPrep). Viven
+  // en planConfig, no en plan/current: son configuración del atleta, no
+  // estado calculado.
+  const cfgObjSnap = (await db.doc(`users/${uid}/planConfig/current`).get()).data() as any;
+  const carrerasPrep: CarreraPrep[] = Array.isArray(cfgObjSnap?.objetivo?.carrerasPrep)
+    ? cfgObjSnap.objetivo.carrerasPrep : [];
+  /** ¿Hay una carrera de preparación cuya fecha cae dentro de esta semana
+   *  (lunes a domingo)? Devuelve la primera que encuentre -- dos en la misma
+   *  semana ya es una decisión del atleta que el motor no puede arbitrar. */
+  const carreraPrepEnSemana = (lunSemanaIso: string): CarreraPrep | null => {
+    if (!carrerasPrep.length) return null;
+    const lunMs = new Date(lunSemanaIso + "T00:00:00Z").getTime();
+    const domMs = lunMs + 6 * DIA;
+    return carrerasPrep.find((cp) => {
+      const ms = new Date(cp.fecha + "T12:00:00Z").getTime();
+      return ms >= lunMs && ms <= domMs;
+    }) || null;
+  };
   // ── FASE 2: zonas de FC del atleta (LTHR firme o FCmax provisional) ──
   // Se calcula una vez por regeneracion. La guia de FC acompaña al ritmo en
   // cada paso; su ROL depende del tipo de sesion (ver ROL_FC).
@@ -1452,6 +1471,14 @@ export async function escribirPlanV3(uid: string): Promise<any> {
           "el día es hoy. confía en el trabajo hecho", paceCarreraSegKm);
         continue;
       }
+      // CARRERA DE PREPARACIÓN (opcional -- ver objetivo.ts::CarreraPrep):
+      // no interrumpe la semana como la carrera meta -- solo sustituye la
+      // tirada larga por la carrera real, más abajo (tras `volcar`, para
+      // poder sobrescribir el día que el motor le asignó al fondo).
+      const lunSemanaS = new Date(lunes);
+      lunSemanaS.setUTCDate(lunes.getUTCDate() + (s.semana - 1) * 7);
+      const prepEstaSemana = carreraPrepEnSemana(lunSemanaS.toISOString().slice(0, 10));
+
       const dEje = dec.decisiones.filter((x: any) => x.sesion);
       if (!dEje.length) break;
 
@@ -1515,7 +1542,12 @@ export async function escribirPlanV3(uid: string): Promise<any> {
         // proyectada para "dentro de 3 semanas" nunca llegaba a ocurrir: la
         // siguiente corrida (cada sync de Strava) la recalculaba con esa
         // misma fecha convertida otra vez en "semana 1".
-        const esDescarga = s.mesocicloSemana % 4 === 0;
+        // Una carrera de preparación a "esfuerzo" real (no "controlada")
+        // también cuenta como descarga: el atleta va a competir de verdad
+        // esa semana, necesita la misma recuperación alrededor que un
+        // mesociclo de descarga -- ver objetivo.ts::CarreraPrep.
+        const esDescarga = s.mesocicloSemana % 4 === 0 ||
+          (!!prepEstaSemana && prepEstaSemana.enfoque === "esfuerzo");
         // El taper manda sobre el calendario de mesociclos: si faltan menos de
         // los días de afinamiento, no hay semana de carga que valga.
         const enTaperReal = !!s.enTaper || (s.diasRestantes ?? 999) <= TAPER.dias;
@@ -1632,6 +1664,41 @@ export async function escribirPlanV3(uid: string): Promise<any> {
           c.embebida ? c : { ...c, eje: decSem[k++]?.eje ?? c.eje }),
       };
       volcar(semSem, decSem, s.semana - 1, s.semana, s.mesocicloSemana);
+
+      // Sustituir la tirada larga por la carrera de preparación, SI la hay
+      // esta semana. Va DESPUÉS de `volcar` a propósito: escribe sobre el
+      // mismo documento del día de fondo y gana, porque el batch aplica los
+      // `set(..., {merge:true}) en orden -- el último escrito manda en los
+      // campos que ambos tocan.
+      if (prepEstaSemana) {
+        const colocPropias = (dec.semana.colocaciones as any[]).filter((c) => !c.embebida);
+        const idxFondo = dEje.findIndex((d: any) => d.hueco === "fondo");
+        const diaFondo = idxFondo >= 0 ? colocPropias[idxFondo]?.dia : null;
+        if (diaFondo !== null && diaFondo !== undefined) {
+          const fPrepDate = new Date(lunSemanaS);
+          fPrepDate.setUTCDate(lunSemanaS.getUTCDate() + diaFondo);
+          const fPrep = fPrepDate.toISOString().slice(0, 10);
+          // Ritmo por distancia: una carrera de preparación corta se corre
+          // más rápida que el ritmo umbral -- 5K ronda el 97% de IR umbral,
+          // 10K ronda el umbral mismo (referencias de campo estándar, no
+          // firmadas por el fisiólogo -- ver trainiq-physiology). Sin esto
+          // saldría al ritmo lento de una tirada larga, que no es lo que un
+          // atleta corre en una carrera real de esa distancia.
+          const paceBase = umbralSeg > 0
+            ? Math.round(umbralSeg * (prepEstaSemana.distanciaKm <= 6 ? 0.97 : 1.00))
+            : null;
+          const durPrep = paceBase
+            ? Math.round((paceBase * prepEstaSemana.distanciaKm) / 60)
+            : Math.round(prepEstaSemana.distanciaKm * 5.5);   // sin umbral: estimado conservador
+          escribirFija(fPrep, s.semana, "carrera",
+            prepEstaSemana.nombre ? `Carrera de preparación · ${prepEstaSemana.nombre}` : "Carrera de preparación",
+            durPrep, 3, true,
+            prepEstaSemana.enfoque === "esfuerzo"
+              ? "tu carrera de preparación: corre a tope, y toca recuperar de verdad después"
+              : "carrera de preparación a ritmo controlado: es un estímulo más, no una prueba máxima",
+            paceBase ?? undefined);
+        }
+      }
     }
   }
 

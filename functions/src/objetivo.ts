@@ -16,6 +16,37 @@ export type TipoObjetivo = "carrera" | "forma";
 export type DistanciaPreset = "5k" | "10k" | "21k" | "42k" | "custom";
 export type MetaForma = "base_aerobica" | "umbral_velocidad" | "retorno_paron" | "subir_volumen";
 
+/**
+ * Carrera de preparación (afinamiento) — Runna las llama así: una carrera
+ * corta que el atleta corre ANTES de la meta, dentro del propio plan.
+ *
+ * `enfoque` decide cuánto se reduce el resto de esa semana:
+ *  - "esfuerzo": el atleta va a competir de verdad -> necesita recuperación
+ *    real alrededor, igual que una semana de descarga (0.55 fondo / 0.70
+ *    calidad).
+ *  - "controlada": es un estímulo más, a ritmo suave/controlado -> no
+ *    interrumpe el resto del plan, solo sustituye la tirada larga de esa
+ *    semana por la distancia real de la carrera.
+ *
+ * Distancia limitada a corta a propósito (ver validarCarreraPrep): una
+ * carrera de preparación no debe ser tan larga como para necesitar su propio
+ * taper -- eso la convertiría en una segunda meta, no en preparación para
+ * la primera.
+ */
+export interface CarreraPrep {
+  fecha: string;                       // YYYY-MM-DD
+  distanciaKm: number;
+  enfoque: "esfuerzo" | "controlada";
+  nombre?: string;
+}
+
+/** Tope de distancia para una carrera de preparación -- ver CarreraPrep. */
+export const CARRERA_PREP_DIST_MAX_KM = 10;
+/** Mínimo de días de separación antes de la carrera meta: deja espacio real
+ *  al taper. Sin este margen, "preparación" y "taper" compiten por la misma
+ *  semana. */
+export const CARRERA_PREP_MIN_DIAS_ANTES_DE_META = 14;
+
 export interface Objetivo {
   tipo: TipoObjetivo;
 
@@ -24,6 +55,7 @@ export interface Objetivo {
   distanciaPreset?: DistanciaPreset;
   fechaCarrera?: string;             // YYYY-MM-DD — ANCLA de la periodizacion (obligatoria para carrera)
   tiempoMetaSeg?: number | null;     // opcional; null hasta que lo defina -> alimenta Goal Readiness
+  carrerasPrep?: CarreraPrep[];      // opcional -- ver CarreraPrep
 
   // ── Si tipo === "forma" ──
   metaForma?: MetaForma;
@@ -74,6 +106,44 @@ export function validarObjetivo(o: Objetivo | null | undefined): string | null {
     return null;
   }
   return "Tipo de objetivo no reconocido.";
+}
+
+/**
+ * Valida una carrera de preparación contra el objetivo al que pertenece.
+ * Devuelve null si es válida, o un mensaje accionable.
+ */
+export function validarCarreraPrep(
+  o: Objetivo, cp: CarreraPrep, hoy = new Date(),
+): string | null {
+  if (!cp.fecha || !/^\d{4}-\d{2}-\d{2}$/.test(cp.fecha)) {
+    return "La carrera de preparación necesita una fecha.";
+  }
+  if (!cp.distanciaKm || cp.distanciaKm <= 0) {
+    return "La carrera de preparación necesita una distancia.";
+  }
+  if (cp.distanciaKm > CARRERA_PREP_DIST_MAX_KM) {
+    return `Una carrera de preparación no debería superar los ${CARRERA_PREP_DIST_MAX_KM} km: ` +
+      "más larga que eso compite por recuperación con tu carrera meta, en vez de prepararte para ella.";
+  }
+  const msCarrera = new Date(cp.fecha + "T12:00:00Z").getTime();
+  if (msCarrera < hoy.getTime()) {
+    return "La fecha de la carrera de preparación ya pasó.";
+  }
+  if (o.tipo === "carrera" && o.fechaCarrera) {
+    const msMeta = new Date(o.fechaCarrera + "T12:00:00Z").getTime();
+    if (msCarrera >= msMeta) {
+      return "La carrera de preparación debe ser antes de tu carrera meta.";
+    }
+    const diasAntes = Math.round((msMeta - msCarrera) / 86400000);
+    if (diasAntes < CARRERA_PREP_MIN_DIAS_ANTES_DE_META) {
+      return `Está a ${diasAntes} días de tu carrera meta: necesita al menos ` +
+        `${CARRERA_PREP_MIN_DIAS_ANTES_DE_META}, para no chocar con tu taper.`;
+    }
+  }
+  if (cp.enfoque !== "esfuerzo" && cp.enfoque !== "controlada") {
+    return "Falta el enfoque de la carrera de preparación: esfuerzo o controlada.";
+  }
+  return null;
 }
 
 /** Distancia efectiva en km (resuelve preset o custom). */

@@ -15,7 +15,7 @@ import { normalizeStravaActivity, StravaActivity } from "./ingest";
 import { interpretTSB, isoDay } from "./engine";
 import { pmcDesdeIntervals, umbralCarreraIntervals } from "./intervalsPmc";
 import { votoDivergenciaExterna, votoDivergenciaFCRitmo } from "./incertidumbre";
-import { migrarObjetivo, validarObjetivo } from "./objetivo";
+import { migrarObjetivo, validarObjetivo, validarCarreraPrep } from "./objetivo";
 import { generarBloque, PlanConfig, EntrenoDia, zonasDesdeFCmax,
   validarPlanConfig, ConfigInvalidaError } from "./planner";
 import { calcularLTHR, zonasDesdeLTHR } from "./lthr";
@@ -1138,6 +1138,19 @@ export async function guardarObjetivoDe(uid: string, objetivoIn: any, dispIn: an
       fechaCarrera: objetivoIn.fechaCarrera,
       tiempoMetaSeg: objetivoIn.tiempoMetaSeg ?? null,
     };
+    // Carreras de preparación (opcional, estilo "carrera de afinamiento" de
+    // Runna): cada una se valida por separado contra ESTE objetivo -- una
+    // carrera de prep solo tiene sentido relativa a su carrera meta.
+    if (Array.isArray(objetivoIn.carrerasPrep) && objetivoIn.carrerasPrep.length) {
+      for (const cp of objetivoIn.carrerasPrep) {
+        const errCp = validarCarreraPrep(objetivo, cp);
+        if (errCp) throw new HttpsError("invalid-argument", errCp);
+      }
+      objetivo.carrerasPrep = objetivoIn.carrerasPrep.map((cp: any) => ({
+        fecha: cp.fecha, distanciaKm: Number(cp.distanciaKm),
+        enfoque: cp.enfoque, nombre: cp.nombre || null,
+      }));
+    }
   } else {
     objetivo = {
       tipo: "forma",
