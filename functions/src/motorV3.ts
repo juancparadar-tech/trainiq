@@ -237,6 +237,17 @@ export async function calcularSombra(uid: string): Promise<any> {
     });
 
   const enTaper = b.momento === "taper";
+  // Descarga de mesociclo (cada 4 semanas), anclada a la fecha de carrera --
+  // ver numeroSemanaCiclo(). Sin esto, la semana que el atleta vive HOY nunca
+  // pasaba por ninguna reducción de mesociclo: solo las semanas FUTURAS
+  // proyectadas por proyectarDe()/escribirPlanV3 aplicaban la baja de dosis, y
+  // para cuando esa semana futura se volvía "hoy", el motor ya había vuelto a
+  // correr (calcularSombra corre en cada sync de Strava) y la recalculaba por
+  // esta función, que no sabía nada de descarga. No se aplica si ya hay
+  // taper: dosisPermitida() ya reduce por taper con su propia curva, y las
+  // dos reducciones no deben sumarse.
+  const esDescargaHoy = !enTaper &&
+    numeroSemanaCiclo(b.diasRestantes, b.duracionCiclo, 0) % 4 === 0;
   const minSesionTope = Number((cfgSnap.data() as any)?.disponibilidad?.minPorSesion) || 90;
 
   // Disponibilidad real del atleta. Vive en planConfig.disponibilidad, no en
@@ -391,7 +402,11 @@ export async function calcularSombra(uid: string): Promise<any> {
     const bruto = hueco === "fondo" ? permitido.dosis
       : hueco === "facil" ? permitido.dosis / divisor
       : esPrimario ? permitido.dosis : permitido.dosis * 0.3;
-    const dosis = Math.max(1, Math.round(bruto));
+    // Misma reducción que aplican las semanas futuras (ver el loop de
+    // proy.semanas en escribirPlanV3): el fondo baja más fuerte (recuperación
+    // de verdad), calidad y fácil bajan menos (conservan la intensidad).
+    const factorDescarga = esDescargaHoy ? (hueco === "fondo" ? 0.55 : 0.70) : 1;
+    const dosis = Math.max(1, Math.round(bruto * factorDescarga));
 
     const ctx: Contexto = {
       progreso: b.progreso ?? 0,
@@ -759,6 +774,9 @@ export async function calcularSombra(uid: string): Promise<any> {
       diaLargo,
       minPorSesion: minSesion || null,
     },
+    // Necesario para anclar la semana de "hoy" al mismo mesociclo invariante
+    // que usan las semanas futuras (ver numeroSemanaCiclo, en escribirPlanV3).
+    duracionCiclo: b.duracionCiclo ?? null,
     versionConfig: "v3-firmada",
     versionMotor: "v3.6-observacion",
   };
@@ -829,6 +847,41 @@ function coberturaDe(
     // riesgo, y eso hay que decirlo con otras palabras.
     bajoMinimo: dias < req.sesionesMin || kmSemana < req.kmMin,
   };
+}
+
+/**
+ * Número de semana del MESOCICLO, contando hacia atrás desde la fecha de
+ * carrera -- invariante sin importar cuándo se ejecute este cálculo.
+ *
+ * BUG CORREGIDO (ago 2026, a petición del atleta -- "el plan se ha vuelto
+ * plano"): antes esto era el índice del loop (`w + 1`), LOCAL a cada corrida
+ * de `proyectarDe`/`escribirPlanV3` -- y ambas corren muy seguido (cada sync
+ * de Strava, además de 2 veces al día). Con eso, "hoy" era siempre "semana 1"
+ * en TODA corrida. La descarga (`% 4 === 0`) y la rampa de volumen
+ * (`semCarga`) dependen de este número: la descarga proyectada para "dentro
+ * de 3 semanas" nunca llegaba a ser "esta semana", porque para cuando esa
+ * fecha por fin era hoy, el motor ya había vuelto a correr con esa misma
+ * fecha convertida otra vez en "semana 1" -- sin descarga. El mismo mecanismo
+ * aplanaba la rampa de volumen: nunca avanzaba de verdad, porque cada corrida
+ * la reiniciaba cerca del principio.
+ *
+ * `diasRest` (fechaCarrera − fecha absoluta) y `duracionCiclo` (fechaCarrera
+ * − inicio del objetivo, fijo mientras no se reconfigure) no dependen de
+ * CUÁNDO se calculan: son fijos por fecha de calendario. Contar hacia atrás
+ * desde la carrera hace que la MISMA semana caiga siempre en el mismo número
+ * de mesociclo, sin importar cuántas veces se recalcule el plan entre medio.
+ *
+ * OJO: esto NO es lo mismo que `semana`/`w+1` en `proyectarDe` (el
+ * desplazamiento de calendario desde hoy, que sigue siendo local a la
+ * corrida a propósito -- decide en qué fecha cae cada sesión). Este número
+ * decide SOLO si esa semana es de carga o de descarga.
+ */
+export function numeroSemanaCiclo(
+  diasRest: number | null, duracionCiclo: number | null, fallbackW: number,
+): number {
+  if (diasRest === null || !duracionCiclo) return fallbackW + 1;
+  const transcurrido = duracionCiclo - diasRest;
+  return Math.max(1, Math.floor(transcurrido / 7) + 1);
 }
 
 /**
@@ -949,6 +1002,11 @@ export async function proyectarDe(uid: string): Promise<any> {
 
     semanas.push({
       semana: w + 1,
+      // Posición en el MESOCICLO (carga/descarga), invariante -- ver
+      // numeroSemanaCiclo(). `semana` (arriba) sigue siendo el desplazamiento
+      // de calendario desde hoy: decide la FECHA. Este campo decide si esa
+      // fecha cae en semana de carga o de descarga.
+      mesocicloSemana: numeroSemanaCiclo(diasRest, b.duracionCiclo, w),
       desde: new Date(Date.now() + w * 7 * DIA).toISOString().slice(0, 10),
       diasRestantes: diasRest,
       progreso: Math.round(progreso * 100),
@@ -1097,8 +1155,17 @@ export async function escribirPlanV3(uid: string): Promise<any> {
     exSnap.forEach((d) => existentes.set(d.id, d.data()));
   }
 
-  /** Vuelca las sesiones de una semana con el desplazamiento dado. */
-  const volcar = (semana: any, decisiones: any[], offsetSemanas: number, nSem: number) => {
+  /**
+   * Vuelca las sesiones de una semana con el desplazamiento dado.
+   *
+   * `nSem` es el número de semana MOSTRADO (semanaIdx/semanaPlan) -- sigue
+   * siendo relativo a hoy, a propósito: el atleta ve "Semana 1, 2, 3…" desde
+   * su semana actual, no un número de mesociclo que salta según cuándo se
+   * fijó el objetivo. `nMeso` es el número INVARIANTE (numeroSemanaCiclo) que
+   * decide si esta semana es de carga o de descarga -- ver el comentario
+   * junto a numeroSemanaCiclo() para el porqué de la separación.
+   */
+  const volcar = (semana: any, decisiones: any[], offsetSemanas: number, nSem: number, nMeso: number) => {
     // Las embebidas van dentro de otra sesión y no tienen decisión propia:
     // dejarlas en la lista desalineaba el emparejamiento por índice y hacía
     // desaparecer un día entero de la semana.
@@ -1166,9 +1233,10 @@ export async function escribirPlanV3(uid: string): Promise<any> {
         semanaIdx: nSem - 1,
         semanaPlan: nSem,
         // Cada cuarta semana descarga: la app la marca con su etiqueta y sin
-        // esto todo el plan salía como «Carga».
-        esDescarga: nSem % 4 === 0,
-        esInicioMesociclo: nSem % 4 === 1,
+        // esto todo el plan salía como «Carga». `nMeso` (no `nSem`): la
+        // decisión de carga/descarga es invariante, el número mostrado no.
+        esDescarga: nMeso % 4 === 0,
+        esInicioMesociclo: nMeso % 4 === 1,
         eje: d.eje,
         prescripcion: (() => {
           // Familia calculada antes del objeto para poder usarla en la guia de FC.
@@ -1322,8 +1390,13 @@ export async function escribirPlanV3(uid: string): Promise<any> {
     escritas.push(fecha);
   };
 
-  // Semana en curso: la decisión real, con el estado de hoy.
-  volcar(dec.semana, dec.decisiones, 0, 1);
+  // Semana en curso: la decisión real, con el estado de hoy. La dosis ya
+  // viene reducida desde calcularSombra si esta semana es de descarga (ver
+  // esDescargaHoy ahí); aquí solo hace falta el número de mesociclo, para que
+  // la etiqueta (esDescarga/esInicioMesociclo) que ve el atleta coincida con
+  // la dosis que de verdad recibió.
+  const nMesoHoy = numeroSemanaCiclo(dec.diasRestantes ?? null, dec.duracionCiclo ?? null, 0);
+  volcar(dec.semana, dec.decisiones, 0, 1, nMesoHoy);
 
   /**
    * Semanas siguientes hasta la carrera.
@@ -1436,11 +1509,17 @@ export async function escribirPlanV3(uid: string): Promise<any> {
         //  2. Cada cuarta semana descarga de verdad. Antes llevaba la etiqueta
         //     pero la dosis seguía subiendo, así que la semana de descanso
         //     tenía más carga que la anterior.
-        const esDescarga = s.semana % 4 === 0;
+        // `s.mesocicloSemana` (invariante, anclado a la fecha de carrera), NO
+        // `s.semana` (desplazamiento de calendario desde hoy, local a esta
+        // corrida) -- ver numeroSemanaCiclo(). Con `s.semana` la descarga
+        // proyectada para "dentro de 3 semanas" nunca llegaba a ocurrir: la
+        // siguiente corrida (cada sync de Strava) la recalculaba con esa
+        // misma fecha convertida otra vez en "semana 1".
+        const esDescarga = s.mesocicloSemana % 4 === 0;
         // El taper manda sobre el calendario de mesociclos: si faltan menos de
         // los días de afinamiento, no hay semana de carga que valga.
         const enTaperReal = !!s.enTaper || (s.diasRestantes ?? 999) <= TAPER.dias;
-        const semCarga = s.semana - Math.floor((s.semana - 1) / 4);   // sin contar descargas
+        const semCarga = s.mesocicloSemana - Math.floor((s.mesocicloSemana - 1) / 4);   // sin contar descargas
         let dosisSem: number;
         if (esFondo && metaMin) {
           const techo = metaMin * (kmEvento > 30 ? 0.85 : 1.0);
@@ -1463,7 +1542,7 @@ export async function escribirPlanV3(uid: string): Promise<any> {
           // tras una descarga sube poco —el cuerpo viene de descansar—, la
           // segunda es la de mayor carga y la tercera consolida. Un 9 % fijo
           // producía una rampa plana que no se parece a ningún plan real.
-          const pos = ((s.semana - 1) % 4) + 1;
+          const pos = ((s.mesocicloSemana - 1) % 4) + 1;
           const paso = pos === 1 ? 0.04 : pos === 2 ? 0.13 : pos === 3 ? 0.08 : 0;
           if (semCarga > 1) {
             dosisSem = Math.max(dosisSem, Math.round(d.dosis * (1 + paso * (semCarga - 1))));
@@ -1552,7 +1631,7 @@ export async function escribirPlanV3(uid: string): Promise<any> {
         colocaciones: dec.semana.colocaciones.map((c: any) =>
           c.embebida ? c : { ...c, eje: decSem[k++]?.eje ?? c.eje }),
       };
-      volcar(semSem, decSem, s.semana - 1, s.semana);
+      volcar(semSem, decSem, s.semana - 1, s.semana, s.mesocicloSemana);
     }
   }
 

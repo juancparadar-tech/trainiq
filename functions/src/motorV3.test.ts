@@ -1,7 +1,49 @@
 import { describe, it, expect } from "vitest";
-import { ventanaDe, dosisPermitida, rankear, FilaRanking } from "./motorV3";
+import { ventanaDe, dosisPermitida, rankear, FilaRanking, numeroSemanaCiclo } from "./motorV3";
 import { SEMILLA, TAPER } from "./motorConfig";
 import { Eje } from "./perfil";
+
+describe("numeroSemanaCiclo — invariante entre corridas (BUG: plan plano / sin descarga)", () => {
+  it("la MISMA fecha absoluta cae en el mismo número de mesociclo sin importar cuándo se calcule", () => {
+    // Ciclo de 84 días (12 semanas), carrera fija. Una fecha absoluta a
+    // 63 días de la carrera cae en "semana transcurrida" = 84-63=21 -> 21/7+1=4.
+    const duracionCiclo = 84;
+    // "Hoy" en la corrida 1 es esa fecha misma: diasRest=63.
+    expect(numeroSemanaCiclo(63, duracionCiclo, 0)).toBe(4);
+    // Una corrida ANTERIOR (una semana antes), proyectando esa misma fecha
+    // absoluta 1 semana hacia el futuro (w=1): diasRest para esa fecha sigue
+    // siendo 63 (es la misma fecha absoluta), solo cambia cómo se llegó ahí.
+    expect(numeroSemanaCiclo(63, duracionCiclo, 1)).toBe(4);
+    // Una corrida POSTERIOR (una semana después), mirando esa misma fecha
+    // como si fuera "la semana pasada" -- diasRest sigue siendo 63 porque es
+    // la MISMA fecha de calendario. El resultado no puede cambiar.
+    expect(numeroSemanaCiclo(63, duracionCiclo, -1)).toBe(4);
+  });
+
+  it("BUG que corrige: el índice de loop (w) SÍ cambiaba entre corridas -- por eso no servía como ancla", () => {
+    // Antes el número de semana era simplemente w+1: distinto en cada corrida
+    // para la MISMA fecha, según cuántas semanas de por medio hubiera hasta
+    // "hoy" en esa corrida particular. Confirmamos que el reemplazo (anclado
+    // a diasRest/duracionCiclo) NO tiene esa dependencia.
+    const w1 = 2, w2 = 5;   // dos corridas distintas mirando la misma fecha
+    expect(w1 + 1).not.toBe(w2 + 1);   // el bug: números distintos
+    expect(numeroSemanaCiclo(60, 84, w1)).toBe(numeroSemanaCiclo(60, 84, w2)); // el fix: mismo número
+  });
+
+  it("cada cuarta semana del mesociclo es descarga, de forma estable", () => {
+    const duracionCiclo = 112; // 16 semanas
+    // Semanas transcurridas 3 (mesociclo 4), 7 (mesociclo 8), 11 (mesociclo 12) -> descarga.
+    for (const transcurrido of [21, 49, 77]) {
+      const n = numeroSemanaCiclo(duracionCiclo - transcurrido, duracionCiclo, 0);
+      expect(n % 4).toBe(0);
+    }
+  });
+
+  it("sin fecha de carrera (duracionCiclo null), cae al índice de loop -- no rompe", () => {
+    expect(numeroSemanaCiclo(null, null, 3)).toBe(4);
+    expect(numeroSemanaCiclo(50, null, 3)).toBe(4);
+  });
+});
 
 describe("ventanaDe — ejes con K alto toleran ir por detrás hasta tarde", () => {
   it("sin fecha de carrera o sin duracion de ciclo, ventana plena (1)", () => {
