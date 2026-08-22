@@ -346,19 +346,24 @@ export const TAPER = {
 
 /**
  * Fracción de carga permitida según cuántos días faltan para la carrera,
- * remuestreando TAPER.curva sobre TAPER.dias -- nunca se trunca la curva,
- * dure el taper lo que dure (ver el comentario original en dosisPermitida,
- * motorV3.ts). ÚNICA fuente: antes esta fórmula solo vivía dentro de
- * dosisPermitida (semana en curso); el descenso final de las semanas
- * FUTURAS (escribirPlanV3) usaba un recorte plano (0.45) en vez de esta
- * curva -- un escalón brusco donde debía haber una rampa suave. Ahora las
- * dos rutas comparten la misma curva firmada.
+ * remuestreando TAPER.curva sobre una VENTANA cualquiera de días -- nunca se
+ * trunca la curva, dure la ventana lo que dure (ver el comentario original
+ * en dosisPermitida, motorV3.ts). ÚNICA fuente de la forma de la curva:
+ * factorTaper (ventana = TAPER.dias, para la semana en curso y el taper de
+ * las semanas futuras) y el descenso post-pico de la tirada larga en
+ * escribirPlanV3 (ventana = pico-hasta-carrera) comparten esta misma forma,
+ * solo estirada sobre ventanas distintas.
  *
- * 1.00 fuera del taper (diasRestantes > TAPER.dias).
+ * 1.00 fuera de la ventana (diasRestantes > ventanaDias).
  */
-export function factorTaper(diasRestantes: number): number {
-  if (diasRestantes > TAPER.dias) return 1;
-  const d = Math.max(1, Math.min(TAPER.dias, diasRestantes));
-  const idx = Math.round(((TAPER.dias - d) / (TAPER.dias - 1)) * (TAPER.curva.length - 1));
+export function factorEnVentana(diasRestantes: number, ventanaDias: number): number {
+  if (diasRestantes > ventanaDias) return 1;
+  const d = Math.max(1, Math.min(ventanaDias, diasRestantes));
+  const idx = Math.round(((ventanaDias - d) / (ventanaDias - 1)) * (TAPER.curva.length - 1));
   return TAPER.curva[Math.max(0, Math.min(TAPER.curva.length - 1, idx))] / 100;
+}
+
+/** factorEnVentana() con la ventana firmada del taper (TAPER.dias). */
+export function factorTaper(diasRestantes: number): number {
+  return factorEnVentana(diasRestantes, TAPER.dias);
 }
