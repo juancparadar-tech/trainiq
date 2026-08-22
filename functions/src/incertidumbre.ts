@@ -136,6 +136,27 @@ export interface Bandera {
   deltaSegKm?: number;
 }
 
+/**
+ * Punto 5 (coach): CUALQUIER bandera direccional de infraestimación activa
+ * la estrategia degradada de prescripción -- el voto externo de
+ * Intervals/Garmin puede generarla por sí solo, no solo reforzar la interna
+ * por FC. "Las sospechas generan votos."
+ *
+ * ÚNICA fuente de esta decisión (ago 2026): antes vivía copiada a mano en
+ * computeStateCore y generatePlan (index.ts), y las dos copias divergieron
+ * -- una traía "divergencia_fc_ritmo" y la otra no, así que un atleta cuyo
+ * único voto de sesgo viniera de esa bandera arrancaba su plan sin la
+ * degradación de estrategia en una ruta, pero sí en la otra. Mismo bug que
+ * ya rompió zonas cuatro veces (ver lib/ritmoZona.ts): lógica duplicada en
+ * vez de importada.
+ */
+export function sesgoInfraestimacionDe(banderas: Bandera[] | null | undefined): boolean {
+  return (banderas ?? []).some((b) =>
+    b?.direccion === "infraestima" &&
+    (b?.tipo === "intensidad_insuficiente" || b?.tipo === "divergencia_externa" ||
+     b?.tipo === "divergencia_fc_ritmo"));
+}
+
 export const UMBRAL_FC_MAXIMA = 0.85;
 export const DURACION_MLSS_MIN_S = 20 * 60;
 export const MIN_ACTIVIDADES_INDEP = 2;

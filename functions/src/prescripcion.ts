@@ -73,7 +73,7 @@ function centroIR(familia: string): [number, number] | null {
  * viento, desnivel, recuperación). HOY = 0 (stub). Cuando se conecte Intervals/clima,
  * ensancha el rango aunque la PQ sea alta — son fenómenos distintos (coach).
  */
-function anchoPaceSegKm(confidence: number, incertidumbreEjecucion = 0): number {
+export function anchoPaceSegKm(confidence: number, incertidumbreEjecucion = 0): number {
   const C = Math.max(0, Math.min(1, confidence));
   const base = 2 + 18 * Math.pow(1 - C, 1.4);
   // La incertidumbre de ejecución añade ancho de forma aditiva (0 por ahora).

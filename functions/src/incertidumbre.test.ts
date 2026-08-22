@@ -1,9 +1,36 @@
 import { describe, it, expect } from "vitest";
 import {
   errorEsperado, rangoETP, detectarBanderas, votoDivergenciaExterna,
-  votoDivergenciaFCRitmo, divergenciaCriticaSegKm,
+  votoDivergenciaFCRitmo, divergenciaCriticaSegKm, sesgoInfraestimacionDe, Bandera,
 } from "./incertidumbre";
 import { CriticalSpeedFit, MejorEsfuerzo } from "./cs";
+
+describe("sesgoInfraestimacionDe — única fuente (antes duplicada y divergente)", () => {
+  const b = (tipo: Bandera["tipo"], direccion: Bandera["direccion"]): Bandera =>
+    ({ tipo, mensaje: "", direccion });
+
+  it("sin banderas, no hay sesgo", () => {
+    expect(sesgoInfraestimacionDe([])).toBe(false);
+    expect(sesgoInfraestimacionDe(null)).toBe(false);
+    expect(sesgoInfraestimacionDe(undefined)).toBe(false);
+  });
+
+  it("cada uno de los 3 tipos direccionales activa el sesgo si apunta a infraestima", () => {
+    expect(sesgoInfraestimacionDe([b("intensidad_insuficiente", "infraestima")])).toBe(true);
+    expect(sesgoInfraestimacionDe([b("divergencia_externa", "infraestima")])).toBe(true);
+    // Este es el tipo que faltaba en una de las dos copias duplicadas -- el
+    // bug que esta función corrige de raíz.
+    expect(sesgoInfraestimacionDe([b("divergencia_fc_ritmo", "infraestima")])).toBe(true);
+  });
+
+  it("una bandera hacia sobreestima NO activa el sesgo (es la dirección contraria)", () => {
+    expect(sesgoInfraestimacionDe([b("divergencia_externa", "sobreestima")])).toBe(false);
+  });
+
+  it("una bandera fuera de los 3 tipos direccionales no activa el sesgo aunque diga infraestima", () => {
+    expect(sesgoInfraestimacionDe([b("sin_esfuerzo_largo", "infraestima")])).toBe(false);
+  });
+});
 
 describe("errorEsperado — el intervalo crece cuando la confianza cae", () => {
   it("confianza 1.0 -> error 0 (ninguna incertidumbre epistemológica adicional)", () => {

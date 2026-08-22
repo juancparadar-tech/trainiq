@@ -14,7 +14,7 @@ import { exchangeCode, ensureFresh, listActivities, activityMeanAltitude, activi
 import { normalizeStravaActivity, StravaActivity } from "./ingest";
 import { interpretTSB, isoDay } from "./engine";
 import { pmcDesdeIntervals, umbralCarreraIntervals } from "./intervalsPmc";
-import { votoDivergenciaExterna, votoDivergenciaFCRitmo } from "./incertidumbre";
+import { votoDivergenciaExterna, votoDivergenciaFCRitmo, sesgoInfraestimacionDe } from "./incertidumbre";
 import { migrarObjetivo, validarObjetivo, validarCarreraPrep } from "./objetivo";
 import { generarBloque, PlanConfig, EntrenoDia, zonasDesdeFCmax,
   validarPlanConfig, ConfigInvalidaError } from "./planner";
@@ -569,14 +569,8 @@ async function computeStateCore(uid: string, forzarETP = false) {
     const cfg = await leerConfigMigrada(uid);
     // Nivel 4 (coach): leer del plan guardado si hay bandera de INFRAESTIMACION.
     // El motor no corrige el ETP; cambia la estrategia de prescripcion.
-    // Punto 5 (coach): CUALQUIER bandera direccional de infraestimacion activa la
-    // estrategia — el voto externo de Intervals/Garmin puede generarla por si solo,
-    // no solo reforzar la interna por FC. "Las sospechas generan votos."
-    const sesgoInfraComputeState = (((plan as any)?.incertidumbre?.banderas ?? []) as any[]).some(
-      (b: any) => b?.direccion === "infraestima" &&
-        (b?.tipo === "intensidad_insuficiente" || b?.tipo === "divergencia_externa" ||
-         b?.tipo === "divergencia_fc_ritmo"),
-    );
+    // Lógica en sesgoInfraestimacionDe() -- ÚNICA fuente (ver ese comentario).
+    const sesgoInfraComputeState = sesgoInfraestimacionDe((plan as any)?.incertidumbre?.banderas);
 
     if (cfg && !validarPlanConfig(cfg)) {
       const genSemanas = (base: number, n: number): SemanaGenerada[] => {
@@ -860,19 +854,8 @@ export const generatePlan = onCall({ secrets }, async (req) => {
   try {
     // Nivel 4 (coach): si incertidumbre detecto posible INFRAESTIMACION del ETP,
     // el motor no corrige el ETP — cambia la estrategia de prescripcion.
-    // Mismos tres tipos que sesgoInfraComputeState (ver más abajo, ruta
-    // computeStateCore) -- BUG CORREGIDO (ago 2026): esta ruta (generatePlan,
-    // la que corre al crear el plan inicial) le faltaba "divergencia_fc_ritmo",
-    // así que un atleta cuyo único voto de sesgo viniera de la divergencia
-    // FC/ritmo interna arrancaba su plan sin la degradación de estrategia que
-    // el coach pidió, aunque la misma bandera sí activara la degradación en
-    // cuanto corriera el primer recálculo periódico. Las dos rutas deben
-    // coincidir: es la misma decisión fisiológica, no dos.
-    const sesgoInfra = ((etp.incertidumbre as any)?.banderas ?? []).some(
-      (b: any) => b?.direccion === "infraestima" &&
-        (b?.tipo === "intensidad_insuficiente" || b?.tipo === "divergencia_externa" ||
-         b?.tipo === "divergencia_fc_ritmo"),
-    );
+    // Lógica en sesgoInfraestimacionDe() -- ÚNICA fuente (ver ese comentario).
+    const sesgoInfra = sesgoInfraestimacionDe((etp.incertidumbre as any)?.banderas);
     plan = generarBloque({ ctlActual, ctlPico, fcmax, config: cfg, numSemanas: 4,
       umbralSegPorKm, tsb,
       volumenMinimoLargoMin: volumenMinimoLargo,

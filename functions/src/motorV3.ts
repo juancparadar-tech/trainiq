@@ -20,6 +20,8 @@ import { RITMO_ZONA } from "./lib/ritmoZona";
 import { assertBeta } from "./betaGate";
 import { Eje } from "./perfil";
 import { CarreraPrep } from "./objetivo";
+import { sesgoInfraestimacionDe } from "./incertidumbre";
+import { estrategiaPrescripcion, anchoPaceSegKm } from "./prescripcion";
 import { brechasDe } from "./perfilEvento";
 import { explicarEnfoque } from "./miEnfoque";
 import { calcularLTHR, zonasDesdeLTHR } from "./lthr";
@@ -1097,7 +1099,13 @@ export async function escribirPlanV3(uid: string): Promise<any> {
   // ajustar esa tabla también.
   const planCur = (await db.doc(`users/${uid}/plan/current`).get()).data() || {};
   const umbralSeg = Number(planCur.umbralSegPorKm) || 0;
-  const confETP = Number(planCur.diagnosticoETP?.evidenceConfidence) || 0;
+  // BUG CORREGIDO (ago 2026): leía planCur.diagnosticoETP?.evidenceConfidence,
+  // un campo que NADA escribe -- computeStateCore/generatePlan persisten
+  // `evidenceConfidence` directo en la raíz de plan/current (ver index.ts).
+  // confETP siempre daba 0, así que "confETP > 0.85" (ritmo del día de
+  // carrera) nunca era cierto aunque la confianza real fuera alta.
+  const confETP = Number(planCur.evidenceConfidence) || 0;
+  const sesgoInfraestimacion = sesgoInfraestimacionDe(planCur.incertidumbre?.banderas);
   // Carreras de preparación (opcional -- ver objetivo.ts::CarreraPrep). Viven
   // en planConfig, no en plan/current: son configuración del atleta, no
   // estado calculado.
@@ -1263,6 +1271,13 @@ export async function escribirPlanV3(uid: string): Promise<any> {
           // que de paso aportan evidencia siguen siendo cuestas. La familia sale
           // del mapeo por plantilla/eje, nunca de tener valor de observacion.
           const famSesion = FAMILIA_POR_SESION[d.sesion.id] || FAMILIA[d.eje as Eje] || "facil";
+          // Escalera de 4 niveles firmada por el coach (prescripcion.ts) --
+          // BUG CORREGIDO (ago 2026): existía completa y firmada pero el
+          // motor v3 (el que de verdad corre) nunca la llamaba. "El motor
+          // cambia su estrategia, no su fisiología": con confianza baja Y
+          // sesgo detectado, el ritmo deja de ser el jefe -- ver el uso de
+          // estrategiaHoy.nivel más abajo, en los pasos de zona 4 (umbral).
+          const estrategiaHoy = estrategiaPrescripcion(confETP, sesgoInfraestimacion);
           return {
           familia: famSesion,
           // `titulo` y `zona` son los campos que ya lee la hoja de detalle: sin
@@ -1312,12 +1327,34 @@ export async function escribirPlanV3(uid: string): Promise<any> {
               // el resto de zonas sigue con su banda de siempre.
               const IR_MAX_UMBRAL = 1.02;
               if (zonaMax === 4) g = Math.max(g, 1 / IR_MAX_UMBRAL);
-              return {
-                min: Math.round(umbralSeg * RITMO_ZONA[zonaMin as 1|2|3|4|5] * f),
-                max: Math.round(umbralSeg * RITMO_ZONA[zonaMax as 1|2|3|4|5] * g),
-              };
+              let pMin = umbralSeg * RITMO_ZONA[zonaMin as 1|2|3|4|5] * f;
+              let pMax = umbralSeg * RITMO_ZONA[zonaMax as 1|2|3|4|5] * g;
+              // Ensanchar según Prediction Quality (coach, prescripcion.ts::
+              // anchoPaceSegKm -- 2 + 18·(1−C)^1.4 s/km). BUG CORREGIDO (ago
+              // 2026): la banda era fija ±3% sin importar si la confianza era
+              // 21% o 90%; esto la hacía respirar con la evidencia real.
+              if (banda) {
+                const extra = anchoPaceSegKm(confETP);
+                pMin += extra;
+                // Z4: el techo fisiológico (IR_MAX_UMBRAL, arriba) no lo mueve
+                // la confianza -- ensanchar por menor confianza debe ser MÁS
+                // conservador (más lento), nunca autorizar ir más rápido de
+                // lo que el propio techo de MLSS permite. Es justo el
+                // problema que causó la sesión "Umbral partido" demasiado
+                // dura que arrancó esta revisión: no repetirlo por la puerta
+                // de atrás.
+                if (zonaMax !== 4) pMax -= extra;
+              }
+              return { min: Math.round(pMin), max: Math.round(pMax) };
             };
             const pacePrincipal = paceDe(esCalentamiento ? 1 : p.zona, p.zona, !esCalentamiento, p.sesgo);
+            // Nivel 3-4 de la escalera del coach (estrategiaHoy, arriba): con
+            // confianza baja el ritmo deja de ser el jefe en el trabajo de
+            // umbral -- reutiliza el MISMO mecanismo que ya gobierna cuestas
+            // por FC (controlador:"hr"), no uno nuevo. Solo en zona 4: en
+            // Z1-Z3 y Z5 el ritmo nunca fue la guía principal (Tabla 3 del
+            // coach: ahí ya manda FC/RPE), así que degradar no cambia nada.
+            const bajaConfianzaUmbral = p.zona === 4 && estrategiaHoy.nivel >= 3;
             return {
               reps: p.reps || 1,
               pasos: [
@@ -1327,9 +1364,12 @@ export async function escribirPlanV3(uid: string): Promise<any> {
                   paceMinSegKm: pacePrincipal.min,
                   paceMaxSegKm: pacePrincipal.max,
                   zona: p.zona,
-                  nota: p.nota || (esCalentamiento ? "progresivo: empieza suave (Z1) y sube a Z2" : null),
+                  nota: p.nota || (esCalentamiento ? "progresivo: empieza suave (Z1) y sube a Z2" :
+                    (bajaConfianzaUmbral && p.tipo === "principal" && estrategiaHoy.nivel === 4)
+                      ? estrategiaHoy.nota : null),
                   guiaFC: guiaFCdePaso(p.zona, famSesion),
-                  ...(esCuesta && p.tipo === "principal" ? { controlador: "hr" as const, zonaHR: ("Z" + p.zona) as any } : {}),
+                  ...((esCuesta || bajaConfianzaUmbral) && p.tipo === "principal"
+                    ? { controlador: "hr" as const, zonaHR: ("Z" + p.zona) as any } : {}),
                 },
                 // La recuperación es un paso propio: sin ella la gráfica dibuja
                 // las series pegadas y el total no cuadra con la duración.
