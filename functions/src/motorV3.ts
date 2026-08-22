@@ -26,7 +26,7 @@ import { brechasDe } from "./perfilEvento";
 import { explicarEnfoque } from "./miEnfoque";
 import { calcularLTHR, zonasDesdeLTHR } from "./lthr";
 import { zonasDesdeFCmax } from "./planner";
-import { elegirSesion, explicar, firmaEstructura, Contexto } from "./catalogo";
+import { elegirSesion, explicar, firmaEstructura, Contexto, duracion, Paso } from "./catalogo";
 import { distribuir, SesionColocable, Dia } from "./scheduler";
 import {
   requisitoDe,
@@ -883,6 +883,28 @@ export function numeroSemanaCiclo(
   if (diasRest === null || !duracionCiclo) return fallbackW + 1;
   const transcurrido = duracionCiclo - diasRest;
   return Math.max(1, Math.floor(transcurrido / 7) + 1);
+}
+
+/**
+ * Distancia real estimada de una sesión ya construida, sumando cada tramo a
+ * su propio ritmo de zona (con reps/recuperación). Es la ÚNICA forma
+ * confiable de saber cuánto va a correr el atleta: preguntárselo a la
+ * plantilla de antemano (su dosisMin/dosisMax, su calentamiento fijo, su
+ * mezcla de zonas) es adivinar, y cada plantilla adivina distinto -- ver el
+ * comentario en el punto donde se usa (escribirPlanV3).
+ */
+export function kmDeSesion(pasos: Paso[], umbralSegPorKm: number): number {
+  let km = 0;
+  for (const p of pasos) {
+    const reps = p.reps || 1;
+    const paceZona = umbralSegPorKm * RITMO_ZONA[p.zona];
+    km += (p.min * reps * 60) / paceZona;
+    if (p.recuperacionMin && reps > 1) {
+      const paceRec = umbralSegPorKm * RITMO_ZONA[1];
+      km += (p.recuperacionMin * (reps - 1) * 60) / paceRec;
+    }
+  }
+  return km;
 }
 
 /**
@@ -1767,6 +1789,31 @@ export async function escribirPlanV3(uid: string): Promise<any> {
           // Sin plantilla para ese eje, se conserva el del hueco: un día con
           // otra sesión es mejor que un día vacío.
           || elegirSesion(d.eje, dosisSem, { ...ctxSem, maxMinSesion: topeSem });
+        // BUG CORREGIDO (ago 2026, con datos reales -- CUATRO intentos previos
+        // de topar la distancia por adelantado (dosisSem, resta de cal+enf,
+        // maxMinSesion) seguían fallando por plantillas distintas cada vez:
+        // cada una interpreta "dosis" y agrega minutos fijos a su manera, y
+        // adivinar el resultado ANTES de saber qué plantilla gana es
+        // exactamente eso -- adivinar. Se deja de adivinar: se MIDE la
+        // distancia real de la sesión que el motor ya eligió (con su mezcla
+        // real de zonas) y, si se pasa de la carrera, se recorta -- sin
+        // importar cuál plantilla ganó ni qué truco interno tenga. Esta es la
+        // única verificación que no depende de conocer el catálogo por
+        // adelantado, así que es la que de verdad no debería volver a fallar.
+        if (el && esFondo && umbralSeg > 0 && kmEvento > 0) {
+          const techoKmDuro = kmEvento * (kmEvento > 30 ? 0.85 : 1.0);
+          const kmReal = kmDeSesion(el.pasos, umbralSeg);
+          if (kmReal > techoKmDuro) {
+            const factor = techoKmDuro / kmReal;
+            // Solo se recortan los tramos "principal" (el trabajo de verdad);
+            // calentamiento y enfriamiento se dejan como los puso la
+            // plantilla -- recortarlos no reduce distancia de forma
+            // significativa y sí quita la transición segura.
+            el.pasos = el.pasos.map((p) =>
+              p.tipo === "principal" ? { ...p, min: Math.max(1, Math.round(p.min * factor)) } : p);
+            el.minTotales = Math.round(duracion(el.pasos));
+          }
+        }
         if (!el) {
           // Sin plantilla nueva se conserva la sesión, pero no su frase: decir
           // «quedan 58 días» en la semana de la carrera es peor que no decir

@@ -1,7 +1,59 @@
 import { describe, it, expect } from "vitest";
-import { ventanaDe, dosisPermitida, rankear, FilaRanking, numeroSemanaCiclo } from "./motorV3";
+import { ventanaDe, dosisPermitida, rankear, FilaRanking, numeroSemanaCiclo, kmDeSesion } from "./motorV3";
 import { SEMILLA, TAPER } from "./motorConfig";
 import { Eje } from "./perfil";
+import { Paso } from "./catalogo";
+
+describe("kmDeSesion — mide la distancia REAL, no adivina desde dosis/plantilla", () => {
+  it("un tramo único a zona 4 (ritmo umbral) da la km esperada", () => {
+    // umbral 300 s/km, RITMO_ZONA[4] = 1.00 -> ritmo real 300 s/km.
+    // 30 min a ese ritmo: 30*60/300 = 6 km.
+    const pasos: Paso[] = [{ tipo: "principal", min: 30, zona: 4 }];
+    expect(kmDeSesion(pasos, 300)).toBeCloseTo(6, 5);
+  });
+
+  it("suma tramos de distinta zona (caso real: larga-ritmo-carrera)", () => {
+    // cal(12)@Z2 + 30@Z2 + d@Z3 + 12@Z2 + enf(8)@Z2, umbral 300 s/km.
+    // RITMO_ZONA: Z2=1.18, Z3=1.03.
+    const pasos: Paso[] = [
+      { tipo: "calentamiento", min: 12, zona: 2 },
+      { tipo: "principal", min: 30, zona: 2 },
+      { tipo: "principal", min: 20, zona: 3 },
+      { tipo: "principal", min: 12, zona: 2 },
+      { tipo: "enfriamiento", min: 8, zona: 2 },
+    ];
+    const kmZ2 = (12 + 30 + 12 + 8) * 60 / (300 * 1.18);
+    const kmZ3 = 20 * 60 / (300 * 1.03);
+    expect(kmDeSesion(pasos, 300)).toBeCloseTo(kmZ2 + kmZ3, 5);
+  });
+
+  it("reps + recuperación se cuentan -- no solo el primer bloque", () => {
+    const pasos: Paso[] = [
+      { tipo: "principal", min: 5, zona: 4, reps: 4, recuperacionMin: 2 },
+    ];
+    // 4 tramos de 5' a Z4 + 3 recuperaciones de 2' a Z1.
+    const kmTrabajo = (5 * 4 * 60) / (300 * 1.00);
+    const kmRec = (2 * 3 * 60) / (300 * 1.27);
+    expect(kmDeSesion(pasos, 300)).toBeCloseTo(kmTrabajo + kmRec, 5);
+  });
+
+  it("el caso real que motivó el fix: larga-ritmo-carrera daba ~21.8km con umbral típico", () => {
+    // Reconstruye la plantilla real (catalogo.ts, larga-ritmo-carrera) con
+    // dosisUsada clampeada a su dosisMax=60 y un umbral plausible.
+    const pasos: Paso[] = [
+      { tipo: "calentamiento", min: 12, zona: 2 },
+      { tipo: "principal", min: 30, zona: 2 },
+      { tipo: "principal", min: 60, zona: 3 },
+      { tipo: "principal", min: 12, zona: 2 },
+      { tipo: "enfriamiento", min: 8, zona: 2 },
+    ];
+    const umbralSeg = 300; // 5:00/km, plausible para un atleta de 21K
+    const km = kmDeSesion(pasos, umbralSeg);
+    // Debe superar la distancia de una media maratón -- confirma que la
+    // plantilla SÍ puede pasarse, y que hace falta medir (no adivinar).
+    expect(km).toBeGreaterThan(21.1);
+  });
+});
 
 describe("numeroSemanaCiclo — invariante entre corridas (BUG: plan plano / sin descarga)", () => {
   it("la MISMA fecha absoluta cae en el mismo número de mesociclo sin importar cuándo se calcule", () => {
