@@ -1615,7 +1615,18 @@ export async function escribirPlanV3(uid: string): Promise<any> {
           if (umbralSeg > 0 && kmEvento > 0) {
             const techoKm = kmEvento * (kmEvento > 30 ? 0.85 : 1.0);
             const techoMinPorKm = techoKm * (umbralSeg * RITMO_ZONA[3]) / 60;
-            techo = Math.min(techo, techoMinPorKm);
+            // BUG CORREGIDO (ago 2026, con datos reales -- seguía saliendo
+            // 22.2km para una carrera de 21.1K tras el primer fix): `dosisSem`
+            // es el DOSIS que entra a elegirSesion(), no el total de la
+            // sesión -- las plantillas de fondo le suman aparte 16-20' fijos
+            // de calentamiento+enfriamiento (ver catalogo.ts, cal()+enf() en
+            // cada plantilla "larga*"). El techo de arriba no restaba ese
+            // sobrecosto, así que el total real terminaba pasándose por
+            // exactamente esos minutos. Se resta el peor caso observado en
+            // el catálogo (20') para que el techo sea conservador para
+            // cualquier plantilla de fondo, no solo la que se eligió esa vez.
+            const OVERHEAD_CAL_ENF_MIN = 20;
+            techo = Math.min(techo, Math.max(0, techoMinPorKm - OVERHEAD_CAL_ENF_MIN));
           }
           // Interpolación lineal desde la tirada de hoy hasta el techo, en las
           // semanas de carga que quedan. La rampa compuesta desde la semilla
