@@ -1645,26 +1645,48 @@ export async function escribirPlanV3(uid: string): Promise<any> {
           const anteladoPicoSemanas = 2;
           const cargaTotal = Math.max(1,
             nSemanas - Math.floor(nSemanas / 4) - 1 - taperSemanas - anteladoPicoSemanas);
-          const t = Math.min(1, (semCarga - 1) / cargaTotal);
           // El punto de partida es lo que el atleta YA hace, no la semilla de
           // la plantilla: arrancar de 45′ hacía que las primeras semanas
           // cayeran todas en el mínimo de 60′ y salieran idénticas.
           const partida = Math.max(d.dosis, largaActualMin || 0);
-          dosisSem = Math.round(partida + (techo - partida) * t);
-          // Nunca por debajo de lo que ya hace ni por encima del techo.
-          dosisSem = Math.max(d.dosis, Math.min(techo, dosisSem));
-          // Escalón mínimo: sin esto, dos semanas consecutivas caían en el
-          // mismo mínimo de plantilla y la tirada no crecía.
-          // Escalón variable por posición en el mesociclo: la primera semana
-          // tras una descarga sube poco —el cuerpo viene de descansar—, la
-          // segunda es la de mayor carga y la tercera consolida. Un 9 % fijo
-          // producía una rampa plana que no se parece a ningún plan real.
-          const pos = ((s.mesocicloSemana - 1) % 4) + 1;
-          const paso = pos === 1 ? 0.04 : pos === 2 ? 0.13 : pos === 3 ? 0.08 : 0;
-          if (semCarga > 1) {
-            dosisSem = Math.max(dosisSem, Math.round(d.dosis * (1 + paso * (semCarga - 1))));
+          if (semCarga <= cargaTotal) {
+            // Fase de ascenso: interpolación lineal hasta el pico.
+            const t = Math.min(1, (semCarga - 1) / cargaTotal);
+            dosisSem = Math.round(partida + (techo - partida) * t);
+            dosisSem = Math.max(d.dosis, Math.min(techo, dosisSem));
+            // Escalón mínimo: sin esto, dos semanas consecutivas caían en el
+            // mismo mínimo de plantilla y la tirada no crecía. Escalón
+            // variable por posición en el mesociclo: la primera semana tras
+            // una descarga sube poco —el cuerpo viene de descansar—, la
+            // segunda es la de mayor carga y la tercera consolida. Un 9%
+            // fijo producía una rampa plana que no se parece a ningún plan
+            // real. SOLO en ascenso: aplicarlo también tras el pico anulaba
+            // el descenso de abajo (el "nunca baja" volvía por la puerta de
+            // atrás).
+            const pos = ((s.mesocicloSemana - 1) % 4) + 1;
+            const paso = pos === 1 ? 0.04 : pos === 2 ? 0.13 : pos === 3 ? 0.08 : 0;
+            if (semCarga > 1) {
+              dosisSem = Math.max(dosisSem, Math.round(d.dosis * (1 + paso * (semCarga - 1))));
+            }
+            dosisSem = Math.min(techo, dosisSem);
+          } else {
+            // BUG CORREGIDO (ago 2026, con datos reales -- el atleta recibió
+            // DOS tiradas de ~21.8km, a 43 y a 22 días de su carrera): al
+            // llegar al pico (t=1), `dosisSem` se quedaba clavado en el techo
+            // TODAS las semanas siguientes, hasta que el taper la cortaba de
+            // un golpe. Runna, en cambio, baja gradual desde el pico
+            // (21.1→19→16→12 km) -- no sostiene el máximo varias semanas y
+            // luego cae. Se hace descender la dosis hacia un piso del 75%
+            // del techo en las `anteladoPicoSemanas` semanas que quedan antes
+            // de que arranque el taper (ya gradual, ver factorTaper): el
+            // taper entonces sigue bajando desde un nivel ya reducido, no
+            // desde el máximo del plan.
+            const semanasPostPico = semCarga - cargaTotal;
+            const tBajada = Math.min(1, semanasPostPico / anteladoPicoSemanas);
+            const pisoPreTaper = techo * 0.75;
+            dosisSem = Math.round(techo - (techo - pisoPreTaper) * tBajada);
+            dosisSem = Math.max(pisoPreTaper, Math.min(techo, dosisSem));
           }
-          dosisSem = Math.min(techo, dosisSem);
         } else {
           const acr = ACR_MAX[eje] ?? 1.15;
           // La rampa se aplica sobre las semanas de carga y se amortigua un
