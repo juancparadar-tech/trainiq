@@ -1594,7 +1594,29 @@ export async function escribirPlanV3(uid: string): Promise<any> {
         const semCarga = s.mesocicloSemana - Math.floor((s.mesocicloSemana - 1) / 4);   // sin contar descargas
         let dosisSem: number;
         if (esFondo && metaMin) {
-          const techo = metaMin * (kmEvento > 30 ? 0.85 : 1.0);
+          let techo = metaMin * (kmEvento > 30 ? 0.85 : 1.0);
+          // BUG CORREGIDO (ago 2026, con datos reales -- el atleta reportó una
+          // tirada larga de 23.1km, 15 días antes de SU PROPIA carrera de
+          // 21.1K): el techo de arriba solo topa por TIEMPO (minutos del
+          // tiempo meta), nunca por DISTANCIA. Una tirada larga progresiva
+          // (parte suave, cierra cerca del ritmo de carrera) puede cubrir más
+          // km que la carrera misma con ese mismo presupuesto de minutos, si
+          // buena parte del tramo corre más rápido que el ritmo objetivo
+          // promedio. No hay ningún entrenador que mande a un atleta a correr
+          // MÁS lejos que su carrera, dos semanas antes de correrla.
+          //
+          // Techo de distancia: nunca más que la carrera (con el mismo
+          // recorte para eventos largos que ya tenía el techo de tiempo).
+          // Se convierte a minutos con el ritmo Z3 (tempo) -- el más rápido
+          // que una tirada larga progresiva toca normalmente -- para que el
+          // techo sea conservador sin conocer aún qué plantilla exacta va a
+          // elegir elegirSesion() más abajo. Aproximación razonable, no una
+          // cifra firmada por el fisiólogo.
+          if (umbralSeg > 0 && kmEvento > 0) {
+            const techoKm = kmEvento * (kmEvento > 30 ? 0.85 : 1.0);
+            const techoMinPorKm = techoKm * (umbralSeg * RITMO_ZONA[3]) / 60;
+            techo = Math.min(techo, techoMinPorKm);
+          }
           // Interpolación lineal desde la tirada de hoy hasta el techo, en las
           // semanas de carga que quedan. La rampa compuesta desde la semilla
           // subía tan despacio que la dosis no alcanzaba el mínimo de la
