@@ -1713,9 +1713,34 @@ export async function escribirPlanV3(uid: string): Promise<any> {
         // En descarga y en taper el tope lo marca la DOSIS, no la agenda: un
         // tope de día holgado dejaba la sesión intacta y la semana de descanso
         // acababa con la misma carga que la anterior.
-        const topeSem = (esDescarga || enTaperReal)
+        let topeSem = (esDescarga || enTaperReal)
           ? Math.min(topeDia, dosisSem + 18)
           : topeDia;
+        // BUG CORREGIDO (ago 2026, con datos reales -- seguía saliendo 22km
+        // para una carrera de 21.1K, con una plantilla DISTINTA a la que
+        // motivó los dos fixes anteriores): el techo de distancia de arriba
+        // solo ajustaba `dosisSem`, el "dosis" que entra a elegirSesion(). Pero
+        // cada plantilla interpreta "dosis" a su manera y tiene su PROPIO
+        // dosisMin/dosisMax -- "larga-ritmo-carrera" (eje resistFatiga, no
+        // durabilidad) tiene dosisMax=60 y 62' de calentamiento+enfriamiento+
+        // tramos fijos alrededor, así que CUALQUIER dosis >= 60 producía
+        // siempre la misma sesión de 122' (62+60), sin importar cuánto
+        // hubiera recortado dosisSem antes. El techo de dosisSem nunca viaja
+        // más allá de la plantilla que lo recibe.
+        //
+        // El único freno que SÍ es duro para cualquier plantilla es
+        // maxMinSesion -- encajar() lo trunca de verdad (ver catalogo.ts). Se
+        // aplica aquí, independiente de si esFondo usó "durabilidad" o
+        // "resistFatiga" -- las dos son ejes de fondo/tirada larga y las dos
+        // deben respetar la misma distancia máxima. También independiente de
+        // metaMin: si no hay tiempo meta (metaMin=0), el bloque de arriba ni
+        // se ejecuta, y sin este freno la tirada larga quedaba sin techo de
+        // distancia en absoluto.
+        if (esFondo && umbralSeg > 0 && kmEvento > 0) {
+          const techoKmDuro = kmEvento * (kmEvento > 30 ? 0.85 : 1.0);
+          const techoTotalMin = techoKmDuro * (umbralSeg * RITMO_ZONA[3]) / 60;
+          topeSem = Math.min(topeSem, Math.round(techoTotalMin));
+        }
         const el = elegirSesion(eje, dosisSem, { ...ctxSem, maxMinSesion: topeSem })
           // Sin plantilla para ese eje, se conserva el del hueco: un día con
           // otra sesión es mejor que un día vacío.
