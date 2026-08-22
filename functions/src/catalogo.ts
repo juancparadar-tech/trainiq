@@ -917,7 +917,22 @@ export function elegirSesion(
       puntos -= Math.min(3, exceso / 15);
       razones.push("hay que recortarla para que quepa");
     }
-    if (dosisUsada !== dosis) razones.push(`dosis ajustada a ${dosisUsada}′`);
+    if (dosisUsada !== dosis) {
+      razones.push(`dosis ajustada a ${dosisUsada}′`);
+      // BUG CORREGIDO (ago 2026, con datos reales -- benchmark contra Runna):
+      // el clamp a dosisMin/dosisMax no penalizaba NADA, solo dejaba una
+      // nota. Una plantilla de rango angosto (p. ej. "larga-ritmo-carrera",
+      // dosisMax=60) podía ganar la semana entera pese a quedar clampeada
+      // muy lejos de lo pedido -- y como el clamp siempre caía en el mismo
+      // techo, la MISMA plantilla ganaba semana tras semana sin importar
+      // cómo subiera o bajara la dosis pedida por la rampa: la forma del
+      // plan (ascenso, pico, descenso) nunca llegaba a expresarse, porque
+      // ninguna de esas variaciones cambiaba qué plantilla ganaba. Penaliza
+      // en proporción a qué tan lejos quedó el clamp de lo pedido, para que
+      // una plantilla que encaja de verdad le gane a una que hay que forzar.
+      const brechaRelativa = Math.abs(dosisUsada - dosis) / Math.max(1, dosis);
+      puntos -= Math.min(6, brechaRelativa * 6);
+    }
 
     viables.push({ p, puntos, razones, dosis: dosisUsada });
   }
