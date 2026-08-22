@@ -321,8 +321,44 @@ export const ESTABILIDAD = {
 };
 
 /** Taper: curva de dosis, remuestreada nunca truncada. */
+/**
+ * TAPER.dias: 12 -> 21 (ago 2026, benchmark real contra Runna).
+ *
+ * El atleta comparó su plan (Threshold) contra un plan real de Runna para
+ * la MISMA carrera, con la MISMA disponibilidad (3 días/semana). Runna
+ * pone su tirada más larga (a distancia completa) 6 semanas antes de la
+ * carrera y BAJA gradualmente las 3-4 semanas siguientes (21→19→16→12 km).
+ * Con TAPER.dias=12 (menos de 2 semanas), Threshold sostenía casi el pico
+ * hasta el filo mismo del taper -- sin margen real de asimilación entre el
+ * esfuerzo más grande del plan y la carrera.
+ *
+ * 21 días (3 semanas) no es una cifra firmada por el fisiólogo -- es la
+ * inferencia razonable más cercana al patrón observado en la comparación
+ * real. curva se remuestrea sobre esta duración (ver factorTaper), así que
+ * alargar `dias` ya reparte el mismo descenso 100->50% en más días, sin
+ * tocar la curva en sí.
+ */
 export const TAPER = {
-  dias: 12,
+  dias: 21,
   curva: [100, 95, 92, 88, 84, 80, 76, 72, 68, 64, 60, 56, 52, 50],
   intensidadIntacta: true,
 };
+
+/**
+ * Fracción de carga permitida según cuántos días faltan para la carrera,
+ * remuestreando TAPER.curva sobre TAPER.dias -- nunca se trunca la curva,
+ * dure el taper lo que dure (ver el comentario original en dosisPermitida,
+ * motorV3.ts). ÚNICA fuente: antes esta fórmula solo vivía dentro de
+ * dosisPermitida (semana en curso); el descenso final de las semanas
+ * FUTURAS (escribirPlanV3) usaba un recorte plano (0.45) en vez de esta
+ * curva -- un escalón brusco donde debía haber una rampa suave. Ahora las
+ * dos rutas comparten la misma curva firmada.
+ *
+ * 1.00 fuera del taper (diasRestantes > TAPER.dias).
+ */
+export function factorTaper(diasRestantes: number): number {
+  if (diasRestantes > TAPER.dias) return 1;
+  const d = Math.max(1, Math.min(TAPER.dias, diasRestantes));
+  const idx = Math.round(((TAPER.dias - d) / (TAPER.dias - 1)) * (TAPER.curva.length - 1));
+  return TAPER.curva[Math.max(0, Math.min(TAPER.curva.length - 1, idx))] / 100;
+}

@@ -33,7 +33,7 @@ import {
   UMBRAL_OBSERVABILIDAD,
   K_PROGRESION, PESOS_PRIORIDAD, PISO_CONFIANZA, ACR_MAX, SEMILLA,
   FRECUENCIA_MAX_DIAS, ALCANZABILIDAD, RECALIBRAR, ALTA_BRECHA,
-  VIDA_MEDIA_DIAS, TAPER, ESTABILIDAD,
+  VIDA_MEDIA_DIAS, TAPER, ESTABILIDAD, factorTaper,
 } from "./motorConfig";
 
 const DIA = 86400000;
@@ -176,11 +176,9 @@ export function dosisPermitida(
   }
 
   if (ctx.enTaper) {
-    const d = Math.max(1, Math.min(TAPER.dias, ctx.diaTaper ?? TAPER.dias));
-    // Se remuestrea la curva completa, nunca se trunca: el atleta siempre
-    // llega al mismo estado el día de la carrera, dure el taper 10 días o 14.
-    const idx = Math.round(((TAPER.dias - d) / (TAPER.dias - 1)) * (TAPER.curva.length - 1));
-    const pct = TAPER.curva[Math.max(0, Math.min(TAPER.curva.length - 1, idx))] / 100;
+    // factorTaper() -- ÚNICA fuente de la curva de taper (motorConfig.ts),
+    // que ahora también usa escribirPlanV3 para las semanas futuras.
+    const pct = factorTaper(ctx.diaTaper ?? TAPER.dias);
     techos.push({ nombre: "taper", valor: rampa * pct, bloquea: true });
   }
 
@@ -1632,7 +1630,21 @@ export async function escribirPlanV3(uid: string): Promise<any> {
           // semanas de carga que quedan. La rampa compuesta desde la semilla
           // subía tan despacio que la dosis no alcanzaba el mínimo de la
           // plantilla y se quedaba clavada en 86′ cinco semanas seguidas.
-          const cargaTotal = Math.max(1, nSemanas - Math.floor(nSemanas / 4) - 1);
+          //
+          // EL PICO NO DEBE QUEDAR PEGADO AL FILO DEL TAPER (ago 2026,
+          // benchmark real contra Runna): antes `cargaTotal` llegaba hasta la
+          // última semana de carga del horizonte completo, así que el pico
+          // (t=1) caía justo donde empezaba el taper -- sin margen real de
+          // asimilación. Runna pone su tirada más larga ~2 semanas antes de
+          // que arranque su propio descenso. Se restan las semanas de taper
+          // Y un colchón de antelación, para que el pico llegue antes y el
+          // resto de semanas de "carga" que quedan se sostengan en el techo
+          // (no sigan subiendo) hasta que el taper (ya gradual, ver
+          // factorTaper más abajo) tome el relevo.
+          const taperSemanas = Math.ceil(TAPER.dias / 7);
+          const anteladoPicoSemanas = 2;
+          const cargaTotal = Math.max(1,
+            nSemanas - Math.floor(nSemanas / 4) - 1 - taperSemanas - anteladoPicoSemanas);
           const t = Math.min(1, (semCarga - 1) / cargaTotal);
           // El punto de partida es lo que el atleta YA hace, no la semilla de
           // la plantilla: arrancar de 45′ hacía que las primeras semanas
@@ -1680,9 +1692,16 @@ export async function escribirPlanV3(uid: string): Promise<any> {
         if (esDescarga || enTaperReal) {
           if (esFondo) {
             eje = "base";
-            dosisSem = Math.round(dosisSem * (enTaperReal ? 0.45 : 0.55));
+            // DESCENSO GRADUAL, no un escalón (ago 2026, benchmark real
+            // contra Runna): antes el taper cortaba de golpe a 45% en
+            // cuanto enTaperReal se activaba, sostenido igual los ~12 días
+            // completos. Runna baja progresivo (21→19→16→12 km, semana a
+            // semana). factorTaper() remuestrea la MISMA curva firmada que
+            // ya usa dosisPermitida para la semana en curso -- 100% al
+            // entrar al taper, bajando hasta 50% el día de la carrera.
+            dosisSem = Math.round(dosisSem * (enTaperReal ? factorTaper(s.diasRestantes ?? 999) : 0.55));
           } else {
-            dosisSem = Math.round(dosisSem * 0.70);
+            dosisSem = Math.round(dosisSem * (enTaperReal ? factorTaper(s.diasRestantes ?? 999) : 0.70));
           }
         }
         // La última semana no es una semana de entrenamiento: es la carrera.
