@@ -1736,8 +1736,24 @@ export async function escribirPlanV3(uid: string): Promise<any> {
           // cerrar por otro lado, vía el ranking normal, solo no secuestra
           // la tirada larga).
           const UMBRAL_RESISTFATIGA_FONDO_MIN = 90;
-          const dosisObjetivoSemana = dosisSemFondoPreliminar ?? largaActualMin;
-          const resistFatigaSirve = dosisObjetivoSemana < UMBRAL_RESISTFATIGA_FONDO_MIN;
+          // BUG CORREGIDO (ago 2026, con datos reales -- semanas 6-7 seguían
+          // en 122' con resistFatiga incluso con el gate de arriba ya
+          // desplegado): `dosisSemFondoPreliminar` es la DOSIS que entra a
+          // elegirSesion(), no la duración TOTAL de la sesión -- la plantilla
+          // de durabilidad más simple del catálogo ("larga": cal(10)+enf(8))
+          // le suma 18' fijos encima. `largaActualMin`, en cambio, SÍ es una
+          // duración total medida (la tirada larga real más reciente del
+          // atleta). Comparar una dosis cruda contra un umbral pensado para
+          // duración total subestimaba sistemáticamente la demanda real de la
+          // semana -- una semana que en la práctica pide ~104-120' de tirada
+          // larga total seguía leyendo "86' de dosis" y colándose por debajo
+          // del umbral de 90. Se suma el mismo overhead antes de comparar,
+          // para que las dos ramas del `??` midan la misma magnitud.
+          const OVERHEAD_DURABILIDAD_MIN = 18;
+          const totalEstimadoSemana = dosisSemFondoPreliminar !== null
+            ? dosisSemFondoPreliminar + OVERHEAD_DURABILIDAD_MIN
+            : largaActualMin;
+          const resistFatigaSirve = totalEstimadoSemana < UMBRAL_RESISTFATIGA_FONDO_MIN;
           const cand = [s.primario?.eje, s.secundario?.eje]
             .find((e) => e === "durabilidad" || (e === "resistFatiga" && resistFatigaSirve));
           // BUG CORREGIDO (ago 2026, con datos reales -- el gate de arriba
@@ -1844,10 +1860,26 @@ export async function escribirPlanV3(uid: string): Promise<any> {
           const techoTotalMin = techoKmDuro * (umbralSeg * RITMO_ZONA[3]) / 60;
           topeSem = Math.min(topeSem, Math.round(techoTotalMin));
         }
-        const el = elegirSesion(eje, dosisSem, { ...ctxSem, maxMinSesion: topeSem })
+        // BUG CORREGIDO (ago 2026, con datos reales -- semanas tempranas del
+        // ciclo (progreso bajo) mostraban `eje: "resistFatiga"` en la sesión
+        // guardada junto a una plantilla de DURABILIDAD como "Carrera
+        // negativa": las 3 plantillas de resistFatiga tienen `desdeProgreso`
+        // (0.35-0.5) y quedan descartadas por completo al principio del
+        // ciclo, así que `elegirSesion(eje, ...)` devolvía null y el
+        // fallback de abajo usaba `d.eje` de verdad -- pero el campo `eje`
+        // que se guardaba seguía siendo el de la variable `eje` (el que el
+        // gate había elegido), nunca el eje real de la plantilla ganadora.
+        // Se rastrea con qué eje se ganó de verdad (`ejeUsado`) para que el
+        // campo guardado y la explicación coincidan siempre con la
+        // plantilla que el atleta realmente recibe.
+        let ejeUsado = eje;
+        let el = elegirSesion(eje, dosisSem, { ...ctxSem, maxMinSesion: topeSem });
+        if (!el) {
           // Sin plantilla para ese eje, se conserva el del hueco: un día con
           // otra sesión es mejor que un día vacío.
-          || elegirSesion(d.eje, dosisSem, { ...ctxSem, maxMinSesion: topeSem });
+          el = elegirSesion(d.eje, dosisSem, { ...ctxSem, maxMinSesion: topeSem });
+          ejeUsado = d.eje;
+        }
         // BUG CORREGIDO (ago 2026, con datos reales -- CUATRO intentos previos
         // de topar la distancia por adelantado (dosisSem, resta de cal+enf,
         // maxMinSesion) seguían fallando por plantillas distintas cada vez:
@@ -1880,7 +1912,7 @@ export async function escribirPlanV3(uid: string): Promise<any> {
           return { ...d, explicacion: null };
         }
         return {
-          ...d, eje: el ? eje : d.eje, dosis: dosisSem,
+          ...d, eje: ejeUsado, dosis: dosisSem,
           // La medición es de esta semana, no de todas: sin esto salía un test
           // de calibración cada viernes durante tres meses.
           observacion: false,
@@ -1889,9 +1921,9 @@ export async function escribirPlanV3(uid: string): Promise<any> {
             pasos: el.pasos, minTotales: el.minTotales,
             firma: firmaEstructura(el.pasos),
           },
-          explicacion: explicar(eje, el, {
+          explicacion: explicar(ejeUsado, el, {
             diasSinEstimulo: null,
-            brecha: (eje === s.primario?.eje) ? s.primario.brecha : 0,
+            brecha: (ejeUsado === s.primario?.eje) ? s.primario.brecha : 0,
             diasRestantes: s.diasRestantes,
             enTaper: !!s.enTaper,
             readiness: 0,
