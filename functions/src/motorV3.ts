@@ -17,6 +17,7 @@ import { FieldPath } from "firebase-admin/firestore";
 import { db } from "./lib/firestore";
 import { assertAdmin } from "./lib/adminGate";
 import { RITMO_ZONA } from "./lib/ritmoZona";
+import { hoyLocal, lunesLocal } from "./lib/fechaLocal";
 import { assertBeta } from "./betaGate";
 import { Eje } from "./perfil";
 import { CarreraPrep } from "./objetivo";
@@ -743,7 +744,13 @@ export async function calcularSombra(uid: string): Promise<any> {
   }
 
   /* --- 7. Guardar la decisión --- */
-  const semana = new Date().toISOString().slice(0, 10);
+  // hoyLocal(), no new Date().toISOString(): entre las 19:00 y las 23:59
+  // hora de Bogotá, el server (UTC) ya está en el día siguiente -- ver
+  // lib/fechaLocal.ts. Sin esto, la "sombra" de hoy se guardaba con la
+  // fecha de mañana durante esas 5 horas, y todo lo que depende de ella
+  // (diasRestantes, mesocicloSemana, la propia sesión del día) quedaba
+  // corrido un día antes de tiempo.
+  const semana = hoyLocal();
   const doc = {
     at: Date.now(),
     evento: b.evento,
@@ -1111,13 +1118,16 @@ export async function escribirPlanV3(uid: string): Promise<any> {
   const dec: any = await calcularSombra(uid);
   if (!dec?.ok) return { ok: false, motivo: dec?.motivo || "sin-decision" };
 
-  const hoy = new Date();
-  const hoyISO = hoy.toISOString().slice(0, 10);
+  // hoyISO/lunes en hora de Bogotá, no la del server (UTC) -- ver
+  // lib/fechaLocal.ts. Con new Date().toISOString() crudo, entre las 19:00 y
+  // las 23:59 hora de Bogotá el motor ya escribía todo un día adelantado: la
+  // sesión de HOY se descartaba por "pasada" (`fecha < hoyISO` más abajo) y
+  // el lunes de referencia de la semana se corría al siguiente antes de
+  // tiempo.
+  const hoyISO = hoyLocal();
   const isoMenosDias = (iso: string, n: number): string =>
     new Date(new Date(iso + "T12:00:00Z").getTime() - n * 86400000).toISOString().slice(0, 10);
-  const lunes = new Date(hoy);
-  // getUTCDay: 0 = domingo. Se lleva al lunes de esta semana.
-  lunes.setUTCDate(hoy.getUTCDate() - ((hoy.getUTCDay() + 6) % 7));
+  const lunes = new Date(lunesLocal() + "T12:00:00Z");
 
   // Un WriteBatch no se puede reutilizar tras confirmarlo y tiene un tope de
   // 500 operaciones. Se acumulan las escrituras y se confirman en tandas: así
@@ -2046,7 +2056,7 @@ export async function escribirPlanV3(uid: string): Promise<any> {
  */
 export const regenerarTodos = onCall({ timeoutSeconds: 540, memory: "1GiB" }, async (req) => {
   await assertAdmin(req.auth?.uid);
-  const hoy = new Date().toISOString().slice(0, 10);
+  const hoy = hoyLocal();
   const refs = await db.collection("users").listDocuments();
 
   const out: { uid: string; ok: boolean; borradas?: number; escritas?: number; motivo?: string }[] = [];
@@ -2159,7 +2169,7 @@ export const desactivarV3 = onCall(async (req) => {
   const uid = String(req.data?.uid || "");
   if (!uid) throw new HttpsError("invalid-argument", "Falta uid");
 
-  const hoy = new Date().toISOString().slice(0, 10);
+  const hoy = hoyLocal();
   const snap = await db.collection(`users/${uid}/sessions`)
     .where("fecha", ">=", hoy).get();
 

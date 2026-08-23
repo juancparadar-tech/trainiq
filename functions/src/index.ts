@@ -10,6 +10,7 @@ import { getAuth } from "firebase-admin/auth";
 import { db } from "./lib/firestore";
 import { encrypt, decrypt } from "./lib/crypto";
 import { RITMO_ZONA } from "./lib/ritmoZona";
+import { TZ_APP, hoyLocal } from "./lib/fechaLocal";
 import { exchangeCode, ensureFresh, listActivities, activityMeanAltitude, activityHrStream, activityHrVelStream, StravaTokens } from "./strava/client";
 import { normalizeStravaActivity, StravaActivity } from "./ingest";
 import { interpretTSB, isoDay } from "./engine";
@@ -62,23 +63,8 @@ const STRAVA_CLIENT_ID = defineSecret("STRAVA_CLIENT_ID");
 const STRAVA_CLIENT_SECRET = defineSecret("STRAVA_CLIENT_SECRET");
 const TOKEN_ENC_KEY = defineSecret("TOKEN_ENC_KEY");
 
-/**
- * El "hoy" del ATLETA, no el del servidor.
- *
- * Cloud Functions corre en UTC. Con isoDay(new Date()) el dia cambiaba a las
- * 7pm de Bogota (medianoche UTC), asi que el estado del atardecer se guardaba
- * ya con la fecha de mañana y la app mostraba el entreno del dia siguiente.
- *
- * TZ_APP es la zona de referencia de la beta. Cuando haya atletas en varios
- * husos, esto debe leer la zona que el front guarda en connections/push.
- */
-const TZ_APP = "America/Bogota";
-function hoyLocal(tz: string = TZ_APP): string {
-  // en-CA da directamente YYYY-MM-DD.
-  return new Intl.DateTimeFormat("en-CA", {
-    timeZone: tz, year: "numeric", month: "2-digit", day: "2-digit",
-  }).format(new Date());
-}
+// TZ_APP y hoyLocal() viven en lib/fechaLocal.ts -- compartidos con
+// motorV3.ts, que es quien de verdad decide qué entrena el atleta cada día.
 
 const secrets = [STRAVA_CLIENT_ID, STRAVA_CLIENT_SECRET, TOKEN_ENC_KEY];
 
@@ -1488,7 +1474,7 @@ async function avisarResultado(uid: string, actividadId: number) {
   // No repetir si ya avisamos de ESTA actividad (Strava manda create y update).
   if (push.ultimaActividadAvisada === actividadId) return;
 
-  const hoy = new Date().toISOString().slice(0, 10);
+  const hoy = hoyLocal();
   const st = await userRef.collection("state").doc(hoy).get();
   const ctl = (st.data() as any)?.ctl;
   const tsb = (st.data() as any)?.tsb;
