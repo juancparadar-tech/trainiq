@@ -5937,36 +5937,72 @@ function graficaDesnivelSVG(st){
 
 /** Parciales por km: {km, segS, distKm, parcial}. El último tramo, si sobra
  *  menos de 1km, queda como fila parcial (igual que hace Runna). */
+/**
+ * BUG CORREGIDO (ago 2026, con capturas de Strava al lado de la app, TRAS el
+ * fix de distM): el km 1 seguía saliendo 7:21 en la app cuando Strava mostraba
+ * un ritmo bastante más rápido para el mismo tramo. Verificado dato por dato
+ * contra el stream real: la distancia y la velocidad eran correctas -- el km
+ * SÍ tomó ese tiempo de reloj. La diferencia es que Strava excluye el tiempo
+ * DETENIDO (semáforo, cruce) del ritmo de cada parcial -- usa tiempo en
+ * movimiento por tramo, no el tiempo total transcurrido. Un semáforo de 40s
+ * dentro de un km hace que ese km "tarde" 40s más de reloj sin que el atleta
+ * haya corrido más lento ni un segundo.
+ *
+ * tiempoMovAcumulado() es la misma idea que distAcumulada() pero para tiempo:
+ * se descarta el dt de cualquier tramo donde la velocidad está por debajo de
+ * UMBRAL_QUIETO (detenido de verdad, no solo trotando lento) en AMBOS
+ * extremos del tramo. El umbral es una decisión de diseño razonable, no una
+ * cifra validada por el fisiólogo -- 0.5 m/s es casi cero, muy por debajo de
+ * cualquier trote real, así que no recorta ritmo lento genuino, solo paradas.
+ */
+function tiempoMovAcumulado(velMs, timeS){
+  const UMBRAL_QUIETO = 0.5; // m/s
+  const out = [0];
+  for(let i=1;i<velMs.length;i++){
+    const dt = Math.max(0, (timeS[i]||0) - (timeS[i-1]||0));
+    const detenido = (velMs[i]||0) < UMBRAL_QUIETO && (velMs[i-1]||0) < UMBRAL_QUIETO;
+    out.push(out[i-1] + (detenido ? 0 : dt));
+  }
+  return out;
+}
+
 function splitsPorKm(velMs, timeS, distM){
   if(!velMs || !timeS || velMs.length < 10) return [];
   const dist = distAcumulada(velMs, timeS, distM);
   const totalM = dist[dist.length-1];
   if(!totalM || totalM < 400) return [];
+  const tMov = tiempoMovAcumulado(velMs, timeS);
 
+  // Devuelve [tiempoReal, tiempoEnMovimiento] en la distancia objetivo --
+  // tiempoReal sigue sirviendo para alinear el tramo contra los bloques del
+  // entreno prescrito (objetivoParaTramo), tiempoEnMovimiento es lo que se
+  // muestra como ritmo (igual que hace Strava).
   const tiempoEnDist = function(target){
     for(let i=1;i<dist.length;i++){
       if(dist[i] >= target){
         const d0=dist[i-1], d1=dist[i], t0=timeS[i-1], t1=timeS[i];
+        const m0=tMov[i-1], m1=tMov[i];
         const frac = d1>d0 ? (target-d0)/(d1-d0) : 0;
-        return t0 + frac*(t1-t0);
+        return [t0 + frac*(t1-t0), m0 + frac*(m1-m0)];
       }
     }
-    return timeS[timeS.length-1];
+    return [timeS[timeS.length-1], tMov[tMov.length-1]];
   };
 
   const t0Abs = timeS[0];
   const nKm = Math.floor(totalM/1000);
   const out = [];
-  let prevT = t0Abs;
+  let prevT = t0Abs, prevMov = 0;
   for(let k=1;k<=nKm;k++){
-    const t = tiempoEnDist(k*1000);
-    out.push({ km:k, segS: t-prevT, distKm:1, parcial:false, tIni:prevT-t0Abs, tFin:t-t0Abs });
-    prevT = t;
+    const [t, mov] = tiempoEnDist(k*1000);
+    out.push({ km:k, segS: mov-prevMov, distKm:1, parcial:false, tIni:prevT-t0Abs, tFin:t-t0Abs });
+    prevT = t; prevMov = mov;
   }
   const restoM = totalM - nKm*1000;
   if(restoM > 80){
     const tFin = timeS[timeS.length-1];
-    out.push({ km: nKm + restoM/1000, segS: tFin-prevT, distKm: restoM/1000, parcial:true, tIni:prevT-t0Abs, tFin:tFin-t0Abs });
+    const movFin = tMov[tMov.length-1];
+    out.push({ km: nKm + restoM/1000, segS: movFin-prevMov, distKm: restoM/1000, parcial:true, tIni:prevT-t0Abs, tFin:tFin-t0Abs });
   }
   return out;
 }
