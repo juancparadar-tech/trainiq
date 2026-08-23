@@ -2869,15 +2869,36 @@ window.toggleNotificaciones = async ()=>{
   await activarNotificaciones();
 };
 
-/** Estado inicial de la tarjeta, sin pedir nada al usuario. */
+/**
+ * Estado inicial de la tarjeta, sin pedir nada al usuario.
+ *
+ * BUG CORREGIDO (ago 2026): esto solo miraba Notification.permission del
+ * navegador, así que si el backend daba de baja el token (avisoNocturno.ts /
+ * pushAvisos.ts marcan `activo:false` cuando Firebase Messaging responde que
+ * el token ya no existe -- pasa solo con desinstalar y reinstalar la PWA, o
+ * mucho tiempo sin abrirla) el interruptor seguía pintado "Activados" para
+ * siempre: el permiso del navegador seguía en "granted", pero el servidor ya
+ * no tenía a quién mandarle nada. El atleta veía verde y nunca sabía que
+ * tenía que volver a activarlas. Ahora se lee también el estado real en
+ * Firestore.
+ */
 async function initNotificaciones(){
   if(!('Notification' in window) || !('serviceWorker' in navigator)){
     pintarNotif('off', 'Este navegador no admite recordatorios.');
     return;
   }
   if(Notification.permission === 'granted'){
-    pintarNotif('on', 'Recibirás un aviso cada noche con el entreno del día siguiente.');
-    registrarForegroundMsg();
+    let activo = true;
+    try{
+      const snap = await getDoc(doc(dbf, 'users', currentUser.uid, 'connections', 'push'));
+      activo = snap.exists() ? snap.data().activo !== false : true;
+    }catch(e){ /* si falla la lectura, se asume activo y no se molesta al atleta */ }
+    if(activo){
+      pintarNotif('on', 'Recibirás un aviso cada noche con el entreno del día siguiente.');
+      registrarForegroundMsg();
+    }else{
+      pintarNotif('off', 'Se desactivaron solas (el dispositivo dejó de responder). Tócalo para reactivarlas.');
+    }
   }
   else if(Notification.permission === 'denied') pintarNotif('bloqueado', 'Los bloqueaste en los ajustes del navegador. Habilítalos ahí para volver a recibirlos.');
   else pintarNotif('off');
