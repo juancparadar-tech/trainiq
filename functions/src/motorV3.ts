@@ -1740,7 +1740,20 @@ export async function escribirPlanV3(uid: string): Promise<any> {
           const resistFatigaSirve = dosisObjetivoSemana < UMBRAL_RESISTFATIGA_FONDO_MIN;
           const cand = [s.primario?.eje, s.secundario?.eje]
             .find((e) => e === "durabilidad" || (e === "resistFatiga" && resistFatigaSirve));
-          eje = (cand as Eje) || (d.eje === "base" ? "durabilidad" : d.eje);
+          // BUG CORREGIDO (ago 2026, con datos reales -- el gate de arriba
+          // seguía sin efecto en semanas donde `d.eje` (el eje ya asignado al
+          // hueco antes de esta función, heredado de `fila.eje` en decidir())
+          // era resistFatiga: si ninguno de los dos candidatos pasaba el
+          // filtro, el fallback devolvía `d.eje` TAL CUAL -- es decir,
+          // resistFatiga sin haber pasado por `resistFatigaSirve`. Esa fuga
+          // era la causa real del ping-pong durabilidad/resistFatiga y de la
+          // meseta cerca del pico (semanas 6-7 en 122', 111' tres semanas
+          // seguidas): el eje "ganador" nominal en el ranking semanal se
+          // colaba igual aunque no calificara. El único fallback seguro para
+          // el hueco de fondo es SIEMPRE durabilidad -- nunca resistFatiga
+          // sin pasar el gate, y nunca un eje de calidad (umbral/vo2/...):
+          // ninguno de esos sirve para cargar el volumen semanal completo.
+          eje = (cand as Eje) || "durabilidad";
         } else if (esCalidad) {
           // Un hueco de calidad solo acepta ejes de calidad. Desde la mitad del
           // ciclo el primario y el secundario son los dos de fondo, y sin este
