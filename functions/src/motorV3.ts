@@ -1589,8 +1589,28 @@ export async function escribirPlanV3(uid: string): Promise<any> {
           // Si alguno de los dos ejes de la semana es de fondo, ese; si no,
           // durabilidad por defecto. Nunca la base: el domingo es la tirada
           // larga aunque el ranking de esa semana mire a otro lado.
+          //
+          // BUG CORREGIDO (ago 2026, con datos reales -- confirmado con
+          // lectura directa de Firestore, no solo capturas): "resistFatiga"
+          // ganaba la tirada larga semana tras semana y SIEMPRE clampeaba a
+          // ~118-122 min, sin importar en qué punto de la rampa estuviera el
+          // atleta -- sus 3 plantillas (larga-con-ritmo, larga-final-fuerte,
+          // larga-ritmo-carrera) son piezas cortas y específicas (simulacros
+          // de ritmo de carrera), con techos de 30-60' de dosis + su propio
+          // calentamiento fijo, nunca pensadas para cargar el volumen
+          // semanal completo del fondo. En cuanto la tirada larga real del
+          // atleta ya supera lo que esas plantillas pueden honestamente dar,
+          // dejar que resistFatiga siga ganando por prioridad de ranking
+          // convierte la tirada larga en una plantilla fija, sin importar
+          // cuánto pida la rampa. Con la tirada actual ya por encima de 90',
+          // solo durabilidad (templates de rango ancho, hasta 165') puede
+          // servir la dosis real -- resistFatiga deja de ser candidato para
+          // ESTE hueco (su brecha se sigue pudiendo cerrar por otro lado, vía
+          // el ranking normal, solo no secuestra la tirada larga).
+          const UMBRAL_RESISTFATIGA_FONDO_MIN = 90;
+          const resistFatigaSirve = largaActualMin < UMBRAL_RESISTFATIGA_FONDO_MIN;
           const cand = [s.primario?.eje, s.secundario?.eje]
-            .find((e) => e === "durabilidad" || e === "resistFatiga");
+            .find((e) => e === "durabilidad" || (e === "resistFatiga" && resistFatigaSirve));
           eje = (cand as Eje) || (d.eje === "base" ? "durabilidad" : d.eje);
         } else if (esCalidad) {
           // Un hueco de calidad solo acepta ejes de calidad. Desde la mitad del
