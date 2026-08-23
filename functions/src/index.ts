@@ -486,6 +486,28 @@ async function computeStateCore(uid: string, forzarETP = false) {
       }
     }
 
+    // 2.5) Rellenar `distM` en streams guardados ANTES del fix de parciales
+    // (ago 2026, reportado con capturas de Strava al lado de la app: los
+    // parciales por km no coincidían -- ver strava/client.ts::HrVelStream).
+    // Esos streams ya viven en Firestore sin `distM` y `procesarEjecuciones`
+    // nunca los vuelve a tocar (solo trae streams de ejecuciones NUEVAS, no
+    // reprocesa las ya emparejadas) -- sin este relleno, un atleta que ya
+    // había ejecutado la sesión antes del fix seguía viendo los parciales
+    // mal calculados para siempre, aunque el código ya estuviera corregido.
+    // Se limita a 3 por corrida (cada vez que se abre la app o llega un
+    // webhook de Strava) para no gastar de más el rate limit de Strava --
+    // en pocos días cualquier atleta activo queda al día solo.
+    try {
+      const cutoff = isoDayT(new Date(Date.now() - 14 * 86400000));
+      const streamsSnap = await db.collection(`users/${uid}/streams`)
+        .where("fecha", ">=", cutoff).get();
+      const faltantes = streamsSnap.docs.filter((d) => !(d.data() as any).distM).slice(0, 3);
+      for (const d of faltantes) {
+        const fresco = await deps.traerStream(d.id);
+        if (fresco?.distM) await d.ref.set({ distM: fresco.distM }, { merge: true });
+      }
+    } catch (e: any) { console.error("computeStateCore: relleno distM falló", e?.message); }
+
     // 3) Ajuste de ETP:
     //    - Clase A/B (carrera/test): inmediato.
     //    - Clase C (tempo): dispara recálculo semanal.
