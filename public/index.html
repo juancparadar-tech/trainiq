@@ -5985,12 +5985,52 @@ function splitsPorKm(velMs, timeS, distM, splitsMetric){
   const dist = distAcumulada(velMs, timeS, distM);
   const totalM = dist[dist.length-1];
   if(!totalM || totalM < 400) return [];
-  const tMov = tiempoMovAcumulado(velMs, timeS);
 
-  // Devuelve [tiempoReal, tiempoEnMovimiento] en la distancia objetivo --
-  // tiempoReal sigue sirviendo para alinear el tramo contra los bloques del
-  // entreno prescrito (objetivoParaTramo), tiempoEnMovimiento es lo que se
-  // muestra como ritmo (igual que hace Strava).
+  const t0Abs = timeS[0];
+  // tIni/tFin (real, no en movimiento) hacen falta para alinear el tramo
+  // contra los bloques del entreno prescrito (objetivoParaTramo) -- se
+  // buscan en `dist` sin importar si el ritmo mostrado sale de splitsMetric
+  // o de la reconstrucción.
+  const tiempoRealEnDist = function(target){
+    for(let i=1;i<dist.length;i++){
+      if(dist[i] >= target){
+        const d0=dist[i-1], d1=dist[i], t0=timeS[i-1], t1=timeS[i];
+        const frac = d1>d0 ? (target-d0)/(d1-d0) : 0;
+        return t0 + frac*(t1-t0);
+      }
+    }
+    return timeS[timeS.length-1];
+  };
+
+  // BUG CORREGIDO (ago 2026): antes se armaban dos arrays por separado (uno
+  // reconstruido por distancia, otro con los splits de Strava) y solo se
+  // mezclaban si medían el MISMO número de filas -- splitsMetric suele traer
+  // una fila más (el resto final, aunque sea de 20-30m, cuenta como split
+  // propio en Strava), así que el resto nunca se recortaba igual en los dos
+  // lados y la sustitución nunca se disparaba: la app seguía mostrando el
+  // ritmo reconstruido, roto, sin que nada avisara del desajuste. Cuando hay
+  // splitsMetric, se construye el array DIRECTO desde ahí -- una sola fuente,
+  // nada que alinear por índice entre dos reconstrucciones distintas.
+  if(splitsMetric && splitsMetric.length){
+    let acumM = 0, prevTAbs = t0Abs;
+    return splitsMetric.map(function(s){
+      acumM += s.distM;
+      const tFinAbs = tiempoRealEnDist(Math.min(acumM, totalM));
+      const row = {
+        km: s.distM >= 900 ? s.km : s.km - 1 + s.distM/1000,
+        segS: s.segS, distKm: Math.max(0.01, s.distM/1000),
+        parcial: s.distM < 900,
+        tIni: prevTAbs - t0Abs, tFin: tFinAbs - t0Abs,
+      };
+      prevTAbs = tFinAbs;
+      return row;
+    });
+  }
+
+  // Sin splitsMetric (streams viejos que no lo tienen todavía, o actividad
+  // sin GPS con splits): se reconstruye por distancia, con el tiempo EN
+  // MOVIMIENTO (excluye paradas) como mejor aproximación disponible.
+  const tMov = tiempoMovAcumulado(velMs, timeS);
   const tiempoEnDist = function(target){
     for(let i=1;i<dist.length;i++){
       if(dist[i] >= target){
@@ -6002,8 +6042,6 @@ function splitsPorKm(velMs, timeS, distM, splitsMetric){
     }
     return [timeS[timeS.length-1], tMov[tMov.length-1]];
   };
-
-  const t0Abs = timeS[0];
   const nKm = Math.floor(totalM/1000);
   const out = [];
   let prevT = t0Abs, prevMov = 0;
@@ -6017,18 +6055,6 @@ function splitsPorKm(velMs, timeS, distM, splitsMetric){
     const tFin = timeS[timeS.length-1];
     const movFin = tMov[tMov.length-1];
     out.push({ km: nKm + restoM/1000, segS: movFin-prevMov, distKm: restoM/1000, parcial:true, tIni:prevT-t0Abs, tFin:tFin-t0Abs });
-  }
-
-  // Sustituye el ritmo mostrado por el que ya calculó Strava, tramo a tramo
-  // por índice -- se conservan tIni/tFin reconstruidos (los necesita
-  // objetivoParaTramo). Solo si el número de tramos coincide: un desajuste
-  // (actividad editada, GPS distinto) significaría que ya no son el mismo
-  // recorrido y mezclar los dos rompería más de lo que arregla.
-  if(splitsMetric && splitsMetric.length === out.length){
-    for(let i=0;i<out.length;i++){
-      out[i].segS = splitsMetric[i].segS;
-      out[i].distKm = Math.max(0.01, splitsMetric[i].distM/1000);
-    }
   }
   return out;
 }
