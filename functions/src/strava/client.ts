@@ -149,8 +149,21 @@ export async function activityHrVelStream(
     // altitude y distance van en la misma llamada: Strava acepta varias keys
     // a la vez, así que ni el perfil de desnivel ni la distancia real cuestan
     // una petición extra.
+    //
+    // BUG CORREGIDO (ago 2026, con capturas de Intervals.icu al lado de la
+    // app -- la MISMA carrera, mismos datos crudos, parciales lisos allá y
+    // picos de hasta 90s/km acá en la app): "resolution=medium" limita el
+    // stream a 1000 puntos. En una carrera de 90 minutos eso es un punto
+    // cada ~5.4s -- de ahí para arriba, cualquier tramo con el punto más
+    // cercano cayendo justo antes/después de la marca de km real introduce
+    // un error de varios segundos en la interpolación, que a más distancia
+    // total (carreras largas) se vuelve más grueso. Intervals.icu, con el
+    // mismo GPS de origen pero sin ese límite de 1000 puntos, no tiene ese
+    // problema. "resolution=high" (tope 10.000 puntos) deja el muestreo lo
+    // bastante fino como para que la interpolación entre dos puntos nunca
+    // introduzca un error perceptible en el km, sin importar la duración.
     const data = (await api(
-      `/activities/${activityId}/streams?keys=heartrate,velocity_smooth,time,altitude,distance&key_by_type=true&resolution=medium`,
+      `/activities/${activityId}/streams?keys=heartrate,velocity_smooth,time,altitude,distance&key_by_type=true&resolution=high`,
       token,
     )) as {
       heartrate?: { data: number[] };

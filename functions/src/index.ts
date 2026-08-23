@@ -486,25 +486,43 @@ async function computeStateCore(uid: string, forzarETP = false) {
       }
     }
 
-    // 2.5) Rellenar `distM` en streams guardados ANTES del fix de parciales
-    // (ago 2026, reportado con capturas de Strava al lado de la app: los
-    // parciales por km no coincidían -- ver strava/client.ts::HrVelStream).
-    // Esos streams ya viven en Firestore sin `distM` y `procesarEjecuciones`
-    // nunca los vuelve a tocar (solo trae streams de ejecuciones NUEVAS, no
-    // reprocesa las ya emparejadas) -- sin este relleno, un atleta que ya
-    // había ejecutado la sesión antes del fix seguía viendo los parciales
-    // mal calculados para siempre, aunque el código ya estuviera corregido.
-    // Se limita a 3 por corrida (cada vez que se abre la app o llega un
-    // webhook de Strava) para no gastar de más el rate limit de Strava --
-    // en pocos días cualquier atleta activo queda al día solo.
+    // 2.5) Rellenar/refrescar streams guardados ANTES de los fixes de
+    // parciales (ago 2026, ver strava/client.ts::HrVelStream):
+    //   1. Sin `distM` -- streams de antes de pedir el stream `distance`.
+    //   2. Con `n <= 1000` -- streams pedidos con resolution=medium (tope
+    //      1000 puntos de Strava), que en carreras largas da un muestreo
+    //      demasiado grueso (1 punto cada varios segundos) y desalinea la
+    //      interpolación en la marca de cada km. resolution=high (tope
+    //      10.000) ya corrigió esto para streams NUEVOS, pero uno que ya
+    //      tenía distM con el muestreo viejo no vuelve a pedirse solo.
+    // `procesarEjecuciones` nunca reprocesa una sesión ya "ejecutada", así
+    // que sin este relleno un atleta que ya había corrido antes de estos
+    // fixes seguía viendo los parciales mal calculados para siempre, aunque
+    // el código ya estuviera corregido. Se limita a 3 por corrida (cada vez
+    // que se abre la app o llega un webhook de Strava) para no gastar de más
+    // el rate limit de Strava -- en pocos días cualquier atleta activo queda
+    // al día solo.
     try {
       const cutoff = isoDayT(new Date(Date.now() - 14 * 86400000));
       const streamsSnap = await db.collection(`users/${uid}/streams`)
         .where("fecha", ">=", cutoff).get();
-      const faltantes = streamsSnap.docs.filter((d) => !(d.data() as any).distM).slice(0, 3);
+      const faltantes = streamsSnap.docs
+        .filter((d) => { const s = d.data() as any; return !s.distM || (s.n ?? 0) <= 1000; })
+        .slice(0, 3);
       for (const d of faltantes) {
         const fresco = await deps.traerStream(d.id);
-        if (fresco?.distM) await d.ref.set({ distM: fresco.distM }, { merge: true });
+        // Reemplaza TODO el stream, no solo distM: si solo se pisara distM,
+        // quedaría un array de alta resolución (hasta 10.000 puntos) alineado
+        // por índice contra velMs/timeS/hr de la resolución vieja (1000
+        // puntos) -- cada índice representaría un instante distinto en cada
+        // array, corrompiendo la interpolación en vez de arreglarla.
+        if (fresco?.distM) {
+          await d.ref.set({
+            hr: fresco.hr, velMs: fresco.velMs, timeS: fresco.timeS, n: fresco.n,
+            distM: fresco.distM,
+            ...(fresco.altM ? { altM: fresco.altM } : {}),
+          }, { merge: true });
+        }
       }
     } catch (e: any) { console.error("computeStateCore: relleno distM falló", e?.message); }
 
