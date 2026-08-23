@@ -1518,6 +1518,10 @@ export async function escribirPlanV3(uid: string): Promise<any> {
     const nSemanas = proy.semanas.length;
     const KM_EVENTO: Record<string, number> = { "5K":5, "10K":10, "21K":21.097, "32K":32, "42K":42.195 };
     const kmEvento = KM_EVENTO[String(dec.evento)] || 0;
+    // Estado del escalón mínimo de la tirada larga: la semana anterior EN
+    // ASCENSO (null tras una descarga o al empezar, para no arrastrar un
+    // valor rebajado). Ver el bug corregido más abajo, junto a `paso`.
+    let dosisFondoAscensoAnterior: number | null = null;
     for (const s of proy.semanas) {
       if (s.semana < 2) continue;
       // SEMANA DE CARRERA: caso especial. Se reduce a shakeout + carrera. El
@@ -1699,11 +1703,25 @@ export async function escribirPlanV3(uid: string): Promise<any> {
             // la bajada con su propio Math.max().
             const pos = ((s.mesocicloSemana - 1) % 4) + 1;
             const paso = pos === 1 ? 0.04 : pos === 2 ? 0.13 : pos === 3 ? 0.08 : 0;
-            if (semCarga > 1) {
+            // BUG CORREGIDO (ago 2026, con datos reales -- semanas 6, 7 y 9
+            // del atleta 2 quedaron las tres en exactamente 111', un empate
+            // perfecto que no es casualidad): el escalón componía sobre
+            // `d.dosis` (un valor FIJO, la dosis de HOY) multiplicado por
+            // `paso * (semCarga - 1)` -- semCarga solo crece, nunca se
+            // reinicia, así que a partir de cierta semana ese piso YA
+            // SUPERABA el techo por sí solo, y `Math.min(techo, ...)`
+            // clampeaba TODAS las semanas siguientes al mismo valor exacto
+            // hasta que el descenso (más abajo, tras `diasPico`) por fin
+            // tomaba el control. El escalón se apoya ahora en la dosis
+            // REAL de la semana de ascenso anterior (no en un piso que
+            // compone sin límite desde el día 1), así que crece semana a
+            // semana sin adelantarse él solo al techo.
+            if (semCarga > 1 && dosisFondoAscensoAnterior !== null) {
               dosisSemFondoPreliminar = Math.max(
-                dosisSemFondoPreliminar, Math.round(d.dosis * (1 + paso * (semCarga - 1))));
+                dosisSemFondoPreliminar, Math.round(dosisFondoAscensoAnterior * (1 + paso)));
             }
             dosisSemFondoPreliminar = Math.min(techo, dosisSemFondoPreliminar);
+            dosisFondoAscensoAnterior = dosisSemFondoPreliminar;
           } else {
             const factor = factorEnVentana(diasRestantesSemana, diasPico);
             dosisSemFondoPreliminar = Math.max(1, Math.round(techo * factor));
