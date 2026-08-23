@@ -512,8 +512,13 @@ async function computeStateCore(uid: string, forzarETP = false) {
       const cutoff = isoDayT(new Date(Date.now() - 14 * 86400000));
       const streamsSnap = await db.collection(`users/${uid}/streams`)
         .where("fecha", ">=", cutoff).get();
+      // Más recientes primero: sin esto, el orden que devuelve Firestore es
+      // arbitrario y el cupo de 3 por corrida podía gastarse en streams
+      // viejos mientras la carrera de HOY -- la que el atleta está mirando
+      // en ese momento -- se quedaba sin turno indefinidamente.
       const faltantes = streamsSnap.docs
         .filter((d) => { const s = d.data() as any; return !s.splitsMetric || !s.distM; })
+        .sort((a, b) => String((b.data() as any).fecha).localeCompare(String((a.data() as any).fecha)))
         .slice(0, 3);
       for (const d of faltantes) {
         const splits = await deps.traerSplits(d.id);
