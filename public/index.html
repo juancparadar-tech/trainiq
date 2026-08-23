@@ -3748,8 +3748,8 @@ window.ejPuntoRitmo = function(i){
   const pace = fmtPaceSeg(Math.round(d.paces[i])) || '';
   el.innerHTML = '<b>km ' + lbl + '</b>' + (pace ? ' · ' + pace : '');
 };
-function graficaRitmoBarrasSVG(velMs, timeS, bloques){
-  const splits = splitsPorKm(velMs, timeS);
+function graficaRitmoBarrasSVG(velMs, timeS, bloques, distM){
+  const splits = splitsPorKm(velMs, timeS, distM);
   if(splits.length < 2) return '';
   const objetivos = splits.map(s => objetivoParaTramo(bloques, s.tIni, s.tFin));
   const paces = splits.map(s => s.segS / s.distKm);
@@ -3860,7 +3860,7 @@ function graficaFcSVG(st){
     `<line x1="${padL}" y1="${yHr(v).toFixed(1)}" x2="${W-padR}" y2="${yHr(v).toFixed(1)}" stroke="var(--line)" stroke-width="0.6"/>`
   ).join('');
 
-  const dist = distAcumulada(st.velMs, st.timeS);
+  const dist = distAcumulada(st.velMs, st.timeS, st.distM);
   const distKmTotal = dist[dist.length-1] / 1000;
   const totalT = st.timeS[st.timeS.length-1] - st.timeS[0];
   const kmTicks = [];
@@ -5811,17 +5811,31 @@ async function cargarGraficaEjecutada(stravaId, bloques){
     const snap = await getDoc(ref);
     if(!snap.exists()){ box.innerHTML=''; return; }
     const st = snap.data();
-    box.innerHTML = graficaRitmoBarrasSVG(st.velMs, st.timeS, bloques)
+    box.innerHTML = graficaRitmoBarrasSVG(st.velMs, st.timeS, bloques, st.distM)
       + graficaFcSVG(st)
       + graficaDesnivelSVG(st)
-      + tablaParcialesHTML(st.velMs, st.timeS);
+      + tablaParcialesHTML(st.velMs, st.timeS, st.distM);
   }catch(e){
     box.innerHTML = '';
   }
 }
 
 /** Distancia acumulada (m) integrando velocidad × Δtiempo. Mismo largo que el stream. */
-function distAcumulada(velMs, timeS){
+/**
+ * BUG CORREGIDO (ago 2026, reportado con capturas de Strava al lado de la
+ * app: los parciales no coincidían -- km 1 en 7:23 vs 6:35 real, 48s de
+ * diferencia). Reconstruir la distancia integrando velMs (v[i]*dt) es una
+ * aproximación: velMs ya viene suavizada por Strava, y cualquier parada
+ * (semáforo) o tramo ruidoso desalinea dónde cae cada marca de km. Cuando el
+ * stream trae `distM` (la distancia real de Strava, la misma que usa para
+ * SUS propios parciales -- ver strava/client.ts), se usa directo, sin
+ * reconstruir nada. `distM` falta solo en streams guardados antes de este
+ * fix (memoria de 60 días: se limpian solos).
+ */
+function distAcumulada(velMs, timeS, distM){
+  if(distM && distM.length >= velMs.length){
+    return distM.slice(0, velMs.length);
+  }
   const out = [0];
   for(let i=1;i<velMs.length;i++){
     const dt = Math.max(0, (timeS[i]||0) - (timeS[i-1]||0));
@@ -5853,7 +5867,7 @@ function graficaDesnivelSVG(st){
   const validos = alt.filter(a => a !== null);
   if(validos.length < 5) return '';
 
-  const dist = distAcumulada(st.velMs, st.timeS);
+  const dist = distAcumulada(st.velMs, st.timeS, st.distM);
   const distKmTotal = dist[dist.length-1] / 1000;
   if(!distKmTotal || distKmTotal < 0.3) return '';
 
@@ -5923,9 +5937,9 @@ function graficaDesnivelSVG(st){
 
 /** Parciales por km: {km, segS, distKm, parcial}. El último tramo, si sobra
  *  menos de 1km, queda como fila parcial (igual que hace Runna). */
-function splitsPorKm(velMs, timeS){
+function splitsPorKm(velMs, timeS, distM){
   if(!velMs || !timeS || velMs.length < 10) return [];
-  const dist = distAcumulada(velMs, timeS);
+  const dist = distAcumulada(velMs, timeS, distM);
   const totalM = dist[dist.length-1];
   if(!totalM || totalM < 400) return [];
 
@@ -6001,8 +6015,8 @@ function fmtDeltaSeg(seg){
  * El objetivo prescrito ya no se compara aquí -- vive en la gráfica de
  * Ritmo por km, que es donde tiene sentido verlo junto a la barra real.
  */
-function tablaParcialesHTML(velMs, timeS){
-  const splits = splitsPorKm(velMs, timeS);
+function tablaParcialesHTML(velMs, timeS, distM){
+  const splits = splitsPorKm(velMs, timeS, distM);
   if(splits.length < 2) return '';
   const paces = splits.map(function(s){ return s.segS / s.distKm; });
   const pMin = Math.min.apply(null, paces), pMax = Math.max.apply(null, paces);

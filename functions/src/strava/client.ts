@@ -109,8 +109,11 @@ export async function activityHrStream(token: string, activityId: string | numbe
  * - `velocity_smooth`: velocidad en m/s (Strava ya la suaviza un poco). Se deja CRUDA aquí;
  *    la conversión a ritmo (seg/km) se hace en el punto de uso para no perder el dato original.
  * - `time`: segundos transcurridos desde el inicio, para alinear el eje X de la gráfica.
+ * - `distance`: metros acumulados desde el inicio, la misma serie que Strava usa para SUS
+ *    propios parciales por km. Se pide explícitamente (ver bug corregido más abajo) en vez
+ *    de reconstruir la distancia integrando `velocity_smooth`.
  *
- * Los tres arrays vienen alineados por índice (mismo largo) cuando Strava los entrega juntos.
+ * Los arrays vienen alineados por índice (mismo largo) cuando Strava los entrega juntos.
  * Devuelve null si no hay FC o no hay velocidad (sin uno de los dos, no sirve para umbral ni gráfica).
  */
 export interface HrVelStream {
@@ -120,6 +123,21 @@ export interface HrVelStream {
   /** Altitud en metros, alineada al mismo índice. Ausente si Strava no la trae
    *  (cinta, actividad manual) — el perfil de desnivel simplemente no se dibuja. */
   altM?: number[];
+  /**
+   * BUG CORREGIDO (ago 2026, reportado por el atleta con capturas de Strava
+   * al lado de la app: los parciales por km no coincidían -- el km 1 salía
+   * 7:23 en la app contra 6:35 en Strava, 48s de diferencia, y varios otros
+   * kms igual de lejos). La app reconstruía la distancia acumulada
+   * INTEGRANDO `velocity_smooth` (v[i] * dt), que ya viene suavizada por
+   * Strava y con el resolution=medium puede tener huecos -- cualquier parada
+   * (semáforo, cruce) o tramo con velocidad ruidosa desalinea esa distancia
+   * reconstruida de la real, y los parciales por km (que dependen de DÓNDE
+   * cae cada marca de km) salían corridos. `distance` es la serie que Strava
+   * ya trae lista -- la misma que usa para sus propios parciales -- y evita
+   * reconstruir nada. Ausente en streams viejos guardados antes de este fix
+   * (memoria de 60 días: se limpian solos).
+   */
+  distM?: number[];
   n: number;          // longitud común
 }
 
@@ -128,22 +146,25 @@ export async function activityHrVelStream(
   activityId: string | number,
 ): Promise<HrVelStream | null> {
   try {
-    // altitude va en la misma llamada: Strava acepta varias keys a la vez,
-    // así que el perfil de desnivel no cuesta una petición extra.
+    // altitude y distance van en la misma llamada: Strava acepta varias keys
+    // a la vez, así que ni el perfil de desnivel ni la distancia real cuestan
+    // una petición extra.
     const data = (await api(
-      `/activities/${activityId}/streams?keys=heartrate,velocity_smooth,time,altitude&key_by_type=true&resolution=medium`,
+      `/activities/${activityId}/streams?keys=heartrate,velocity_smooth,time,altitude,distance&key_by_type=true&resolution=medium`,
       token,
     )) as {
       heartrate?: { data: number[] };
       velocity_smooth?: { data: number[] };
       time?: { data: number[] };
       altitude?: { data: number[] };
+      distance?: { data: number[] };
     };
 
     const hr = data.heartrate?.data;
     const velMs = data.velocity_smooth?.data;
     const timeS = data.time?.data;
     const altitude = data.altitude?.data;
+    const distance = data.distance?.data;
 
     // Necesitamos FC y velocidad sí o sí. El tiempo es deseable pero no crítico.
     if (!hr || hr.length === 0) return null;
@@ -158,6 +179,7 @@ export async function activityHrVelStream(
       velMs: velMs.slice(0, n),
       timeS: time,
       ...(altitude && altitude.length >= n ? { altM: altitude.slice(0, n) } : {}),
+      ...(distance && distance.length >= n ? { distM: distance.slice(0, n) } : {}),
       n,
     };
   } catch {

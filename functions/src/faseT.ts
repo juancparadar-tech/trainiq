@@ -155,6 +155,11 @@ export async function procesarEjecuciones(
           stravaId: match.id, fecha: match.fecha,
           hr: stream.hr, velMs: stream.velMs, timeS: stream.timeS, n: stream.n,
           ...(stream.altM ? { altM: stream.altM } : {}),
+          // distM: la distancia acumulada REAL de Strava, no reconstruida por
+          // el front integrando velMs -- ver el bug corregido en
+          // strava/client.ts::HrVelStream. Sin esto los parciales por km de
+          // la app podían desalinearse de los que muestra Strava.
+          ...(stream.distM ? { distM: stream.distM } : {}),
           guardadoEn: ahora,
         });
       }
