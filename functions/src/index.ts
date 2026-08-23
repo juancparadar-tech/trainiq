@@ -11,7 +11,7 @@ import { db } from "./lib/firestore";
 import { encrypt, decrypt } from "./lib/crypto";
 import { RITMO_ZONA } from "./lib/ritmoZona";
 import { TZ_APP, hoyLocal } from "./lib/fechaLocal";
-import { exchangeCode, ensureFresh, listActivities, activityMeanAltitude, activityHrStream, activityHrVelStream, StravaTokens } from "./strava/client";
+import { exchangeCode, ensureFresh, listActivities, activityMeanAltitude, activityHrStream, activityHrVelStream, activitySplits, StravaTokens } from "./strava/client";
 import { normalizeStravaActivity, StravaActivity } from "./ingest";
 import { interpretTSB, isoDay } from "./engine";
 import { pmcDesdeIntervals, umbralCarreraIntervals } from "./intervalsPmc";
@@ -342,6 +342,10 @@ function hacerDepsStrava(token: string): DepsStrava {
       try { return await activityHrVelStream(token, activityId); }
       catch { return null; }
     },
+    traerSplits: async (activityId: string) => {
+      try { return await activitySplits(token, activityId); }
+      catch { return null; }
+    },
   };
 }
 
@@ -487,14 +491,16 @@ async function computeStateCore(uid: string, forzarETP = false) {
     }
 
     // 2.5) Rellenar/refrescar streams guardados ANTES de los fixes de
-    // parciales (ago 2026, ver strava/client.ts::HrVelStream):
-    //   1. Sin `distM` -- streams de antes de pedir el stream `distance`.
-    //   2. Con `n <= 1000` -- streams pedidos con resolution=medium (tope
-    //      1000 puntos de Strava), que en carreras largas da un muestreo
-    //      demasiado grueso (1 punto cada varios segundos) y desalinea la
-    //      interpolación en la marca de cada km. resolution=high (tope
-    //      10.000) ya corrigió esto para streams NUEVOS, pero uno que ya
-    //      tenía distM con el muestreo viejo no vuelve a pedirse solo.
+    // parciales (ago 2026, ver strava/client.ts::HrVelStream/activitySplits):
+    //   1. Sin `splitsMetric` -- streams de antes de pedir los parciales YA
+    //      CALCULADOS por Strava (la fuente definitiva: ni reconstruyendo
+    //      desde el stream de distancia con resolution=high coincidían con
+    //      lo que Strava/Intervals.icu muestran para la misma carrera --
+    //      verificado dato por dato. El reloj graba la vuelta de cada km en
+    //      vivo, con su propio GPS+sensores; reconstruirla después del
+    //      stream continuo es un cálculo distinto que nunca cuadra exacto).
+    //   2. Sin `distM` -- streams de antes de pedir el stream `distance`
+    //      (queda como respaldo si la actividad no trae splits_metric).
     // `procesarEjecuciones` nunca reprocesa una sesión ya "ejecutada", así
     // que sin este relleno un atleta que ya había corrido antes de estos
     // fixes seguía viendo los parciales mal calculados para siempre, aunque
@@ -507,9 +513,13 @@ async function computeStateCore(uid: string, forzarETP = false) {
       const streamsSnap = await db.collection(`users/${uid}/streams`)
         .where("fecha", ">=", cutoff).get();
       const faltantes = streamsSnap.docs
-        .filter((d) => { const s = d.data() as any; return !s.distM || (s.n ?? 0) <= 1000; })
+        .filter((d) => { const s = d.data() as any; return !s.splitsMetric || !s.distM; })
         .slice(0, 3);
       for (const d of faltantes) {
+        const splits = await deps.traerSplits(d.id);
+        if (splits) await d.ref.set({ splitsMetric: splits }, { merge: true });
+        const s = d.data() as any;
+        if (s.distM) continue; // ya tiene distM de resolution=high -- solo faltaba splitsMetric
         const fresco = await deps.traerStream(d.id);
         // Reemplaza TODO el stream, no solo distM: si solo se pisara distM,
         // quedaría un array de alta resolución (hasta 10.000 puntos) alineado

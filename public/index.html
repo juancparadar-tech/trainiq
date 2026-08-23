@@ -3748,8 +3748,8 @@ window.ejPuntoRitmo = function(i){
   const pace = fmtPaceSeg(Math.round(d.paces[i])) || '';
   el.innerHTML = '<b>km ' + lbl + '</b>' + (pace ? ' · ' + pace : '');
 };
-function graficaRitmoBarrasSVG(velMs, timeS, bloques, distM){
-  const splits = splitsPorKm(velMs, timeS, distM);
+function graficaRitmoBarrasSVG(velMs, timeS, bloques, distM, splitsMetric){
+  const splits = splitsPorKm(velMs, timeS, distM, splitsMetric);
   if(splits.length < 2) return '';
   const objetivos = splits.map(s => objetivoParaTramo(bloques, s.tIni, s.tFin));
   const paces = splits.map(s => s.segS / s.distKm);
@@ -5811,10 +5811,10 @@ async function cargarGraficaEjecutada(stravaId, bloques){
     const snap = await getDoc(ref);
     if(!snap.exists()){ box.innerHTML=''; return; }
     const st = snap.data();
-    box.innerHTML = graficaRitmoBarrasSVG(st.velMs, st.timeS, bloques, st.distM)
+    box.innerHTML = graficaRitmoBarrasSVG(st.velMs, st.timeS, bloques, st.distM, st.splitsMetric)
       + graficaFcSVG(st)
       + graficaDesnivelSVG(st)
-      + tablaParcialesHTML(st.velMs, st.timeS, st.distM);
+      + tablaParcialesHTML(st.velMs, st.timeS, st.distM, st.splitsMetric);
   }catch(e){
     box.innerHTML = '';
   }
@@ -5966,7 +5966,21 @@ function tiempoMovAcumulado(velMs, timeS){
   return out;
 }
 
-function splitsPorKm(velMs, timeS, distM){
+/**
+ * BUG CORREGIDO (ago 2026, verificado dato por dato tras el fix de arriba: ni
+ * con resolution=high los parciales reconstruidos desde el stream de
+ * distancia coincidían con Strava/Intervals.icu para la MISMA carrera -- el
+ * km 1 seguía en 7:21 contra 6:35-6:37 en ambas). El reloj graba la vuelta de
+ * cada km EN VIVO con su propio GPS+sensores; reconstruirla después de un
+ * stream continuo (por fino que sea el muestreo) es un cálculo distinto al
+ * que hizo el reloj, y nunca cuadra exacto. `splitsMetric` (ver
+ * strava/client.ts::activitySplits) son los parciales que Strava YA calculó
+ * -- la misma fuente que pinta en su pantalla "Parciales". Se usan tal
+ * cual para el ritmo mostrado; el resto de la reconstrucción (tIni/tFin)
+ * sigue haciendo falta para alinear el tramo contra los bloques del entreno
+ * prescrito, que se miden en tiempo real, no en vueltas del reloj.
+ */
+function splitsPorKm(velMs, timeS, distM, splitsMetric){
   if(!velMs || !timeS || velMs.length < 10) return [];
   const dist = distAcumulada(velMs, timeS, distM);
   const totalM = dist[dist.length-1];
@@ -6003,6 +6017,18 @@ function splitsPorKm(velMs, timeS, distM){
     const tFin = timeS[timeS.length-1];
     const movFin = tMov[tMov.length-1];
     out.push({ km: nKm + restoM/1000, segS: movFin-prevMov, distKm: restoM/1000, parcial:true, tIni:prevT-t0Abs, tFin:tFin-t0Abs });
+  }
+
+  // Sustituye el ritmo mostrado por el que ya calculó Strava, tramo a tramo
+  // por índice -- se conservan tIni/tFin reconstruidos (los necesita
+  // objetivoParaTramo). Solo si el número de tramos coincide: un desajuste
+  // (actividad editada, GPS distinto) significaría que ya no son el mismo
+  // recorrido y mezclar los dos rompería más de lo que arregla.
+  if(splitsMetric && splitsMetric.length === out.length){
+    for(let i=0;i<out.length;i++){
+      out[i].segS = splitsMetric[i].segS;
+      out[i].distKm = Math.max(0.01, splitsMetric[i].distM/1000);
+    }
   }
   return out;
 }
@@ -6051,8 +6077,8 @@ function fmtDeltaSeg(seg){
  * El objetivo prescrito ya no se compara aquí -- vive en la gráfica de
  * Ritmo por km, que es donde tiene sentido verlo junto a la barra real.
  */
-function tablaParcialesHTML(velMs, timeS, distM){
-  const splits = splitsPorKm(velMs, timeS, distM);
+function tablaParcialesHTML(velMs, timeS, distM, splitsMetric){
+  const splits = splitsPorKm(velMs, timeS, distM, splitsMetric);
   if(splits.length < 2) return '';
   const paces = splits.map(function(s){ return s.segS / s.distKm; });
   const pMin = Math.min.apply(null, paces), pMax = Math.max.apply(null, paces);

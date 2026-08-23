@@ -102,6 +102,51 @@ export async function activityHrStream(token: string, activityId: string | numbe
 }
 
 /**
+ * Parciales por km TAL CUAL los calculó Strava, directo de la actividad --
+ * no reconstruidos.
+ *
+ * BUG CORREGIDO (ago 2026, verificado dato por dato -- ni con resolution=high
+ * los parciales reconstruidos desde el stream `distance` coincidían con
+ * Strava/Intervals.icu para la misma carrera; el km 1 seguía en 7:21 contra
+ * 6:35-6:37 en ambas). Causa real: el reloj (Garmin y la mayoría de relojes
+ * de running) trae "vuelta automática cada 1km" por defecto -- ES EL RELOJ,
+ * no Strava ni la app, quien decide en vivo cuándo se completó cada km, con
+ * su propia fusión de GPS+sensores en tiempo real. Esa marca queda grabada
+ * en el archivo (FIT) como una vuelta real, y tanto Strava como Intervals.icu
+ * LEEN esa marca directamente -- no la recalculan del stream continuo después.
+ * Reconstruir el cruce del km desde el stream de distancia (por preciso que
+ * sea el muestreo) es un cálculo DISTINTO al que hizo el reloj en vivo, y
+ * nunca va a coincidir exactamente.
+ *
+ * `splits_metric` viene en el detalle de la actividad (no en streams): son
+ * los parciales por km que Strava ya calculó -- la MISMA fuente que pinta en
+ * su propia pantalla "Parciales". Evita reconstruir nada.
+ */
+export interface SplitMetrico {
+  km: number;            // número de split (1, 2, 3...)
+  segS: number;           // tiempo en movimiento del tramo
+  distM: number;          // distancia real del tramo (el último puede ser < 1000m)
+}
+
+export async function activitySplits(
+  token: string,
+  activityId: string | number,
+): Promise<SplitMetrico[] | null> {
+  try {
+    const data = (await api(`/activities/${activityId}`, token)) as {
+      splits_metric?: { distance: number; moving_time: number; split: number }[];
+    };
+    const splits = data.splits_metric;
+    if (!splits || splits.length === 0) return null;
+    return splits
+      .sort((a, b) => a.split - b.split)
+      .map((s) => ({ km: s.split, segS: s.moving_time, distM: s.distance }));
+  } catch {
+    return null; // sin splits (actividad manual, sin GPS) -> el llamador cae al reconstruido
+  }
+}
+
+/**
  * Streams combinados FC + velocidad + tiempo de UNA actividad, en UNA sola llamada.
  * Base para: (1) estimar el ritmo umbral por banda de FC, (2) la gráfica de series de tiempo.
  *

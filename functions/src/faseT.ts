@@ -33,7 +33,7 @@ import {
 import {
   decidirTest, construirTest, sesionASustituir, DecisionTest, ContextoDecision, HistorialAtleta,
 } from "./testPrescrito";
-import { HrVelStream } from "./strava/client";
+import { HrVelStream, SplitMetrico } from "./strava/client";
 import * as ledger from "./ledger";
 import { zonasDesdeFCmax } from "./planner";
 
@@ -72,6 +72,11 @@ async function escribirSesiones(uid: string, sesiones: Sesion[]): Promise<void> 
 export interface DepsStrava {
   /** Trae los streams (hr/vel/time) de una actividad, o null si no hay. */
   traerStream: (activityId: string) => Promise<HrVelStream | null>;
+  /** Trae los parciales por km TAL CUAL los calculó Strava (splits_metric) --
+   *  ver strava/client.ts::activitySplits. Preferido sobre reconstruir desde
+   *  el stream: es la misma fuente que pinta la pantalla "Parciales" de
+   *  Strava, así que no puede desalinearse de ella. */
+  traerSplits: (activityId: string) => Promise<SplitMetrico[] | null>;
 }
 
 /** ¿Vale la pena guardar los streams de esta sesión? Antes solo calidad y
@@ -151,6 +156,12 @@ export async function procesarEjecuciones(
 
       // Guardar el stream (memoria 60 días) para superponer en la gráfica.
       if (stream) {
+        // splitsMetric: los parciales por km que Strava YA calculó
+        // (splits_metric de la actividad) -- ver el bug corregido en
+        // strava/client.ts::activitySplits. Preferido sobre reconstruir del
+        // stream: es la misma fuente que Strava pinta en su propia pantalla
+        // "Parciales", así que nunca se desalinea de ella.
+        const splits = await deps.traerSplits(match.id).catch(() => null);
         await db.doc(`users/${uid}/streams/${match.id}`).set({
           stravaId: match.id, fecha: match.fecha,
           hr: stream.hr, velMs: stream.velMs, timeS: stream.timeS, n: stream.n,
@@ -160,6 +171,7 @@ export async function procesarEjecuciones(
           // strava/client.ts::HrVelStream. Sin esto los parciales por km de
           // la app podían desalinearse de los que muestra Strava.
           ...(stream.distM ? { distM: stream.distM } : {}),
+          ...(splits ? { splitsMetric: splits } : {}),
           guardadoEn: ahora,
         });
       }
