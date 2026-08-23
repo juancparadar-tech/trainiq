@@ -1584,49 +1584,6 @@ export async function escribirPlanV3(uid: string): Promise<any> {
         const esCalidad = d.hueco === "calidad";
         const yaHuboCalidad = dEje.slice(0, i).some((x: any) => x.hueco === "calidad");
 
-        let eje: Eje = d.eje;
-        if (esFondo) {
-          // Si alguno de los dos ejes de la semana es de fondo, ese; si no,
-          // durabilidad por defecto. Nunca la base: el domingo es la tirada
-          // larga aunque el ranking de esa semana mire a otro lado.
-          //
-          // BUG CORREGIDO (ago 2026, con datos reales -- confirmado con
-          // lectura directa de Firestore, no solo capturas): "resistFatiga"
-          // ganaba la tirada larga semana tras semana y SIEMPRE clampeaba a
-          // ~118-122 min, sin importar en qué punto de la rampa estuviera el
-          // atleta -- sus 3 plantillas (larga-con-ritmo, larga-final-fuerte,
-          // larga-ritmo-carrera) son piezas cortas y específicas (simulacros
-          // de ritmo de carrera), con techos de 30-60' de dosis + su propio
-          // calentamiento fijo, nunca pensadas para cargar el volumen
-          // semanal completo del fondo. En cuanto la tirada larga real del
-          // atleta ya supera lo que esas plantillas pueden honestamente dar,
-          // dejar que resistFatiga siga ganando por prioridad de ranking
-          // convierte la tirada larga en una plantilla fija, sin importar
-          // cuánto pida la rampa. Con la tirada actual ya por encima de 90',
-          // solo durabilidad (templates de rango ancho, hasta 165') puede
-          // servir la dosis real -- resistFatiga deja de ser candidato para
-          // ESTE hueco (su brecha se sigue pudiendo cerrar por otro lado, vía
-          // el ranking normal, solo no secuestra la tirada larga).
-          const UMBRAL_RESISTFATIGA_FONDO_MIN = 90;
-          const resistFatigaSirve = largaActualMin < UMBRAL_RESISTFATIGA_FONDO_MIN;
-          const cand = [s.primario?.eje, s.secundario?.eje]
-            .find((e) => e === "durabilidad" || (e === "resistFatiga" && resistFatigaSirve));
-          eje = (cand as Eje) || (d.eje === "base" ? "durabilidad" : d.eje);
-        } else if (esCalidad) {
-          // Un hueco de calidad solo acepta ejes de calidad. Desde la mitad del
-          // ciclo el primario y el secundario son los dos de fondo, y sin este
-          // filtro la semana entera salían dos tiradas largas y ningún trabajo
-          // de calidad.
-          const CALIDAD: Eje[] = ["umbral", "vo2", "velocidad", "economia"];
-          const cand = (!yaHuboCalidad ? s.primario?.eje : s.secundario?.eje) as Eje | undefined;
-          // Si ni el primario ni el secundario son de calidad —pasa desde la
-          // mitad del ciclo, cuando los dos son de fondo— el hueco se queda
-          // con umbral. Sin esto la semana salía con dos rodajes y ninguna
-          // sesión de calidad.
-          eje = (cand && CALIDAD.includes(cand)) ? cand
-            : (CALIDAD.includes(d.eje) && d.eje !== "base") ? d.eje : "umbral";
-        }
-
         // La dosis crece con la semana. Dos correcciones sobre el volumen de
         // la proyección, que subía un 37 % en nueve semanas y en la práctica
         // dejaba el plan plano:
@@ -1652,7 +1609,21 @@ export async function escribirPlanV3(uid: string): Promise<any> {
         // los días de afinamiento, no hay semana de carga que valga.
         const enTaperReal = !!s.enTaper || (s.diasRestantes ?? 999) <= TAPER.dias;
         const semCarga = s.mesocicloSemana - Math.floor((s.mesocicloSemana - 1) / 4);   // sin contar descargas
-        let dosisSem: number;
+
+        // BUG CORREGIDO (ago 2026, con datos reales -- confirmado con lectura
+        // directa de Firestore, no solo capturas): el filtro de resistFatiga
+        // (más abajo) comparaba contra `largaActualMin`, la capacidad
+        // DEMOSTRADA de HOY -- un valor fijo para todo el plan. Pero lo que
+        // decide si resistFatiga puede servir la tirada larga es lo que la
+        // RAMPA pide ESA semana, que crece muy por encima de la capacidad de
+        // hoy mucho antes de que el atleta la alcance. Con el gate viejo,
+        // semanas de ramp alto (100-120') seguían viendo largaActualMin
+        // (78-88') por debajo del umbral, así que resistFatiga nunca se
+        // desactivaba y seguía secuestrando la tirada larga. Se calcula la
+        // dosis objetivo de ESTA semana (idéntico al bloque de más abajo,
+        // que no depende de `eje`) ANTES de elegir el eje, para poder usarla
+        // como filtro real.
+        let dosisSemFondoPreliminar: number | null = null;
         if (esFondo && metaMin) {
           let techo = metaMin * (kmEvento > 30 ? 0.85 : 1.0);
           // BUG CORREGIDO (ago 2026, con datos reales -- el atleta reportó una
@@ -1716,8 +1687,8 @@ export async function escribirPlanV3(uid: string): Promise<any> {
             const diasTotalAscenso = Math.max(1, diasRestantesHoy - diasPico);
             const diasTranscurridos = Math.max(0, diasRestantesHoy - diasRestantesSemana);
             const t = Math.min(1, diasTranscurridos / diasTotalAscenso);
-            dosisSem = Math.round(partida + (techo - partida) * t);
-            dosisSem = Math.max(d.dosis, Math.min(techo, dosisSem));
+            dosisSemFondoPreliminar = Math.round(partida + (techo - partida) * t);
+            dosisSemFondoPreliminar = Math.max(d.dosis, Math.min(techo, dosisSemFondoPreliminar));
             // Escalón mínimo: sin esto, dos semanas consecutivas caían en el
             // mismo mínimo de plantilla y la tirada no crecía. Escalón
             // variable por posición en el mesociclo: la primera semana tras
@@ -1729,13 +1700,65 @@ export async function escribirPlanV3(uid: string): Promise<any> {
             const pos = ((s.mesocicloSemana - 1) % 4) + 1;
             const paso = pos === 1 ? 0.04 : pos === 2 ? 0.13 : pos === 3 ? 0.08 : 0;
             if (semCarga > 1) {
-              dosisSem = Math.max(dosisSem, Math.round(d.dosis * (1 + paso * (semCarga - 1))));
+              dosisSemFondoPreliminar = Math.max(
+                dosisSemFondoPreliminar, Math.round(d.dosis * (1 + paso * (semCarga - 1))));
             }
-            dosisSem = Math.min(techo, dosisSem);
+            dosisSemFondoPreliminar = Math.min(techo, dosisSemFondoPreliminar);
           } else {
             const factor = factorEnVentana(diasRestantesSemana, diasPico);
-            dosisSem = Math.max(1, Math.round(techo * factor));
+            dosisSemFondoPreliminar = Math.max(1, Math.round(techo * factor));
           }
+        }
+
+        // Ahora sí, con la dosis objetivo de la semana ya calculada (si
+        // aplica), se elige el eje.
+        let eje: Eje = d.eje;
+        if (esFondo) {
+          // Si alguno de los dos ejes de la semana es de fondo, ese; si no,
+          // durabilidad por defecto. Nunca la base: el domingo es la tirada
+          // larga aunque el ranking de esa semana mire a otro lado.
+          //
+          // BUG CORREGIDO (ago 2026, con datos reales -- confirmado con
+          // lectura directa de Firestore, no solo capturas): "resistFatiga"
+          // ganaba la tirada larga semana tras semana y SIEMPRE clampeaba a
+          // ~118-122 min, sin importar en qué punto de la rampa estuviera el
+          // atleta -- sus 3 plantillas (larga-con-ritmo, larga-final-fuerte,
+          // larga-ritmo-carrera) son piezas cortas y específicas (simulacros
+          // de ritmo de carrera), con techos de 30-60' de dosis + su propio
+          // calentamiento fijo, nunca pensadas para cargar el volumen
+          // semanal completo del fondo. Comparar contra `largaActualMin` (la
+          // capacidad de HOY, fija) no servía: la rampa pide más que eso
+          // mucho antes de que el atleta la alcance. Se compara contra la
+          // dosis objetivo real de ESTA semana (`dosisSemFondoPreliminar`,
+          // calculada arriba) -- en cuanto la rampa ya pide más de lo que
+          // esas plantillas pueden honestamente dar, resistFatiga deja de
+          // ser candidato para ESTE hueco (su brecha se sigue pudiendo
+          // cerrar por otro lado, vía el ranking normal, solo no secuestra
+          // la tirada larga).
+          const UMBRAL_RESISTFATIGA_FONDO_MIN = 90;
+          const dosisObjetivoSemana = dosisSemFondoPreliminar ?? largaActualMin;
+          const resistFatigaSirve = dosisObjetivoSemana < UMBRAL_RESISTFATIGA_FONDO_MIN;
+          const cand = [s.primario?.eje, s.secundario?.eje]
+            .find((e) => e === "durabilidad" || (e === "resistFatiga" && resistFatigaSirve));
+          eje = (cand as Eje) || (d.eje === "base" ? "durabilidad" : d.eje);
+        } else if (esCalidad) {
+          // Un hueco de calidad solo acepta ejes de calidad. Desde la mitad del
+          // ciclo el primario y el secundario son los dos de fondo, y sin este
+          // filtro la semana entera salían dos tiradas largas y ningún trabajo
+          // de calidad.
+          const CALIDAD: Eje[] = ["umbral", "vo2", "velocidad", "economia"];
+          const cand = (!yaHuboCalidad ? s.primario?.eje : s.secundario?.eje) as Eje | undefined;
+          // Si ni el primario ni el secundario son de calidad —pasa desde la
+          // mitad del ciclo, cuando los dos son de fondo— el hueco se queda
+          // con umbral. Sin esto la semana salía con dos rodajes y ninguna
+          // sesión de calidad.
+          eje = (cand && CALIDAD.includes(cand)) ? cand
+            : (CALIDAD.includes(d.eje) && d.eje !== "base") ? d.eje : "umbral";
+        }
+
+        let dosisSem: number;
+        if (dosisSemFondoPreliminar !== null) {
+          dosisSem = dosisSemFondoPreliminar;
         } else {
           const acr = ACR_MAX[eje] ?? 1.15;
           // La rampa se aplica sobre las semanas de carga y se amortigua un
