@@ -146,13 +146,28 @@ export function advertenciaPorEstado(tsb: number | null | undefined, ctl: number
 }
 
 // ---- Zonas desde FCmáx ----
+/**
+ * DECISIÓN DE DISEÑO (ago 2026, aprobada por el coach explícitamente, con
+ * capturas de Strava al lado de la app): las bandas %FCmax se alinean con el
+ * esquema estándar de 5 zonas que usa Strava (65/81/89/97%), en vez de las
+ * bandas propias que traía TrainIQ (68/79/87/92%). Con la misma FC cruda,
+ * las bandas angostas de TrainIQ metían de más en Z1/Z3 y de menos en Z2 --
+ * un atleta veía "19% en Z1" en la app y "4% en Z1" en Strava para la MISMA
+ * carrera, sin que ninguno de los dos estuviera mal: solo trazaban la línea
+ * en otro punto.
+ *
+ * El FCmax que entra aquí NO cambia con este ajuste: sigue siendo el máximo
+ * REAL observado en las actividades de Strava del atleta (ver fcmaxObs en
+ * index.ts), más confiable que un valor de perfil estático o estimado por
+ * edad. Solo se movieron las fronteras entre zonas.
+ */
 export function zonasDesdeFCmax(fcmax: number): Zonas {
   return {
-    Z1: [0, Math.round(fcmax * 0.68)],
-    Z2: [Math.round(fcmax * 0.68), Math.round(fcmax * 0.79)],
-    Z3: [Math.round(fcmax * 0.80), Math.round(fcmax * 0.87)],
-    Z4: [Math.round(fcmax * 0.88), Math.round(fcmax * 0.92)],
-    Z5: [Math.round(fcmax * 0.92), fcmax],
+    Z1: [0, Math.round(fcmax * 0.65)],
+    Z2: [Math.round(fcmax * 0.65), Math.round(fcmax * 0.81)],
+    Z3: [Math.round(fcmax * 0.82), Math.round(fcmax * 0.89)],
+    Z4: [Math.round(fcmax * 0.90), Math.round(fcmax * 0.97)],
+    Z5: [Math.round(fcmax * 0.97), fcmax],
   };
 }
 

@@ -7688,19 +7688,23 @@ const ZONAS_RITMO = [
   { id:'Z5', lbl:'VO₂ máx',  desde:0.97,  hasta:null,  color:'var(--danger)',            barra:100 },
 ];
 /**
- * Zonas de pulso, en porcentaje de la FC máxima. Los tramos son los mismos
- * cinco que las de ritmo para que un entreno en Z3 signifique lo mismo mires
- * el reloj o el plan.
+ * Zonas de pulso, en porcentaje de la FC máxima.
+ *
+ * DECISIÓN DE DISEÑO (ago 2026, aprobada por el coach explícitamente, con
+ * capturas de Strava al lado de la app): alineadas con el esquema estándar
+ * de 5 zonas de Strava (65/81/89/97%) -- antes traían bandas propias más
+ * angostas (68/79/87/92%) que, con la misma FC cruda, repartían distinto
+ * entre Z1/Z2/Z3 que Strava para la misma carrera.
  *
  * DEBEN COINCIDIR con functions/src/planner/index.ts::zonasDesdeFCmax
- * (0.68 / 0.79 / 0.80 / 0.87 / 0.88 / 0.92 / 0.92 / 1.00).
+ * (0.65 / 0.81 / 0.82 / 0.89 / 0.90 / 0.97 / 0.97 / 1.00).
  */
 const ZONAS_FC = [
-  { id:'Z1', desde:0.50, hasta:0.68 },
-  { id:'Z2', desde:0.68, hasta:0.79 },
-  { id:'Z3', desde:0.80, hasta:0.87 },
-  { id:'Z4', desde:0.88, hasta:0.92 },
-  { id:'Z5', desde:0.92, hasta:1.00 },
+  { id:'Z1', desde:0.50, hasta:0.65 },
+  { id:'Z2', desde:0.65, hasta:0.81 },
+  { id:'Z3', desde:0.82, hasta:0.89 },
+  { id:'Z4', desde:0.90, hasta:0.97 },
+  { id:'Z5', desde:0.97, hasta:1.00 },
 ];
 
 /**
