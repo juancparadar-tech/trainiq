@@ -8913,7 +8913,23 @@ function renderPlan(data){
   }
 
   const semanas = agruparPorSemana(futuras);
+  // BUG CORREGIDO (ago 2026): el título de cada bloque usaba `i+1` -- el
+  // índice del bucle sobre las semanas FUTURAS que quedan por delante de
+  // HOY, no el número real de semana desde que arrancó el plan. Cada vez
+  // que pasaba una semana (o se recalculaba el plan), la primera semana
+  // visible volvía a mostrarse como "Semana 1", así que el atleta veía el
+  // contador reiniciarse en vez de avanzar. Con `data.inicioPlan` (la fecha
+  // real en que se configuró el plan, no cuándo se recalculó por última
+  // vez) se calcula el número de semana real; sin inicioPlan (plan viejo,
+  // caso raro) se cae al índice como antes, para no romper nada.
+  const inicioMs = data.inicioPlan ? Date.parse(data.inicioPlan + 'T12:00:00') : null;
+  const numeroSemanaReal = (sem)=>{
+    if(inicioMs === null || !sem.sesiones.length) return null;
+    const fMs = Date.parse(sem.sesiones[0].fecha + 'T12:00:00');
+    return Math.floor((fMs - inicioMs) / (7*86400000)) + 1;
+  };
   semanas.forEach((sem, i)=>{
+    const numSemana = numeroSemanaReal(sem) ?? (i+1);
     const activas = sem.sesiones.filter(s => s.prescripcion.familia !== 'descanso');
     const totalMin = activas.reduce((a,s)=>a + (s.prescripcion.duracionMin||0), 0);
     const hechas = activas.filter(s => s.estado === 'ejecutada').length;
@@ -8923,13 +8939,13 @@ function renderPlan(data){
     block.innerHTML = `
       <div class="week-head" onclick="this.nextElementSibling.style.display = this.nextElementSibling.style.display==='none'?'block':'none'">
         <div>
-          <div class="week-title">Semana ${i+1} <span class="week-range">${rangoSemanaSesiones(sem.sesiones)}</span></div>
+          <div class="week-title">Semana ${numSemana} <span class="week-range">${rangoSemanaSesiones(sem.sesiones)}</span></div>
           <div class="week-meta">${activas.length} sesiones · ${Math.round(totalMin/60*10)/10} h${(()=>{const km=activas.reduce((a,s)=>a+(kmEstimados(s.prescripcion)||0),0); return km>0?` · ~${Math.round(km)} km`:'';})()}${hechas?` · ${hechas} hecha${hechas>1?'s':''}`:''}</div>
         </div>
         <span class="week-badge ${sem.esDescarga?'descarga':''}">${sem.esDescarga?'Descarga':'Carga'}</span>
       </div>
       <div class="week-days" style="display:${i===0?'block':'none'}">
-        ${(()=>{const n=narrativaSemana(i, sem.esDescarga, (window._planConfigMeta||null)); return n?`<div class="week-narr">${n}</div>`:'';})()}
+        ${(()=>{const n=narrativaSemana(numSemana-1, sem.esDescarga, (window._planConfigMeta||null)); return n?`<div class="week-narr">${n}</div>`:'';})()}
         ${activas.map(s=>{
           const d = s.prescripcion;
           const hoyF = esHoyISO(s.fecha);
