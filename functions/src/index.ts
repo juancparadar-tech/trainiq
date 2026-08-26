@@ -653,8 +653,24 @@ async function computeStateCore(uid: string, forzarETP = false) {
       }
 
       // Actualizar el estado del plan rodante.
+      //
+      // BUG CORREGIDO (ago 2026, con capturas de la app: la tabla "Tus zonas
+      // de ritmo" mostraba umbral 6:04/km mientras la sesión prescrita para
+      // ESE MISMO día traía un tramo de "Umbral" a 5:12-5:38/km -- 46
+      // segundos/km de diferencia). plan/current guarda el umbral en DOS
+      // campos que deberían ser el mismo número (umbralSegPorKm, que lee
+      // escribirPlanV3/motorV3.ts para prescribir, y etpSegPorKm, que lee el
+      // front para pintar las zonas): al generar el plan se escriben juntos
+      // desde el mismo valor, pero esta actualización -- la que corre en
+      // CADA sync de Strava, cuando el ETP se recalibra -- solo tocaba
+      // etpSegPorKm. Con `merge:true`, umbralSegPorKm se quedaba congelado
+      // en lo que fuera al generar el plan, mientras etpSegPorKm seguía
+      // avanzando con cada recalibración: dos "umbrales actuales" del mismo
+      // atleta divergiendo con el tiempo, cada consumidor leyendo uno.
+      // umbralSegPorKm se actualiza ahora en el mismo punto, siempre.
       await db.doc(`users/${uid}/plan/current`).set({
         etpSegPorKm: etpNuevo,
+        umbralSegPorKm: etpNuevo,
         etpActualizadoEn: (etpCambio && tocaSemanal) ? hoy : plan.etpActualizadoEn,
         generadoHasta: vent.generadoHasta,
         proximaSemanaIdx: vent.proximaSemanaIdx,
