@@ -42,6 +42,11 @@ describe("Sesiones de dos bloques en la misma zona con progresión de ritmo", ()
     { id: "larga-negativa", lento: 0, rapido: 1 },
     { id: "larga-progresiva", lento: 0, rapido: 1 },
     { id: "larga-escalonada", lento: 0, rapido: 1 },
+    // Ampliación del catálogo (ago 2026): "en tres tercios" reparte la misma
+    // idea (misma zona, ritmo distinto por sesgo) en tres bloques en vez de
+    // dos -- el del medio se queda sin sesgo (centro de la banda), solo el
+    // primero y el último llevan lento/rapido.
+    { id: "larga-tercios", lento: 0, rapido: 2 },
   ];
 
   for (const caso of CASOS) {

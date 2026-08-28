@@ -721,6 +721,412 @@ export const CATALOGO: Plantilla[] = [
       enf(5),
     ],
   },
+
+  /* ------------------------------------------------------------------ *
+   * AMPLIACIÓN DEL CATÁLOGO (ago 2026, a pedido del atleta/coach: "nunca
+   * me ha tocado series"). El diagnóstico real no era falta de plantillas:
+   * `velocidad` está priorizado casi al final para 21K en las cuatro
+   * fases del ciclo (perfilEvento.ts::PRIORIDAD) -- decisión fisiológica
+   * deliberada, no un bug. Esta ampliación es variedad DENTRO de cada eje
+   * con la priorización actual sin tocar, para que cuando a un eje sí le
+   * toque competir, tenga más de una forma de expresarse. 24 plantillas
+   * nuevas, ~3-4 por eje, siguiendo las mismas convenciones del resto del
+   * catálogo (cal/enf/calVar, repartir, rec, dosis sin minutos fijos).
+   * ------------------------------------------------------------------ */
+
+  /* --- Base: más formas de rodar fácil --- */
+  {
+    id: "rodaje-terreno",
+    eje: "base",
+    nombre: "Carrera en terreno variado",
+    intencion: "sumar fuerza aeróbica sin salir de zona 2, dejando que el terreno haga el trabajo",
+    estimulo: 4, coste: 2, persistencia: 5, observacion: 2,
+    dosisMin: 30, dosisMax: 75,
+    construir: (d) => [cal(8), { tipo: "principal", min: d, zona: 2,
+      nota: "busca un recorrido ondulado, sin forzar las subidas" }, enf(5)],
+  },
+  {
+    id: "rodaje-doble-bloque",
+    eje: "base",
+    nombre: "Carrera en dos tramos",
+    intencion: "sumar minutos aeróbicos partiendo la sesión en dos, para tolerar volumen sin sobrecargar",
+    estimulo: 3, coste: 2, persistencia: 5, observacion: 2,
+    dosisMin: 30, dosisMax: 70,
+    construir: (d) => {
+      const min = Math.round(d / 2);
+      return [cal(6),
+        { tipo: "principal", min, zona: 2, reps: 2, recuperacionMin: 3,
+          nota: "3′ caminando entre los dos tramos" },
+        enf(5)];
+    },
+  },
+  {
+    id: "shakeout",
+    eje: "base",
+    nombre: "Carrera de activación",
+    intencion: "soltar las piernas sin dejar fatiga, para los días alrededor de una sesión exigente",
+    estimulo: 1, coste: 1, persistencia: 2, observacion: 1,
+    dosisMin: 12, dosisMax: 25,
+    construir: (d) => [cal(4), { tipo: "principal", min: Math.max(1, d - 6), zona: 1,
+      nota: "muy suave, es solo para activar" }, enf(2)],
+  },
+  {
+    id: "rodaje-fartlek-libre",
+    eje: "base",
+    nombre: "Carrera con cambios libres",
+    intencion: "romper la monotonía del rodaje sin convertirlo en una sesión de calidad",
+    estimulo: 4, coste: 2, persistencia: 4, observacion: 2,
+    dosisMin: 30, dosisMax: 70,
+    desdeProgreso: 0.15,
+    construir: (d) => {
+      const base = Math.round(d * 0.75);
+      return [cal(8),
+        { tipo: "principal", min: base, zona: 2 },
+        { tipo: "principal", min: 1, zona: 3, reps: 4, recuperacionMin: 2,
+          nota: "unos minutos algo más vivo cada tanto, por sensación, sin mirar el reloj" },
+        enf(5)];
+    },
+  },
+
+  /* --- Umbral: más texturas de zona 4 --- */
+  {
+    id: "umbral-continuo",
+    eje: "umbral",
+    nombre: "Umbral continuo",
+    intencion: "sostener zona 4 sin cortes, la prueba más dura de tu umbral real",
+    estimulo: 9, coste: 7, persistencia: 5, observacion: 8,
+    dosisMin: 15, dosisMax: 25,
+    desdeProgreso: 0.4,
+    construir: (d, ctx) => [calVar(4, ctx), { tipo: "principal", min: d, zona: 4 }, enf(10)],
+  },
+  {
+    id: "umbral-descendente",
+    eje: "umbral",
+    nombre: "Umbral descendente",
+    intencion: "empezar por el bloque más largo, cuando las piernas están frescas",
+    estimulo: 9, coste: 6, persistencia: 4, observacion: 6,
+    dosisMin: 20, dosisMax: 36,
+    desdeProgreso: 0.3,
+    construir: (d, ctx) => {
+      const f = [3, 2, 1];
+      const u = Math.max(1, d / f.reduce((a, b) => a + b, 0));
+      return [calVar(4, ctx),
+        ...f.map((k, i) => ({
+          tipo: "principal" as const, min: Math.round(k * u), zona: 4 as const,
+          ...(i < f.length - 1 ? { recuperacionMin: rec(2, ctx) } : {}),
+        })),
+        enf(10)];
+    },
+  },
+  {
+    id: "umbral-progresivo-bloques",
+    eje: "umbral",
+    nombre: "Umbral en bloques crecientes",
+    intencion: "entrar en confianza con el primer bloque corto y crecer hasta el más largo",
+    estimulo: 9, coste: 6, persistencia: 4, observacion: 6,
+    dosisMin: 20, dosisMax: 36,
+    desdeProgreso: 0.3,
+    construir: (d, ctx) => {
+      const f = [1, 2, 3];
+      const u = Math.max(1, d / f.reduce((a, b) => a + b, 0));
+      return [calVar(4, ctx),
+        ...f.map((k, i) => ({
+          tipo: "principal" as const, min: Math.round(k * u), zona: 4 as const,
+          ...(i < f.length - 1 ? { recuperacionMin: rec(2, ctx) } : {}),
+        })),
+        enf(10)];
+    },
+  },
+
+  /* --- VO₂: más formas de acumular zona 5 --- */
+  {
+    id: "vo2-piramide",
+    eje: "vo2",
+    nombre: "Pirámide de VO₂",
+    intencion: "subir y bajar la duración del bloque, sin perder la intensidad",
+    estimulo: 10, coste: 8, persistencia: 3, observacion: 7,
+    dosisMin: 10, dosisMax: 21,
+    construir: (d, ctx) => {
+      const f = [1, 2, 3, 2, 1];
+      const u = Math.max(0.5, d / f.reduce((a, b) => a + b, 0));
+      return [calVar(5, ctx),
+        ...f.map((k, i) => ({
+          tipo: "principal" as const, min: Math.round(k * u * 2) / 2, zona: 5 as const,
+          ...(i < f.length - 1 ? { recuperacionMin: rec(k * u, ctx) } : {}),
+        })),
+        enf(12)];
+    },
+  },
+  {
+    id: "vo2-doble-bloque",
+    eje: "vo2",
+    nombre: "VO₂ en dos series",
+    intencion: "repartir el mismo estímulo en dos bloques, con una recuperación larga en medio",
+    estimulo: 10, coste: 8, persistencia: 3, observacion: 7,
+    dosisMin: 12, dosisMax: 20,
+    construir: (d, ctx) => {
+      const { reps, min } = repartir(d / 2, 1, 2);
+      return [calVar(5, ctx),
+        { tipo: "principal", min, zona: 5, reps, recuperacionMin: 1.5, nota: "primera serie" },
+        { tipo: "principal", min: 4, zona: 2, nota: "trote largo entre series" },
+        { tipo: "principal", min, zona: 5, reps, recuperacionMin: 1.5, nota: "segunda serie" },
+        enf(12)];
+    },
+  },
+  {
+    id: "vo2-mixto",
+    eje: "vo2",
+    nombre: "Intervalos mixtos",
+    intencion: "combinar un bloque largo con varios cortos, para dos estímulos en una sesión",
+    estimulo: 10, coste: 8, persistencia: 3, observacion: 6,
+    dosisMin: 12, dosisMax: 22,
+    hastaProgreso: 0.8,
+    construir: (d, ctx) => {
+      const largo = Math.min(4, Math.max(2, Math.round(d * 0.3)));
+      const restoD = Math.max(4, d - largo * 2);
+      const { reps, min } = repartir(restoD, 0.5, 1.5);
+      return [calVar(5, ctx),
+        { tipo: "principal", min: largo, zona: 5, reps: 2, recuperacionMin: rec(largo, ctx),
+          nota: "dos bloques largos primero" },
+        { tipo: "principal", min, zona: 5, reps, recuperacionMin: 1,
+          nota: "y remata con series cortas" },
+        enf(12)];
+    },
+  },
+
+  /* --- Durabilidad: más formas de sostener el tiempo de carrera --- */
+  {
+    id: "larga-fartlek",
+    eje: "durabilidad",
+    nombre: "Carrera larga con cambios libres",
+    intencion: "sostener el tiempo de carrera sin que la tirada se sienta siempre igual",
+    estimulo: 9, coste: 7, persistencia: 8, observacion: 6,
+    dosisMin: 70, dosisMax: 140,
+    desdeProgreso: 0.3,
+    construir: (d) => {
+      const base = Math.round(d * 0.8);
+      return [cal(10),
+        { tipo: "principal", min: base, zona: 2 },
+        { tipo: "principal", min: 2, zona: 3, reps: 4, recuperacionMin: 3,
+          nota: "unos minutos más vivo cada tanto, por sensación" },
+        enf(8)];
+    },
+  },
+  {
+    id: "larga-terreno",
+    eje: "durabilidad",
+    nombre: "Carrera larga en terreno variado",
+    intencion: "construir durabilidad dejando que el desnivel aporte el estímulo extra",
+    estimulo: 9, coste: 8, persistencia: 8, observacion: 6,
+    dosisMin: 70, dosisMax: 140,
+    desdeProgreso: 0.2,
+    construir: (d) => [cal(10), { tipo: "principal", min: d, zona: 2,
+      nota: "busca un recorrido con desnivel suave, sin forzar las subidas" }, enf(8)],
+  },
+  {
+    id: "larga-tercios",
+    eje: "durabilidad",
+    nombre: "Carrera en tres tercios",
+    intencion: "una progresión más fina que un negative split: tres marchas, no dos",
+    estimulo: 9, coste: 8, persistencia: 8, observacion: 7,
+    dosisMin: 75, dosisMax: 145,
+    desdeProgreso: 0.35,
+    construir: (d) => [
+      cal(10),
+      { tipo: "principal", min: Math.round(d / 3), zona: 2, sesgo: "lento", nota: "primer tercio, muy suave" },
+      { tipo: "principal", min: Math.round(d / 3), zona: 2, nota: "segundo tercio, ritmo normal" },
+      { tipo: "principal", min: Math.round(d / 3), zona: 2, sesgo: "rapido", nota: "último tercio, un poco más vivo" },
+      enf(8),
+    ],
+  },
+
+  /* --- Resistencia a la fatiga: eran solo tres, la más angosta del catálogo --- */
+  {
+    id: "larga-progresiva-fuerte",
+    eje: "resistFatiga",
+    nombre: "Carrera con ritmo en el medio",
+    intencion: "sostener el ritmo de carrera cuando ya llevas rodado, no solo en el tramo final",
+    estimulo: 9, coste: 8, persistencia: 5, observacion: 8,
+    dosisMin: 15, dosisMax: 35,
+    desdeProgreso: 0.4,
+    construir: (d) => [
+      cal(10),
+      { tipo: "principal", min: 30, zona: 2, nota: "primer tramo, suave" },
+      { tipo: "principal", min: d, zona: 3, nota: "a ritmo de carrera" },
+      { tipo: "principal", min: 25, zona: 2, nota: "cierra rodando, sin apretar más" },
+      enf(8),
+    ],
+  },
+  {
+    id: "larga-negativa-ritmo",
+    eje: "resistFatiga",
+    nombre: "Segunda mitad a ritmo objetivo",
+    intencion: "la segunda mitad no es \"un poco más rápido\": es exactamente tu ritmo de carrera",
+    estimulo: 10, coste: 9, persistencia: 6, observacion: 9,
+    dosisMin: 30, dosisMax: 65,
+    desdeProgreso: 0.5,
+    construir: (d) => [
+      cal(10),
+      { tipo: "principal", min: Math.round(d * 0.45), zona: 2, nota: "primera mitad, sin mirar el reloj" },
+      { tipo: "principal", min: Math.round(d * 0.55), zona: 3, nota: "segunda mitad a ritmo objetivo exacto" },
+      enf(8),
+    ],
+  },
+  {
+    id: "larga-fartlek-cansado",
+    eje: "resistFatiga",
+    nombre: "Cambios de ritmo con piernas cansadas",
+    intencion: "practicar cambios de ritmo cuando el cuerpo ya no quiere, como al final de una carrera",
+    estimulo: 9, coste: 8, persistencia: 5, observacion: 7,
+    dosisMin: 15, dosisMax: 35,
+    desdeProgreso: 0.45,
+    construir: (d) => {
+      const { reps, min } = repartir(d, 2, 4);
+      return [
+        cal(10),
+        { tipo: "principal", min: 40, zona: 2, nota: "acumula fatiga primero" },
+        { tipo: "principal", min, zona: 3, reps, recuperacionMin: 2,
+          nota: "cambios de ritmo, recuperación corta" },
+        enf(8),
+      ];
+    },
+  },
+  {
+    id: "larga-cierre-doble",
+    eje: "resistFatiga",
+    nombre: "Dos bloques a ritmo, separados",
+    intencion: "dos oportunidades de sostener el ritmo objetivo, no solo una al final",
+    estimulo: 9, coste: 8, persistencia: 5, observacion: 8,
+    dosisMin: 20, dosisMax: 40,
+    desdeProgreso: 0.45,
+    construir: (d) => {
+      const min = Math.round(d / 2);
+      return [
+        cal(10),
+        { tipo: "principal", min: 35, zona: 2 },
+        { tipo: "principal", min, zona: 3, reps: 2, recuperacionMin: 4,
+          nota: "a ritmo objetivo, con un trote corto en medio" },
+        enf(8),
+      ];
+    },
+  },
+
+  /* --- Velocidad: eran solo tres, la razón por la que "nunca te ha tocado
+   * series" -- ver la nota grande al inicio de esta ampliación: el eje
+   * en sí compite poco para 21K, esto es variedad para cuando le toque. --- */
+  {
+    id: "series-largas",
+    eje: "velocidad",
+    nombre: "Series largas",
+    intencion: "velocidad sostenida más allá de la pura potencia, sin entrar en fatiga metabólica",
+    estimulo: 8, coste: 6, persistencia: 4, observacion: 7,
+    dosisMin: 6, dosisMax: 16,
+    hastaProgreso: 0.8,
+    construir: (d, ctx) => {
+      const { reps, min } = repartir(d, 0.75, 1.25);
+      return [calVar(5, ctx),
+        { tipo: "principal", min, zona: 5, reps, recuperacionMin: rec(2.5, ctx) },
+        enf(10)];
+    },
+  },
+  {
+    id: "cuestas-explosivas",
+    eje: "velocidad",
+    nombre: "Cuestas explosivas",
+    intencion: "potencia máxima en muy poco tiempo, sin dejar fatiga para el resto de la semana",
+    estimulo: 6, coste: 2, persistencia: 4, observacion: 4,
+    dosisMin: 1, dosisMax: 3,
+    construir: (d) => {
+      const reps = Math.max(6, Math.min(10, Math.round(d / 0.16)));
+      return [cal(15),
+        { tipo: "principal", min: 0.16, zona: 5, reps, recuperacionMin: 2.5,
+          nota: "8-10 s al máximo esfuerzo, en cuesta pronunciada, recuperación completa" },
+        enf(10)];
+    },
+  },
+  {
+    id: "progresiones-largas",
+    eje: "velocidad",
+    nombre: "Progresiones largas",
+    intencion: "un puente entre las progresiones cortas y las series, sin ser ni una cosa ni la otra",
+    estimulo: 5, coste: 3, persistencia: 4, observacion: 4,
+    dosisMin: 3, dosisMax: 9,
+    construir: (d) => {
+      const reps = Math.max(4, Math.min(8, Math.round(d / 0.6)));
+      return [cal(10),
+        { tipo: "principal", min: 0.6, zona: 5, reps, recuperacionMin: 1.5,
+          nota: "35-40 s subiendo el ritmo hasta cerca del máximo, sin forzar el último tramo" },
+        enf(8)];
+    },
+  },
+  {
+    id: "series-piramide",
+    eje: "velocidad",
+    nombre: "Pirámide de velocidad",
+    intencion: "series que crecen y decrecen, para no acomodarse al mismo tramo siempre",
+    estimulo: 8, coste: 6, persistencia: 3, observacion: 7,
+    dosisMin: 6, dosisMax: 14,
+    hastaProgreso: 0.75,
+    construir: (d, ctx) => {
+      const f = [0.5, 1, 1.5, 1, 0.5];
+      const u = Math.max(0.5, d / f.reduce((a, b) => a + b, 0));
+      return [calVar(5, ctx),
+        ...f.map((k, i) => ({
+          tipo: "principal" as const, min: Math.round(k * u * 2) / 2, zona: 5 as const,
+          ...(i < f.length - 1 ? { recuperacionMin: rec(2, ctx) } : {}),
+        })),
+        enf(10)];
+    },
+  },
+
+  /* --- Economía: eran solo dos, la más angosta del catálogo original --- */
+  {
+    id: "drills-pliometricos",
+    eje: "economia",
+    nombre: "Drills y pliometría",
+    intencion: "reclutamiento muscular y rigidez de tobillo, sin el desgaste de una serie de velocidad",
+    // Estatus: INFERENCIA RAZONABLE, misma nota que "tecnica" -- la evidencia
+    // sobre drills/pliometría y economía de carrera es mixta/moderada.
+    // Pendiente de validar con el coach si se quiere tratar como un eje de
+    // más peso.
+    estimulo: 5, coste: 3, persistencia: 4, observacion: 1,
+    dosisMin: 12, dosisMax: 25,
+    construir: (d) => {
+      const reps = Math.max(4, Math.min(8, Math.round(d / 2.5)));
+      return [
+        cal(10),
+        { tipo: "principal", min: 0.5, zona: 2, reps, recuperacionMin: 1.5,
+          nota: "saltos a la pata coja, skipping con salto, caminando de vuelta" },
+        { tipo: "principal", min: 0.33, zona: 5, reps: 3, recuperacionMin: 1.5,
+          nota: "3 progresiones cortas para cerrar" },
+        enf(5),
+      ];
+    },
+  },
+  {
+    id: "cuestas-tecnica",
+    eje: "economia",
+    nombre: "Cuestas de técnica",
+    intencion: "cuidar la postura y la zancada en pendiente, a esfuerzo moderado, no máximo",
+    estimulo: 5, coste: 3, persistencia: 5, observacion: 2,
+    dosisMin: 1, dosisMax: 1,
+    construir: () => [cal(12),
+      { tipo: "principal", min: 0.5, zona: 4, reps: 10, recuperacionMin: 1.5,
+        nota: "30 s al 5-6 %, esfuerzo controlado, foco en la postura, bajando trotando" },
+      enf(8)],
+  },
+  {
+    id: "fuerza-resistencia",
+    eje: "economia",
+    nombre: "Fuerza-resistencia en cuesta",
+    intencion: "menos repeticiones y más largas, para fuerza específica sin ir al gimnasio",
+    estimulo: 7, coste: 6, persistencia: 6, observacion: 3,
+    dosisMin: 1, dosisMax: 1,
+    construir: () => [cal(15),
+      { tipo: "principal", min: 2, zona: 4, reps: 5, recuperacionMin: 3,
+        nota: "2′ al 4-5 %, esfuerzo sostenido y controlado, bajando trotando suave" },
+      enf(10)],
+  },
 ];
 
 /**
